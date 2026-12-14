@@ -108,7 +108,7 @@ import { TextReadingSettingsService } from '../service/text/TextReadingSettingsS
 import { AppColor, AppFont, AppSpace, AppRadius, AppMaterial } from '../theme/Theme';
 import { ChapterDataSource } from '../utils/ChapterDataSource';
 import { SearchCache } from '../utils/SearchCache';
-import { ReaderFullTextSearchPanel } from '../components/ReaderFullTextSearchPanel';
+import { ReaderFullTextSearchPanel, ReaderSearchSession } from '../components/ReaderFullTextSearchPanel';
 import { ReaderSearchMatch } from '../service/text/ReaderFullTextSearch';
 import { WindowUtils } from '../utils/WindowUtils';
 import { JianjianChatRoute } from '../model/JianjianAi';
@@ -307,6 +307,8 @@ export struct ReaderPage {
   @Local pageLabelWidthVp: number = 0;
   @Local showChapterSheet: boolean = false;
   @Local fullTextSearch: boolean = false;
+  @Local searchSession: ReaderSearchSession = new ReaderSearchSession();
+  @Local editSearchQuery: boolean = false;
   @Local chapterSegmented: boolean = false;
   @Local showSettingsSheet: boolean = false;
   @Local fontPanel: boolean = false;
@@ -514,6 +516,7 @@ export struct ReaderPage {
   }
 
   aboutToDisappear(): void {
+    this.searchSession.stop();
     TextReadingSettingsService.removeListener(this.speechDisplayChanged);
     this.textPreloader.cancel();
     LibrarySyncActivity.reading.delete(this.bookId);
@@ -641,12 +644,11 @@ export struct ReaderPage {
         }
         return;
       }
-      if (this.isOnlineTextBookValue(value) && value.chapters.length === 0) {
+      if (this.isOnlineTextBookValue(value) && value.tocComplete !== false && value.chapters.length === 0) {
         value.chapters = await DataService.getChaptersForBook(value.id);
       }
-      if (this.isOnlineTextBookValue(value) && value.chapters.length === 0) {
+      if (this.isOnlineTextBookValue(value) && BookSourceService.needsTextToc(value)) {
         value = await BookSourceService.loadTextBook(value);
-
       }
       if (this.isOnlineTextBookValue(value) && value.chapters.length === 0) {
         this.failReader(AppLocale.text($r('app.string.localized_reader_page_003')));
@@ -3073,6 +3075,7 @@ export struct ReaderPage {
     if (this.showChapterSheet) return;
     this.resetChapterSlider();
     this.fullTextSearch = false;
+    this.editSearchQuery = false;
     const currentBook = this.book;
     if (currentBook === null || currentBook.chapters.length === 0) {
       this.showToast($r('app.string.reader_no_chapters'));
@@ -3094,11 +3097,83 @@ export struct ReaderPage {
     this.showReaderBar();
   }
 
-  private async selectSearchMatch(match: ReaderSearchMatch): Promise<void> {
-    this.closeChapterSheet();
+  private openSearchResults(edit: boolean): void {
+    this.editSearchQuery = edit;
+    this.fullTextSearch = true;
+    this.showChapterSheet = true;
+    this.showReaderBar();
+  }
+
+  private searchMatchAt(index: number): ReaderSearchMatch | undefined {
+    const source = this.searchSession.source;
+    if (index < 0 || index >= source.totalCount()) return undefined;
+    return source.getData(index);
+  }
+
+  private async selectSearchMatch(index: number): Promise<void> {
+    const match = this.searchMatchAt(index);
+    if (match === undefined) return;
+    this.searchSession.selected = index;
+    if (this.showChapterSheet) this.closeChapterSheet();
+    this.hideReaderBar();
     if (await this.loadOnlineTextChapter(match.chapterIndex, match.offset, 0, false, false)) {
       this.followReadingWithSpeech();
     }
+  }
+
+  private searchOffset(chapter: number, end: boolean): number {
+    const match = this.searchMatchAt(this.searchSession.selected);
+    if (match === undefined || chapter !== match.chapterIndex) return -1;
+    const offset = match.offset + (end ? this.searchSession.query.trim().length : 0);
+    if (this.epubOriginalEnabled) return offset;
+    return this.textDocuments.get(chapter)?.toDisplay(offset) ?? offset;
+  }
+
+  private searchBarBottom(): number {
+    const bottom = this.readerTextBottomPaddingVp() + this.readerFooterHeight() + 8;
+    if (this.epubOriginalEnabled || this.pageTurnMode === PageTurnMode.Vertical) return bottom;
+    const offset = this.searchOffset(this.currentResourceIndex, false);
+    const page = this.currentOnlineTextPageLayout();
+    for (const column of page.columns.length > 0 ? page.columns : [page]) {
+      if (offset >= (column.startOffset + column.endOffset) / 2 && offset < column.endOffset) {
+        return this.readerViewportHeightVp - this.readerTopInsetVp() - this.readerHeaderHeight() - 56;
+      }
+    }
+    return bottom;
+  }
+
+  @Builder
+  private searchAction(icon: Resource, label: Resource, isEnabled: () => boolean, action: () => void) {
+    Button({ type: ButtonType.Circle }) {
+      SymbolGlyph(icon).fontSize(18).fontColor([this.palette.primary])
+    }.width(38).height(40).padding(0).backgroundColor(Color.Transparent)
+      .accessibilityText(label).enabled(isEnabled()).opacity(isEnabled() ? 1 : 0.35).onClick(action)
+  }
+
+  @Builder
+  private buildSearchBar() {
+    Row() {
+      this.searchAction($r('sys.symbol.list_bullet'), $r('app.string.reader_fulltext_search'), (): boolean => true,
+        (): void => this.openSearchResults(false))
+      Text(this.searchSession.query.trim()).fontColor(this.palette.primary).fontSize(15).layoutWeight(1)
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).height(40)
+        .onClick((): void => this.openSearchResults(true))
+      Text(`${this.searchSession.selected + 1}/${this.searchSession.count}`).fontSize(13)
+        .fontColor(this.palette.secondary).margin({ left: 4, right: 4 })
+      this.searchAction($r('sys.symbol.chevron_up'), $r('app.string.reader_match_previous'),
+        (): boolean => this.searchSession.selected > 0,
+        (): void => { this.selectSearchMatch(this.searchSession.selected - 1); })
+      this.searchAction($r('sys.symbol.chevron_down'), $r('app.string.reader_match_next'),
+        (): boolean => this.searchSession.selected + 1 < this.searchSession.count,
+        (): void => { this.selectSearchMatch(this.searchSession.selected + 1); })
+      this.searchAction($r('sys.symbol.xmark'), $r('app.string.common_close'), (): boolean => true,
+        (): void => { this.searchSession.reset(); this.searchSession.query = ''; })
+    }.width(Math.min(420, this.readerViewportWidthVp - this.leftSafeVp - this.rightSafeVp - 24))
+      .height(48).padding({ left: 4, right: 4 }).attributeModifier(new ReaderControlClip())
+      .backgroundColor(this.palette.background).backgroundBlurStyle(BlurStyle.COMPONENT_THIN)
+      .border({ width: 0.5, color: this.palette.secondary, radius: 24 })
+      .position({ bottom: this.searchBarBottom() })
+      .enabled(!this.onlineTextLoading).id('reader-search-bar')
   }
 
   private openSettingsSheet(fontPanel: boolean = false): void {
@@ -3116,7 +3191,7 @@ export struct ReaderPage {
 
   private onReaderPanelVisibilityChange(visible: boolean): void {
     if (visible) {
-      if (this.showChapterSheet) this.scrollChapterListToCurrent();
+      if (this.showChapterSheet && !this.fullTextSearch) this.scrollChapterListToCurrent();
       return;
     }
     this.chapterPositionGeneration++;
@@ -3395,8 +3470,12 @@ export struct ReaderPage {
               .onClick((): void => this.onReaderPanelVisibilityChange(false))
           }
           this.buildReaderTabs()
+          if (this.searchSession.selected >= 0 && !this.readerBarVisible && !this.showChapterSheet &&
+            !this.showSettingsSheet && !this.showSpeechSheet && !this.selectingText) {
+            this.buildSearchBar()
+          }
           if (this.speechBrowsing && this.speechState.active && this.speechState.bookId === this.bookId &&
-            !this.readerBarVisible && !this.showChapterSheet && !this.showSettingsSheet && !this.showSpeechSheet) {
+            this.searchSession.selected < 0 && !this.readerBarVisible && !this.showChapterSheet && !this.showSettingsSheet && !this.showSpeechSheet) {
             Row({ space: 8 }) {
               ImmersiveActionButton({ label: $r('app.string.reader_speech_return'),
                 onPress: (): void => { this.returnToSpeech(); } }).width(72).id('reader-speech-return')
@@ -3660,6 +3739,8 @@ export struct ReaderPage {
         onImageReady: (key: string, ready: boolean): void => this.textPageImageReady(key, ready),
         source: (this.onlineTextTurnPreview?.content ?? this.onlineTextContent).substring(this.currentOnlineTextColumn(column).startOffset, this.currentOnlineTextColumn(column).endOffset),
         sourceStart: this.currentOnlineTextColumn(column).startOffset, state: this.speechState,
+        searchStart: this.searchOffset(this.onlineTextChapterIndex(), false),
+        searchEnd: this.searchOffset(this.onlineTextChapterIndex(), true),
         highlightEnabled: this.speechState.bookId === this.bookId && this.speechState.chapterIndex === this.onlineTextChapterIndex(),
         letterSpacing: this.letterSpacing, dialogueHighlight: this.dialogueHighlight, dialogueHighlightColor: this.dialogueHighlightColor, speechMark: this.speechMark, speechMarkColor: this.speechMarkColor,
         fontSize: this.fontSize, lineHeight: this.lineHeight, palette: this.palette,
@@ -3776,6 +3857,9 @@ export struct ReaderPage {
               speechState: this.speechState,
               followOffset: this.speechBrowsing || this.speechNavigationPending || this.speechScrollPending || this.selectingText ? -1 : this.speechFollowOffset,
               revision: this.continuousRevision, chapterIndex: this.currentResourceIndex,
+              searchChapter: this.searchMatchAt(this.searchSession.selected)?.chapterIndex ?? -1,
+              searchStart: this.searchOffset(this.currentResourceIndex, false),
+              searchEnd: this.searchOffset(this.currentResourceIndex, true),
               content: this.onlineTextContent, charOffset: this.currentOnlineTextCharOffset(),
               chapterCount: this.book?.chapters.length ?? 0,
               fontSize: this.fontSize, lineHeight: this.lineHeight, paragraphSpacing: this.paragraphSpacing, palette: this.palette,
@@ -3919,10 +4003,10 @@ export struct ReaderPage {
       .padding({ left: 16, right: 8, top: 4 })
 
       if (this.fullTextSearch && this.showChapterSheet) {
-        ReaderFullTextSearchPanel({ book: this.book,
+        ReaderFullTextSearchPanel({ book: this.book, session: this.searchSession, editQuery: this.editSearchQuery,
           read: (index: number): Promise<string> => this.book === null ? Promise.resolve('') :
             this.getRawOnlineTextChapterContent(this.book, index),
-          onSelect: (match: ReaderSearchMatch): void => { this.selectSearchMatch(match); }
+          onSelect: (index: number): void => { this.selectSearchMatch(index); }
         }).layoutWeight(1)
       } else {
       ChapterSheetActions({
@@ -4046,6 +4130,8 @@ export struct ReaderPage {
   private buildOriginalPage(): void {
     Stack() {
     EpubOriginalReader({ request: this.epubOriginalRequest, commands: this.epubOriginalCommands,
+      searchStart: this.searchOffset(this.currentResourceIndex, false),
+      searchEnd: this.searchOffset(this.currentResourceIndex, true),
       paged: this.pageTurnMode !== PageTurnMode.Vertical,
       spread: this.useReaderColumns(), forceDark: this.palette.isDark,
       viewportWidth: this.readerViewportWidthVp, viewportHeight: this.readerViewportHeightVp,

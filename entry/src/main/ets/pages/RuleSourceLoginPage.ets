@@ -9,7 +9,7 @@ import { LocalRuleTlsTrustStore } from '../service/rulesource/LocalRuleTlsTrustS
 import { LocalRuleBrowserLoginCoordinator } from '../service/rulesource/LocalRuleBrowserLoginCoordinator';
 import { LocalRuleExecutionLimits } from '../service/rulesource/LocalRuleRuntimeTypes';
 import { LocalRuleWebSession } from '../service/rulesource/LocalRuleWebSession';
-import { LocalRulePanelService } from '../service/rulesource/LocalRulePanelService';
+import { LocalRulePanelService, RuleSourceLoginCheckError } from '../service/rulesource/LocalRulePanelService';
 import { LightSourceBridge } from '../service/rulesource/light/LightSourceBridge';
 import { AppColor, AppFont, AppRadius, AppSpace } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
@@ -238,28 +238,33 @@ export struct RuleSourceLoginPage {
       if (!awaitingScript) {
         const source = await LocalRuleSourceRepository.get(this.route.sourceUrl);
         if (source !== undefined) {
-          const content = await this.readBoundedPageHtml();
+          const content = source.engine === 'light-native' ? '' : await this.readBoundedPageHtml();
           await LocalRulePanelService.checkLogin(source, content, {}, this.currentUrl);
         } else {
           await LocalRuleSourceRepository.setLoginStatus(this.route.sourceUrl, 'saved');
         }
       }
-      this.leaving = true;
-      this.stopAndRelease();
-      this.showToast($r('app.string.rule_source_login_saved'));
-      this.navStack.pop();
+      this.closeCompletedLogin($r('app.string.rule_source_login_saved'));
       if (awaitingScript) LocalRuleBrowserLoginCoordinator.resolve(this.route.requestId, awaitedHtml);
     } catch (error) {
-      this.showToast($r('app.string.rule_source_operation_failed'));
-      if (this.route.requestId.length > 0 && !this.requestCancelled) {
-        this.leaving = true;
-        this.stopAndRelease();
-        if (this.pageAlive) this.navStack.pop();
+      if (this.requestCancelled) return;
+      this.closeCompletedLogin(error instanceof RuleSourceLoginCheckError ? error.message :
+        $r('app.string.rule_source_operation_failed'));
+      if (this.route.requestId.length > 0) {
         LocalRuleBrowserLoginCoordinator.reject(this.route.requestId,
           error instanceof Error ? error.message : AppLocale.text($r('app.string.localized_rule_source_login_page_004')));
       }
     } finally {
       this.saving = false;
+    }
+  }
+
+  private closeCompletedLogin(message: ResourceStr): void {
+    this.leaving = true;
+    this.stopAndRelease();
+    if (this.pageAlive) {
+      this.showToast(message);
+      this.navStack.pop();
     }
   }
 

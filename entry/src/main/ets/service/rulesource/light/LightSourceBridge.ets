@@ -10,6 +10,12 @@ import { LightSourceTiming } from './LightSourceTiming';
 import { LightSourceRequest } from './LightSourceRequestPolicy';
 import { DiagnosticLogService } from '../../DiagnosticLogService';
 
+export class LightLoginCheckResult {
+  ok: boolean = false;
+  message: string = '';
+  checkedLoginState: string = '';
+}
+
 /** Read traced UI properties explicitly before crossing the JSON engine boundary. */
 class LightPanelControlData {
   id: string = '';
@@ -115,8 +121,9 @@ export class LightSourceBridge {
       JSON.stringify(action), JSON.stringify(values)));
     return result;
   }
-  static async checkLogin(source: LocalRuleSource, content: string, baseUrl: string): Promise<boolean> {
-    return LightSourceCore.checkLogin(LightSourceBridge.prepare(source, true), content, baseUrl);
+  static async checkLogin(source: LocalRuleSource, content: string, baseUrl: string): Promise<LightLoginCheckResult> {
+    const result = await LightSourceCore.checkLogin(LightSourceBridge.prepare(source, true), content, baseUrl);
+    return JSON.parse(String(result));
   }
   static async checkNativeLogin(source: LocalRuleSource): Promise<boolean> {
     return LightSourceCore.checkNativeLogin(LightSourceBridge.prepare(source));

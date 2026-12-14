@@ -1169,6 +1169,10 @@ export class ExploreCoordinator {
         const result = await runtime.execute(request);
         if (result.value) {
           const evaluated = PageCandidateUrl.apply(result.value, page);
+          // 整条地址是脚本、返回的地址里又写了 {{page-1}} 这类模板时，和搜索一样再按页码求值一遍。
+          if (isFullJsUrl && evaluated.includes('{{') && !/^\s*(@?js:|<js>)/i.test(evaluated)) {
+            return this.buildUrl(source, evaluated, page, debugContext);
+          }
           // Stage scripts commonly return the same root-relative address that an ordinary
           // Legado template would produce. Resolve it before the caller applies its absolute-URL
           // safety check; otherwise a successfully evaluated `/api/...` request is rejected as

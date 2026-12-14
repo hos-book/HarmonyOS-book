@@ -45,6 +45,19 @@ function sameTagPattern(tag: string): RegExp {
   return new RegExp(`<\\/?${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:\\s[^>]*)?>`, 'gi');
 }
 
+/** 标签名里允许的字符：ASCII 字母、数字、下划线、连字符。 */
+function isAsciiTagChar(code: number): boolean {
+  return (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || (code >= 48 && code <= 57) || code === 95 ||
+    code === 45;
+}
+
+/** 与正则 \s 相同的字符集合。 */
+function isJsWhitespaceCode(code: number): boolean {
+  if (code <= 32) return code === 32 || (code >= 9 && code <= 13);
+  return code === 0xa0 || code === 0x1680 || (code >= 0x2000 && code <= 0x200a) || code === 0x2028 ||
+    code === 0x2029 || code === 0x202f || code === 0x205f || code === 0x3000 || code === 0xfeff;
+}
+
 /** 从开始标签往后数同名标签的深度，数到 0 处为止；没有配对的结束标签时只取开始标签。 */
 function sliceElementByDepth(html: string, startIndex: number, startTag: string, tag: string): string {
   if (isVoidHtmlTag(tag.toLowerCase())) return startTag;
@@ -67,55 +80,15 @@ function sliceElementByDepth(html: string, startIndex: number, startTag: string,
  * 栈配对与数深度结果相同：某个开始标签被弹出的那一处，正是从它往后数深度归零的那一处。
  * 表里查不到的位置（自闭合的开始标签、扫描起点对不上）仍按深度数。
  */
-class SelectorOpeningTag {
-  constructor(readonly start: number, readonly opening: string, readonly tag: string,
-    readonly attrs: string, readonly generic: boolean) {}
-}
-
 class ElementSpanIndex {
-  private openings: SelectorOpeningTag[] | null = null;
-  private byTag: Map<string, SelectorOpeningTag[]> = new Map();
-
-  matching(tag: string): SelectorOpeningTag[] {
-    if (this.openings === null) {
-      this.openings = [];
-      if (AnalyzeRule.elementDocumentScanner) {
-        const values = AnalyzeRule.elementDocumentScanner(this.html);
-        for (let at = 0; at < values.length; at += 5) {
-          const start = values[at], end = values[at + 1], nameEnd = values[at + 2];
-          const name = this.html.substring(start + 1, nameEnd);
-          const entry = new SelectorOpeningTag(start, this.html.substring(start, end), name,
-            this.html.substring(nameEnd, end - 1), values[at + 4] === 1);
-          const key = name.toLowerCase();
-          let entries = this.byTag.get(key);
-          if (entries === undefined) { entries = []; this.byTag.set(key, entries); }
-          entries.push(entry);
-          if (entry.generic) this.openings.push(entry);
-          let ends = this.ends.get(key);
-          if (ends === undefined) { ends = new Map(); this.ends.set(key, ends); }
-          ends.set(start, values[at + 3]);
-        }
-      } else {
-        const regex = /<([a-zA-Z][a-zA-Z0-9_-]*)(\s[^>]*)?>/gi;
-        let match: RegExpExecArray | null;
-        while ((match = regex.exec(this.html)) !== null) {
-          const entry = new SelectorOpeningTag(match.index, match[0], match[1], match[2] || '', true);
-          this.openings.push(entry);
-          const key = entry.tag.toLowerCase();
-          let entries = this.byTag.get(key);
-          if (entries === undefined) { entries = []; this.byTag.set(key, entries); }
-          entries.push(entry);
-        }
-      }
-    }
-    return tag ? this.byTag.get(tag.toLowerCase()) || [] : this.openings;
-  }
-
   private static readonly DIRECT_LIMIT: number = 4;
   private readonly html: string;
   private readonly counts: Map<string, number> = new Map<string, number>();
   /** 开始标签位置 → 配对结束标签之后的位置；-1 表示到文末都没有配上。 */
   private readonly ends: Map<string, Map<number, number>> = new Map<string, Map<number, number>>();
+  /** 一遍配好的全部标签（键为小写标签名），见 pairAllTags；没建时为 null。 */
+  private allEnds: Map<string, Map<number, number>> | null = null;
+  private static readonly NO_ENDS: Map<number, number> = new Map<number, number>();
 
   constructor(html: string) {
     this.html = html;
@@ -125,21 +98,99 @@ class ElementSpanIndex {
     const lower = tag.toLowerCase();
     if (isVoidHtmlTag(lower)) return startTag;
     if (!startTag.endsWith('/>')) {
-      let table = this.ends.get(lower);
-      if (!table) {
-        const count = (this.counts.get(lower) || 0) + 1;
-        this.counts.set(lower, count);
-        if (count > ElementSpanIndex.DIRECT_LIMIT) {
-          table = this.pairTags(tag);
-          this.ends.set(lower, table);
-        }
-      }
+      const table = this.tableFor(lower, tag);
       if (table) {
         const end = table.get(startIndex);
         if (end !== undefined) return end < 0 ? startTag : this.html.substring(startIndex, end);
       }
     }
     return sliceElementByDepth(this.html, startIndex, startTag, tag);
+  }
+
+  /** slice 切出的元素在整段里的结束位置；不切字符串，供只需判断范围的地方先筛掉大多数元素。 */
+  endOf(startIndex: number, startTag: string, tag: string): number {
+    const lower = tag.toLowerCase();
+    if (isVoidHtmlTag(lower)) return startIndex + startTag.length;
+    // 要逐个元素问结束位置的地方会碰到页面上几乎所有标签名，逐个标签名各扫一遍正则在方舟上要几百毫秒。
+    if (this.allEnds === null) this.allEnds = this.pairAllTags();
+    if (!startTag.endsWith('/>')) {
+      const table = this.tableFor(lower, tag);
+      if (table) {
+        const end = table.get(startIndex);
+        if (end !== undefined) return end < 0 ? startIndex + startTag.length : end;
+      }
+    }
+    return startIndex + sliceElementByDepth(this.html, startIndex, startTag, tag).length;
+  }
+
+  registerEnd(tag: string, start: number, end: number): void {
+    let table = this.ends.get(tag);
+    if (table === undefined) { table = new Map<number, number>(); this.ends.set(tag, table); }
+    table.set(start, end);
+  }
+
+  private tableFor(lower: string, tag: string): Map<number, number> | undefined {
+    if (this.allEnds !== null) return this.allEnds.get(lower) || ElementSpanIndex.NO_ENDS;
+    let table = this.ends.get(lower);
+    if (!table) {
+      const count = (this.counts.get(lower) || 0) + 1;
+      this.counts.set(lower, count);
+      if (count > ElementSpanIndex.DIRECT_LIMIT) {
+        table = this.pairTags(tag);
+        this.ends.set(lower, table);
+      }
+    }
+    return table;
+  }
+
+  /**
+   * 与对每个标签名分别调用 pairTags 的结果相同，但只用 indexOf 把整段的“<”走一遍。
+   * sameTagPattern(T) 在“<”处命中，当且仅当后面（跳过一个可选的“/”）是 T、紧跟 JS 空白或“>”，且后面还有“>”；
+   * 标签名只含字母数字、下划线、连字符，所以取这些字符的最长一段当名字。同名的命中互不重叠：
+   * 落在上一处同名命中范围里的“<”跳过，与正则全局扫描从上次结束处接着找一致。忽略大小写只对 ASCII 字母生效，
+   * 名字里本来就只收 ASCII 字符。
+   */
+  private pairAllTags(): Map<string, Map<number, number>> {
+    const html = this.html;
+    const tables = new Map<string, Map<number, number>>();
+    const stacks = new Map<string, number[]>();
+    const lastEnd = new Map<string, number>();
+    let lt = html.indexOf('<');
+    while (lt >= 0) {
+      let pos = lt + 1;
+      const closing = pos < html.length && html.charCodeAt(pos) === 47;
+      if (closing) pos++;
+      const nameStart = pos;
+      while (pos < html.length && isAsciiTagChar(html.charCodeAt(pos))) pos++;
+      if (pos > nameStart && pos < html.length) {
+        const next = html.charCodeAt(pos);
+        const gt = next === 62 ? pos : (isJsWhitespaceCode(next) ? html.indexOf('>', pos) : -1);
+        if (gt >= 0) {
+          const lower = html.substring(nameStart, pos).toLowerCase();
+          const previous = lastEnd.get(lower);
+          if (previous === undefined || lt >= previous) {
+            lastEnd.set(lower, gt + 1);
+            let table = tables.get(lower);
+            let stack = stacks.get(lower);
+            if (table === undefined || stack === undefined) {
+              table = new Map<number, number>();
+              stack = [];
+              tables.set(lower, table);
+              stacks.set(lower, stack);
+            }
+            if (closing) {
+              const start = stack.pop();
+              if (start !== undefined) table.set(start, gt + 1);
+            } else if (html.charCodeAt(gt - 1) !== 47) {
+              stack.push(lt);
+              table.set(lt, -1);
+            }
+          }
+        }
+      }
+      lt = html.indexOf('<', lt + 1);
+    }
+    return tables;
   }
 
   private pairTags(tag: string): Map<number, number> {
@@ -166,25 +217,211 @@ class ElementSpanIndex {
   }
 }
 
+/** PageTagIndex.withAttrText 用：一张表的属性文本连成的串与每项起点。 */
+interface AttrTextBlob {
+  text: string;
+  starts: number[];
+}
+
+/** 整页里的一个开始标签，与 `<(tag)(\s[^>]*)?>` 的一处匹配相同。 */
+interface StartTagEntry {
+  index: number;
+  startTag: string;
+  tag: string;
+  attrText: string;
+}
+
+/**
+ * 同一页面上多次查询选择器时共用的开始标签表。规则解析器没有 DOM，每条选择器都要用正则把整页开始标签扫一遍；
+ * 详情页一次取十来个字段，一两兆的页面每个字段在主线程上要两三百毫秒。整页查询都改查这张表。
+ *
+ * 结果与逐次扫描相同：
+ * - 不限标签名时，表里就是 `<([a-zA-Z][a-zA-Z0-9_-]*)(\s[^>]*)?>`（gi）从头扫出的全部匹配。
+ * - 限定标签名 T 时，原来的 `<(T)(\s[^>]*)?>` 还会命中夹在别的开始标签属性值里的“<T …”（如 title="<div …"），
+ *   这类位置另记为内层候选；再按“不与上一处匹配重叠”依次取，与正则全局扫描的取法一致。
+ */
+class PageTagIndex {
+  readonly spans: ElementSpanIndex;
+  private readonly html: string;
+  private outer: StartTagEntry[] | null = null;
+  private merged: StartTagEntry[] | null = null;
+  private readonly byTag: Map<string, StartTagEntry[]> = new Map<string, StartTagEntry[]>();
+  /** 每张表的属性文本用 \u0000 连成一串，以及每项在串里的起点；见 withAttrText。 */
+  private readonly attrBlobs: Map<StartTagEntry[], AttrTextBlob> = new Map<StartTagEntry[], AttrTextBlob>();
+
+  constructor(html: string) {
+    this.html = html;
+    this.spans = new ElementSpanIndex(html);
+  }
+
+  all(): StartTagEntry[] {
+    if (this.outer === null) this.build();
+    return this.outer as StartTagEntry[];
+  }
+
+  /** 标签名含其他字符时返回 null，调用方照旧用正则扫。 */
+  forTag(tag: string): StartTagEntry[] | null {
+    if (!/^[a-zA-Z0-9_-]+$/.test(tag)) return null;
+    const lower = tag.toLowerCase();
+    const hit = this.byTag.get(lower);
+    if (hit !== undefined) return hit;
+    if (this.merged === null) this.build();
+    const picked: StartTagEntry[] = [];
+    let lastEnd = 0;
+    for (const entry of this.merged as StartTagEntry[]) {
+      if (entry.index < lastEnd || entry.tag.toLowerCase() !== lower) continue;
+      picked.push(entry);
+      lastEnd = entry.index + entry.startTag.length;
+    }
+    this.byTag.set(lower, picked);
+    return picked;
+  }
+
+  /**
+   * list（all 或 forTag 返回的表）里属性文本含 needle 的项，顺序不变；与逐项 attrText.indexOf(needle) >= 0 相同。
+   * 几万项逐个 indexOf 在方舟上一个字段要几十毫秒；连成一串后只做几次原生 indexOf，再二分找到所属的项。
+   * needle 为空或含分隔符时返回 null。
+   */
+  withAttrText(list: StartTagEntry[], needle: string): StartTagEntry[] | null {
+    if (!needle || needle.indexOf('\u0000') >= 0) return null;
+    let blob = this.attrBlobs.get(list);
+    if (blob === undefined) {
+      const starts: number[] = [];
+      const parts: string[] = [];
+      let at = 0;
+      for (const entry of list) {
+        starts.push(at);
+        parts.push(entry.attrText);
+        at += entry.attrText.length + 1;
+      }
+      blob = { text: parts.join('\u0000'), starts };
+      this.attrBlobs.set(list, blob);
+    }
+    const picked: StartTagEntry[] = [];
+    let last = -1;
+    let hit = blob.text.indexOf(needle);
+    while (hit >= 0) {
+      // 不含分隔符的 needle 只能整段落在某一项里：找起点不大于 hit 的最后一项。
+      let low = 0;
+      let high = blob.starts.length - 1;
+      while (low < high) {
+        const mid = (low + high + 1) >>> 1;
+        if (blob.starts[mid] <= hit) low = mid;
+        else high = mid - 1;
+      }
+      if (low !== last) {
+        picked.push(list[low]);
+        last = low;
+      }
+      // 同一项里后面的命中不必再找，从下一项起点接着找。
+      const next = low + 1 < blob.starts.length ? blob.starts[low + 1] : blob.text.length;
+      hit = blob.text.indexOf(needle, next);
+    }
+    return picked;
+  }
+
+  /**
+   * 不用正则，逐个“<”手工比对：方舟上正则逐次执行的开销远大于 indexOf。判定与
+   * `<([a-zA-Z][a-zA-Z0-9_-]*)(\s[^>]*)?>` 完全相同：标签名取到最长，后面必须紧跟 JS 空白或“>”，属性部分止于第一个“>”。
+   */
+  private build(): void {
+    const html = this.html;
+    const outer: StartTagEntry[] = [];
+    const merged: StartTagEntry[] = [];
+    if (AnalyzeRule.elementDocumentScanner) {
+      const values = AnalyzeRule.elementDocumentScanner(html);
+      for (let at = 0; at < values.length; at += 5) {
+        const start = values[at], end = values[at + 1], nameEnd = values[at + 2];
+        const tag = html.substring(start + 1, nameEnd);
+        const entry: StartTagEntry = { index: start, tag: tag, startTag: html.substring(start, end),
+          attrText: html.substring(nameEnd, end - 1) };
+        merged.push(entry);
+        if (values[at + 4] === 1) outer.push(entry);
+        this.spans.registerEnd(tag.toLowerCase(), start, values[at + 3]);
+      }
+      this.outer = outer;
+      this.merged = merged;
+      return;
+    }
+    let from = 0;
+    while (from < html.length) {
+      const lt = html.indexOf('<', from);
+      if (lt < 0) break;
+      const entry = PageTagIndex.startTagAt(html, lt);
+      if (entry === null) {
+        from = lt + 1;
+        continue;
+      }
+      outer.push(entry);
+      merged.push(entry);
+      const end = lt + entry.startTag.length;
+      // 一处匹配里只有结尾一个“>”，夹在里面的“<标签”的匹配也止于这里。
+      let at = html.indexOf('<', lt + 1);
+      while (at >= 0 && at < end) {
+        const inner = PageTagIndex.startTagAt(html, at);
+        if (inner !== null) merged.push(inner);
+        at = html.indexOf('<', at + 1);
+      }
+      from = end;
+    }
+    this.outer = outer;
+    this.merged = merged;
+  }
+
+  /** html[lt] 是“<”时，按上面的规则判断这里是不是一个开始标签。 */
+  private static startTagAt(html: string, lt: number): StartTagEntry | null {
+    let pos = lt + 1;
+    if (pos >= html.length || !PageTagIndex.isLetter(html.charCodeAt(pos))) return null;
+    pos++;
+    while (pos < html.length && PageTagIndex.isTagChar(html.charCodeAt(pos))) pos++;
+    if (pos >= html.length) return null;
+    const next = html.charCodeAt(pos);
+    if (next === 62) {
+      return { index: lt, startTag: html.substring(lt, pos + 1), tag: html.substring(lt + 1, pos), attrText: '' };
+    }
+    if (!PageTagIndex.isJsWhitespace(next)) return null;
+    const gt = html.indexOf('>', pos);
+    if (gt < 0) return null;
+    return {
+      index: lt,
+      startTag: html.substring(lt, gt + 1),
+      tag: html.substring(lt + 1, pos),
+      attrText: html.substring(pos, gt)
+    };
+  }
+
+  private static isLetter(code: number): boolean {
+    return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+  }
+
+  private static isTagChar(code: number): boolean {
+    return isAsciiTagChar(code);
+  }
+
+  private static isJsWhitespace(code: number): boolean {
+    return isJsWhitespaceCode(code);
+  }
+}
+
 export class AnalyzeRule {
   static elementDocumentScanner: ((html: string) => number[]) | undefined;
   static elementTagScanner: ((html: string, tag: string) => number[]) | undefined;
-  private sharedElementSpans: Map<string, ElementSpanIndex> | null = null;
+  private sharedPages: Map<string, PageTagIndex> | null = null;
 
   reuseElementSpansFrom(analyzer: AnalyzeRule): AnalyzeRule {
-    if (analyzer.sharedElementSpans === null) analyzer.sharedElementSpans = new Map<string, ElementSpanIndex>();
-    this.sharedElementSpans = analyzer.sharedElementSpans;
+    if (analyzer.sharedPages === null) analyzer.sharedPages = new Map<string, PageTagIndex>();
+    this.sharedPages = analyzer.sharedPages;
     return this;
   }
 
-  private elementSpans(html: string): ElementSpanIndex {
-    if (this.sharedElementSpans === null) this.sharedElementSpans = new Map<string, ElementSpanIndex>();
-    let spans = this.sharedElementSpans.get(html);
-    if (spans === undefined) {
-      spans = new ElementSpanIndex(html);
-      this.sharedElementSpans.set(html, spans);
+  private pageIndex(html: string): PageTagIndex {
+    if (this.sharedPages === null) return new PageTagIndex(html);
+    let page = this.sharedPages.get(html);
+    if (page === undefined) {
+      page = new PageTagIndex(html);
+      this.sharedPages.set(html, page);
     }
-    return spans;
+    return page;
   }
 
   // Abuse guards for a single rule evaluation. The former 5,000 / 20,000 ceilings silently cut
@@ -216,6 +453,12 @@ export class AnalyzeRule {
   // 主线程上同步执行的截止时间，见 setDeadline；0 表示不限。
   private deadlineAt: number = 0;
   private deadlineHit: boolean = false;
+  /**
+   * 整页（content）上的开始标签表，见 PageTagIndex。方舟上手工建表比用正则扫一遍整页还快，第一次整页查询就建；
+   * 比 rootIndexMinLength 还小的内容不建表。测试可以调低（全走表）或调到极大（全走正则扫描）。
+   */
+  static rootIndexMinLength: number = 4096;
+  private rootTags: PageTagIndex | null = null;
 
   constructor(content: string = '', baseUrl: string = '', ctx?: RuleContext) {
     this.content = content;
@@ -244,7 +487,11 @@ export class AnalyzeRule {
     return this.deadlineHit;
   }
 
-  setContent(c: string): AnalyzeRule { this.content = c; return this; }
+  setContent(c: string): AnalyzeRule {
+    this.content = c;
+    this.rootTags = null;
+    return this;
+  }
   /** 原生书源的选择器调用：`##` 可以串联多对替换。 */
   enableChainedReplacements(): AnalyzeRule { this.chainReplacements = true; return this; }
   setBaseUrl(u: string): AnalyzeRule {
@@ -1625,19 +1872,42 @@ export class AnalyzeRule {
     const expected = this.normalizeVisibleText(parts[0].substring(5));
     if (!expected) return [];
     const matches: string[] = [];
-    const tagPattern = '[a-zA-Z][a-zA-Z0-9_-]*';
-    const re = new RegExp(`<(${tagPattern})(\\s[^>]*)?>`, 'gi');
-    const spans = this.elementSpans(this.content);
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(this.content)) !== null) {
-      const element = spans.slice(match.index, match[0], match[1]);
-      const ownText = this.normalizeVisibleText(this.extractOwnText(element));
-      // Keep compatible with Legado's `text.xxx` selector, which delegates to
-      // Jsoup getElementsContainingOwnText(): match a substring of the
-      // element's own/direct text rather than requiring the whole text to be
-      // exactly equal. Descendant-only text remains excluded by extractOwnText.
-      if (ownText.includes(expected)) matches.push(element);
-      if (matches.length >= 100) break;
+    const words = AnalyzeRule.literalWords(expected);
+    const hits = AnalyzeRule.literalHits(this.content, words);
+    // 元素按开始位置排列；开始位置已过最后一处命中的元素，范围里不可能再有命中，后面的都不必看。
+    const lastHit = hits === null ? Number.MAX_SAFE_INTEGER : (hits.length > 0 ? hits[hits.length - 1] : -1);
+    // Keep compatible with Legado's `text.xxx` selector, which delegates to
+    // Jsoup getElementsContainingOwnText(): match a substring of the
+    // element's own/direct text rather than requiring the whole text to be
+    // exactly equal. Descendant-only text remains excluded by extractOwnText.
+    const index = this.rootTagIndex(this.content);
+    if (index !== null) {
+      for (const entry of index.all()) {
+        if (entry.index > lastHit) break;
+        if (hits !== null &&
+          !AnalyzeRule.hasHitIn(hits, entry.index, index.spans.endOf(entry.index, entry.startTag, entry.tag))) {
+          continue;
+        }
+        const element = index.spans.slice(entry.index, entry.startTag, entry.tag);
+        if (!AnalyzeRule.ownTextMayContain(element, words)) continue;
+        if (this.normalizeVisibleText(this.extractOwnText(element)).includes(expected)) matches.push(element);
+        if (matches.length >= 100) break;
+      }
+    } else {
+      const tagPattern = '[a-zA-Z][a-zA-Z0-9_-]*';
+      const re = new RegExp(`<(${tagPattern})(\\s[^>]*)?>`, 'gi');
+      const spans = new ElementSpanIndex(this.content);
+      let match: RegExpExecArray | null;
+      while ((match = re.exec(this.content)) !== null) {
+        if (match.index > lastHit) break;
+        if (hits !== null && !AnalyzeRule.hasHitIn(hits, match.index, spans.endOf(match.index, match[0], match[1]))) {
+          continue;
+        }
+        const element = spans.slice(match.index, match[0], match[1]);
+        if (!AnalyzeRule.ownTextMayContain(element, words)) continue;
+        if (this.normalizeVisibleText(this.extractOwnText(element)).includes(expected)) matches.push(element);
+        if (matches.length >= 100) break;
+      }
     }
     if (parts.length === 1) return matches.map(item => this.stripHtml(item)).filter(value => value.length > 0);
     const extractor = parts[parts.length - 1];
@@ -1648,6 +1918,64 @@ export class AnalyzeRule {
       return matches.map(item => this.extractAttr(item, this.normalizeAttrName(extractor))).filter(value => value.length > 0);
     }
     return [];
+  }
+
+  /**
+   * 文字选择器的预筛词：按空格拆开的每个词都不含实体解码会产生的字符（& < > " '）时才可预筛，否则返回 null。
+   * 整页几万个元素逐个算“自身文字”要跑十几个正则，大网页在方舟上要一秒多；先用 indexOf 排除绝大多数元素。
+   */
+  private static literalWords(expected: string): string[] | null {
+    const words = expected.split(' ').filter((word: string): boolean => word.length > 0);
+    for (const word of words) {
+      if (/[&<>"']/.test(word)) return null;
+    }
+    return words.length > 0 ? words : null;
+  }
+
+  /**
+   * 元素的自身文字只由它源码里的字符去掉标签、解码实体、合并空白得到。命名实体只解出空白和 & < > " '，
+   * 所以不含数字实体（&#）的元素里，自身文字若含某个不带这些字符的词，这个词必在源码里原样出现。
+   */
+  /**
+   * 能通过 ownTextMayContain 的元素，源码里必有最长的那个词或“&#”。先在整页记下这两者出现的位置（升序），
+   * 元素范围里一处都没有就不必切出元素；整页几万个元素时切字符串本身就要几百毫秒。
+   */
+  private static literalHits(content: string, words: string[] | null): number[] | null {
+    if (words === null) return null;
+    let longest = words[0];
+    for (const word of words) {
+      if (word.length > longest.length) longest = word;
+    }
+    const hits: number[] = [];
+    for (const needle of [longest, '&#']) {
+      let at = content.indexOf(needle);
+      while (at >= 0) {
+        hits.push(at);
+        at = content.indexOf(needle, at + 1);
+      }
+    }
+    hits.sort((a: number, b: number): number => a - b);
+    return hits;
+  }
+
+  /** 升序位置表里有没有落在 [start, end) 的。 */
+  private static hasHitIn(hits: number[], start: number, end: number): boolean {
+    let low = 0;
+    let high = hits.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (hits[mid] < start) low = mid + 1;
+      else high = mid;
+    }
+    return low < hits.length && hits[low] < end;
+  }
+
+  private static ownTextMayContain(element: string, words: string[] | null): boolean {
+    if (words === null || element.includes('&#')) return true;
+    for (const word of words) {
+      if (!element.includes(word)) return false;
+    }
+    return true;
   }
 
   private normalizeVisibleText(value: string): string {
@@ -1824,15 +2152,41 @@ export class AnalyzeRule {
     const positionValue = selector.positionValue;
     const parsed = selector.parsed;
     if (!parsed) return [];
+    const tagPattern = parsed.tag ? this.escapeRegex(parsed.tag) : '[a-zA-Z][a-zA-Z0-9_-]*';
     try {
       const res: string[] = [];
-      const spans = this.elementSpans(html);
-      for (const entry of spans.matching(parsed.tag)) {
-        if (!this.matchSelectorAttrs(entry.attrs, parsed.id, parsed.classes, parsed.attrs)) continue;
-        if (this.matchExcludedAttrs(entry.attrs, parsed.notAttrs)) continue;
-        if (!this.matchNthPseudo(html, entry.start, entry.tag, parsed.nthChild, parsed.nthOfType)) continue;
-        res.push(spans.slice(entry.start, entry.opening, entry.tag));
-        if (res.length > AnalyzeRule.MAX_LIST_RESULTS) break;
+      const index = this.rootTagIndex(html);
+      let entries = index === null ? null : parsed.tag ? index.forTag(parsed.tag) : index.all();
+      if (index !== null && entries !== null) {
+        // 要求的 id 或 class 必然出现在属性文本里，先把表缩到含它的项（attrsMayMatch 照旧逐项再查一遍）。
+        const needle = AnalyzeRule.attrNeedle(parsed);
+        const narrowed = needle ? index.withAttrText(entries, needle) : null;
+        if (narrowed !== null) entries = narrowed;
+      }
+      const spans = index !== null ? index.spans : new ElementSpanIndex(html);
+      if (entries !== null) {
+        for (const entry of entries) {
+          const attrText = entry.attrText;
+          if (!AnalyzeRule.attrsMayMatch(attrText, parsed)) continue;
+          if (!this.matchSelectorAttrs(attrText, parsed.id, parsed.classes, parsed.attrs)) continue;
+          if (this.matchExcludedAttrs(attrText, parsed.notAttrs)) continue;
+          if (!this.matchNthPseudo(html, entry.index, entry.tag, parsed.nthChild, parsed.nthOfType)) continue;
+          res.push(spans.slice(entry.index, entry.startTag, entry.tag));
+          if (res.length > AnalyzeRule.MAX_LIST_RESULTS) break;
+        }
+      } else {
+        const re = new RegExp(`<(${tagPattern})(\\s[^>]*)?>`, 'gi');
+        let m: RegExpExecArray | null;
+        while ((m = re.exec(html)) !== null) {
+          const fullStartTag = m[0];
+          const attrText = m[2] || '';
+          if (!AnalyzeRule.attrsMayMatch(attrText, parsed)) continue;
+          if (!this.matchSelectorAttrs(attrText, parsed.id, parsed.classes, parsed.attrs)) continue;
+          if (this.matchExcludedAttrs(attrText, parsed.notAttrs)) continue;
+          if (!this.matchNthPseudo(html, m.index, m[1], parsed.nthChild, parsed.nthOfType)) continue;
+          res.push(spans.slice(m.index, fullStartTag, m[1]));
+          if (res.length > AnalyzeRule.MAX_LIST_RESULTS) break;
+        }
       }
       let filtered = parsed.excludeIndices.length === 0 ? res : this.excludeIndices(res, parsed.excludeIndices);
       if (containsText) filtered = filtered.filter(item => this.stripHtml(item).includes(containsText));
@@ -1852,6 +2206,37 @@ export class AnalyzeRule {
     } catch (_) {
       return [];
     }
+  }
+
+  /**
+   * html 是整页（content）时返回共用的开始标签表，第一次用到时建。
+   * 不是整页（选择器链后面几段、:has 里的子元素）或内容太短时返回 null，照旧逐次扫描。
+   */
+  private rootTagIndex(html: string): PageTagIndex | null {
+    if ((this.sharedPages === null && html.length < AnalyzeRule.rootIndexMinLength) || html.length !== this.content.length || html !== this.content) {
+      return null;
+    }
+    if (this.rootTags === null) this.rootTags = this.pageIndex(html);
+    return this.rootTags;
+  }
+
+  /** 缩小候选用的词：有 id 用 id，否则用最长的 class。 */
+  private static attrNeedle(parsed: ParsedSimpleSelector): string {
+    if (parsed.id) return parsed.id;
+    let needle = '';
+    for (const cls of parsed.classes) {
+      if (cls && cls.length > needle.length) needle = cls;
+    }
+    return needle;
+  }
+
+  /** 要求的 id、class 值必然原样出现在属性文本里：先用 indexOf 排除，省掉逐个标签的属性正则。 */
+  private static attrsMayMatch(attrText: string, parsed: ParsedSimpleSelector): boolean {
+    if (parsed.id && attrText.indexOf(parsed.id) < 0) return false;
+    for (const cls of parsed.classes) {
+      if (cls && attrText.indexOf(cls) < 0) return false;
+    }
+    return true;
   }
 
   /** 拆出 :contains / :has / :not / 位置伪类，剩下的部分交给 parseSimpleSelector。只依赖选择器文本。 */
@@ -2195,7 +2580,7 @@ export class AnalyzeRule {
     const inner = innerMatch ? innerMatch[2] : html;
     const children: string[] = [];
     const re = /<([a-zA-Z][a-zA-Z0-9_-]*)(\s[^>]*)?>/g;
-    const spans = this.elementSpans(inner);
+    const spans = new ElementSpanIndex(inner);
     let m: RegExpExecArray | null;
     while ((m = re.exec(inner)) !== null) {
       children.push(spans.slice(m.index, m[0], m[1]));

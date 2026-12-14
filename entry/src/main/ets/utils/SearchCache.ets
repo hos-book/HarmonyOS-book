@@ -53,12 +53,12 @@ export class SearchCache {
 
   static invalidateSources(sourceUrls: Set<string>,
     beforeInvalidate?: (bookId: string, chapters: Chapter[]) => void,
-    protectedIds?: Set<string>): string[] {
+    protectedIds?: Set<string> | null): string[] {
     const ids: string[] = [];
     for (const book of searchCache.values()) {
       if (!sourceUrls.has(book.sourceUrl)) continue;
       if (beforeInvalidate !== undefined) beforeInvalidate(book.id, book.chapters);
-      if (protectedIds === undefined || !protectedIds.has(book.id)) {
+      if (protectedIds !== null && (protectedIds === undefined || !protectedIds.has(book.id))) {
         book.chapters = [];
         book.totalDuration = 0;
       }

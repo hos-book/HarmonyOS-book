@@ -23,6 +23,15 @@ export class VideoPlaybackSupport {
     return code === 5400106;
   }
 
+  /**
+   * 重来多半也一样的错误：没有权限、拒绝访问、资源不存在、证书问题、不支持的请求。
+   * 只重取一次地址（带时效的地址过期也回这些）；读流出错、超时、断网等仍按网络波动多次重来。
+   */
+  static retryOnce(code: number): boolean {
+    return code === 5411005 || code === 5411006 || code === 5411007 || code === 5411008 ||
+      code === 5411010 || code === 5411011;
+  }
+
   static failureText(code: number): string {
     if (VideoPlaybackSupport.unsupported(code)) return '当前播放器不支持此视频规格';
     if (code === 5411005) return '视频访问被拒绝，请检查登录状态或书源权限';

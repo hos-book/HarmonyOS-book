@@ -25,6 +25,8 @@ export struct ReaderSpeechText {
   @Param source: string = '';
   @Param state: TextToSpeechState = new TextToSpeechState();
   @Param sourceStart: number = 0;
+  @Param searchStart: number = -1;
+  @Param searchEnd: number = -1;
   @Param highlightEnabled: boolean = false;
   @Param selectionEnabled: boolean = true;
   @Param selectionRevision: number = 0;
@@ -63,6 +65,7 @@ export struct ReaderSpeechText {
             page: part, text: part.text, imagePageKey: this.imagePageKey, onImageReady: this.onImageReady,
             source: this.source.substring(part.startOffset - this.sourceStart, part.endOffset - this.sourceStart),
             sourceStart: part.startOffset, state: this.state, highlightEnabled: this.highlightEnabled && !part.isHeading,
+            searchStart: part.isHeading ? -1 : this.searchStart, searchEnd: part.isHeading ? -1 : this.searchEnd,
             selectionEnabled: this.selectionEnabled && !part.isHeading, selectionRevision: this.selectionRevision,
             onSelectionChange: this.onSelectionChange, onReadFrom: this.onReadFrom, onAi: this.onAi, onExcerpt: this.onExcerpt,
             fontFamily: this.fontFamily, fontWeight: this.fontWeight, fontSize: this.fontSize,
@@ -76,6 +79,7 @@ export struct ReaderSpeechText {
           comments: this.comments, onComment: this.onComment,
           letterSpacing: this.letterSpacing, dialogueHighlight: this.dialogueHighlight && !this.page.isHeading, dialogueHighlightColor: this.dialogueHighlightColor, speechMark: this.speechMark, speechMarkColor: this.speechMarkColor,
           page: this.page, text: this.text, source: this.source, sourceStart: this.sourceStart,
+          searchStart: this.page.isHeading ? -1 : this.searchStart, searchEnd: this.page.isHeading ? -1 : this.searchEnd,
           imagePageKey: this.imagePageKey, onImageReady: this.onImageReady,
           state: this.state, highlightEnabled: this.highlightEnabled && !this.page.isHeading, selectionEnabled: this.selectionEnabled && !this.page.isHeading,
           selectionRevision: this.selectionRevision,
@@ -106,6 +110,8 @@ struct ReaderTextFragment {
   @Param source: string = '';
   @Param state: TextToSpeechState = new TextToSpeechState();
   @Param sourceStart: number = 0;
+  @Param searchStart: number = -1;
+  @Param searchEnd: number = -1;
   @Param highlightEnabled: boolean = false;
   @Param selectionEnabled: boolean = true;
   @Param selectionRevision: number = 0;
@@ -130,10 +136,16 @@ struct ReaderTextFragment {
   @Param palette: ReaderPalette = new ReaderPalette();
 
   @Monitor('speechMarkColor', 'speechMark', 'dialogueHighlight', 'dialogueHighlightColor', 'page', 'text', 'source', 'sourceStart', 'palette', 'highlightEnabled', 'selecting', 'selectionStart', 'selectionEnd', 'selectionEnabled',
-    'state.active', 'state.highlightOffset', 'state.highlightEnd')
+    'state.active', 'state.highlightOffset', 'state.highlightEnd', 'searchStart', 'searchEnd')
   updateParagraph(): void {
-    this.paragraphNode.update(this.page, this.highlightRange, this.palette, this.selecting ? 'highlight' : this.speechMark, this.dialogueHighlight, this.dialogueHighlightColor,
-      this.selecting ? this.palette.primary : this.speechMarkColor);
+    const marking = this.selecting || this.hasSearchMatch();
+    this.paragraphNode.update(this.page, this.highlightRange, this.palette, marking ? 'highlight' : this.speechMark,
+      this.dialogueHighlight, this.dialogueHighlightColor,
+      this.selecting ? this.palette.primary : marking ? this.palette.accent : this.speechMarkColor);
+  }
+
+  private hasSearchMatch(): boolean {
+    return this.searchEnd > this.sourceStart && this.searchStart < this.sourceStart + this.source.length;
   }
 
   aboutToAppear(): void { this.updateParagraph(); }
@@ -283,6 +295,10 @@ struct ReaderTextFragment {
       range.start = this.selectionStart;
       range.end = this.selectionEnd;
       return range;
+    }
+    if (this.hasSearchMatch()) {
+      return SpeechTextHighlighter.displayRange(this.text, this.source,
+        this.searchStart - this.sourceStart, this.searchEnd - this.sourceStart);
     }
     if (!this.highlightEnabled || !this.state.active) return new SpeechHighlightRange();
     return SpeechTextHighlighter.displayRange(this.text, this.source,

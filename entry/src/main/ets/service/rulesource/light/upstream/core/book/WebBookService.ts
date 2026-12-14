@@ -37,6 +37,7 @@ import { AudioRuleSupport } from './AudioRuleSupport';
 import { AudioUrlResolver } from './AudioUrlResolver';
 import { BookSourceMetadataSupport } from './BookSourceMetadataSupport';
 import { VideoPlaybackSource, VideoPlaybackSupport, VideoPlaylistMode } from './VideoPlaybackSupport';
+import { buildGenericCatalogLinks, cleanChapterTitle, extractGenericBookKey, extractGenericReadableContent, GENERIC_FALLBACK_BUDGET_MS } from './GenericHtmlFallback';
 
 class ContentPageData {
   content: string = '';
@@ -61,6 +62,23 @@ class ReaderDataImageChapter {
 
 export class WebBookService {
   static readonly GENERIC_TOC_FALLBACK_KEY: string = '__genericTocFallback';
+  /**
+   * 书源正文替换规则（ruleContent.replaceRegex）里的正则改到后台线程执行，由应用启动时注入（.ts 里不能写 TaskPool
+   * 并发函数）。参数是已按 Java 方言转换好的正则源码、flags 和替换串；返回替换结果，null 表示超时或规则无效、保留原文。
+   * 一些书源的规则带 `.*(?:感谢|…).*?(?:月票|…).*` 这类不锚定的分支，两万字一章在主线程上要跑半秒多，
+   * 自动滚动跨章、缓存全文时整个界面跟着卡住。没注入（卡片进程等）时仍在当前线程同步执行。
+   */
+  static contentRegexReplacer: ((text: string, source: string, flags: string,
+    replacement: string) => Promise<string | null>) | null = null;
+  /**
+   * 书源规则取不到目录/正文时按网页结构猜的兜底，放到 TaskPool 里跑（应用启动时注入，见 GenericHtmlFallbackTask）。
+   * 网页可能有一两兆，在主线程上曾卡死六秒以上；没注入（卡片进程等）时在当前线程同步跑。
+   */
+  static genericCatalogLinksBuilder: ((body: string, baseUrl: string, bookKey: string) =>
+    Promise<Record<string, string>[]>) | null = null;
+  static genericContentExtractor: ((body: string) => Promise<string>) | null = null;
+  /** 正文短于这个长度时直接同步替换，省掉一次线程往返。 */
+  private static readonly CONTENT_REPLACE_OFFLOAD_MIN_LENGTH: number = 2000;
   private http: HttpClient;
   private activeRuleOwners: Set<string> = new Set();
 
@@ -600,7 +618,7 @@ export class WebBookService {
 
     if (!allowGenericFallback) return chapters;
 
-    const fallbackChapters = this.tryBuildGenericChapterList(book, firstBody, firstBaseUrl);
+    const fallbackChapters = await this.tryBuildGenericChapterList(book, firstBody, firstBaseUrl);
     if (fallbackChapters.length > 0) {
       SourceEngineHost.setError(source, '正式目录规则未匹配，当前使用临时通用目录');
       return chapterLimit > 0 ? fallbackChapters.slice(0, chapterLimit) : fallbackChapters;
@@ -714,7 +732,7 @@ export class WebBookService {
       this.checkPreparation();
       const values = i < fieldValues.length ? fieldValues[i] : {};
       const chap = new BookChapter();
-      chap.title = this.cleanChapterTitle(values['chapterName'] || `第${startIndex + i + 1}章`);
+      chap.title = cleanChapterTitle(values['chapterName'] || `第${startIndex + i + 1}章`);
       let rawUrl = values['chapterUrl'] || '';
       if (rawUrl && (rawUrl.startsWith('@js:') || rawUrl.includes('$..') || rawUrl.includes('$.'))) {
         let itemData: Record<string, Object> | null = null;
@@ -860,7 +878,7 @@ export class WebBookService {
         stageContent);
       if (this.contentRequestCanceled(shouldCancel)) return '';
       return await this.normalizeReaderContent(source,
-        this.applyContentReplaceRule(interactiveContent, source.contentRule.replaceRegex,
+        await this.applyContentReplaceRule(interactiveContent, source.contentRule.replaceRegex,
           new RuleContext(), chapter, debugContext), chapter.url, [], (): boolean => false, imageRequest);
     }
     if (this.stageRuleCode(source.contentRule.content || '')) {
@@ -899,6 +917,11 @@ export class WebBookService {
     const parts: string[] = [];
     const seenPageUrls = new Set<string>();
     const nextChapterKey = this.contentPageKey(nextChapterUrl);
+    // 末页的“下一页”常被换成“返回目录”“书页”，翻到这些地址也停。
+    const stopKeys = new Set<string>([this.contentPageKey(book.tocUrl || ''), this.contentPageKey(book.bookUrl || '')]
+      .filter((key: string): boolean => !!key));
+    // 第一页用 au.fetch 取过，书源的请求头脚本已经算好，后面的页可以直接走 fetchPrepared。
+    const auPrimed = !EncodedSourceUrl.canHandle(chapter.url);
     let currentUrl = resp.url || chapter.url;
     let currentResp = resp;
     let totalLength = 0;
@@ -915,14 +938,35 @@ export class WebBookService {
       const baseUrl = BookUrlResolver.effectiveBase(currentResp,
         page === 0 ? this.getChapterBaseUrl(chapter, book, source) : currentUrl,
         book.bookUrl || source.bookSourceUrl);
-      const pageData = await this.parseContentPage(source, book, chapter, currentResp.body, baseUrl, ctx,
-        shouldCancel, debugContext, imageRequest);
+      let pageData: ContentPageData;
+      if (page === 0) {
+        pageData = await this.parseContentPage(source, book, chapter, currentResp.body, baseUrl, ctx,
+          shouldCancel, debugContext, imageRequest);
+      } else {
+        // 后面的页只是“可能还有”：规则取不到正文时不拿整页文字兜底（那多半是目录页、下一章或站点杂项），
+        // 解析出错也只停在这里，前面已经取到的正文照样返回，不让整章失败。
+        try {
+          pageData = await this.parseContentPage(source, book, chapter, currentResp.body, baseUrl, ctx,
+            shouldCancel, debugContext, imageRequest, false);
+        } catch (e) {
+          if (this.contentRequestCanceled(shouldCancel)) return '';
+          this.checkPreparation();
+          console.warn('[WS] content follow-up page failed:', source.bookSourceName, page, (e as Error)?.message || e);
+          debugContext?.addLog('info', `正文第 ${page + 1} 页解析失败，保留前 ${page} 页：${(e as Error)?.message || e}`);
+          break;
+        }
+      }
       if (this.contentRequestCanceled(shouldCancel)) return '';
       if (!pageData.content && isAudioContent) {
         // The content rule found nothing; `sourceRegex` may still select the stream from the
         // final response address or from the page itself.
         pageData.content = this.extractAudioSourceRegexUrl(contentRule.sourceRegex || '',
           currentResp.url || currentUrl, currentResp.body, baseUrl);
+      }
+      if (page > 0 && (!pageData.content || parts.includes(pageData.content))) {
+        // 末页的“下一页”指向空页或把本页再给一遍（`?page=N+1` 之类），说明本章已经完了。
+        debugContext?.addLog('info', `正文第 ${page + 1} 页${pageData.content ? '与前面重复' : '没有正文'}，到此为止`);
+        break;
       }
       if (pageData.content) {
         totalLength += pageData.content.length;
@@ -933,20 +977,57 @@ export class WebBookService {
       const nextKey = this.urlWithoutFragment(pageData.nextUrl);
       if (seenPageUrls.has(nextKey)) break;
       // 很多站点在本章末页把“下一页”换成“下一章”，规则照样取得到；翻到下一章就停，否则会把后面几章拼进本章。
-      if (nextChapterKey && this.contentPageKey(pageData.nextUrl) === nextChapterKey) break;
+      // 目录与正文页的域名写法可能不同（m. 与 www.、http 与 https），路径相同也算下一章。
+      const nextPageKey = this.contentPageKey(pageData.nextUrl);
+      if (nextChapterKey && (nextPageKey === nextChapterKey ||
+        this.samePagePath(nextPageKey, nextChapterKey))) break;
+      if (stopKeys.has(nextPageKey)) break;
       currentUrl = pageData.nextUrl;
-      currentResp = EncodedSourceUrl.canHandle(currentUrl) ?
-        await this.fetchEncodedDataUrl(currentUrl, source) : await au.fetch(currentUrl, undefined, debugContext);
+      try {
+        currentResp = await this.fetchContentFollowUpPage(au, auPrimed, currentUrl, source, debugContext);
+      } catch (e) {
+        if (this.contentRequestCanceled(shouldCancel)) return '';
+        this.checkPreparation();
+        console.warn('[WS] content follow-up request failed:', source.bookSourceName, (e as Error)?.message || e);
+        debugContext?.addLog('info', `正文下一页请求失败，保留前 ${page + 1} 页：${(e as Error)?.message || e}`);
+        break;
+      }
       if (this.contentRequestCanceled(shouldCancel)) return '';
     }
     book.variable = ctx.toPersistentJson();
     return parts.join('\n\n');
   }
 
+  /**
+   * 正文第二页以后的请求。第一页取不到要千方百计（WebView 回退、备用地址），后面的页取不到多半是
+   * “下一页”规则在末页取到了不存在的地址，没必要再把整套回退各等一遍超时：只按书源的重试设置请求一次。
+   */
+  private async fetchContentFollowUpPage(au: AnalyzeUrl, auPrimed: boolean, url: string, source: BookSource,
+    debugContext: BookSourceDebugContext | null): Promise<HttpResponse> {
+    if (EncodedSourceUrl.canHandle(url)) return await this.fetchEncodedDataUrl(url, source);
+    if (!auPrimed) return await au.fetch(url, undefined, debugContext);
+    au.parse(url);
+    const req = au.buildRequest();
+    if (!req.url || req.url.startsWith('data:')) return await au.fetch(url, undefined, debugContext);
+    req.debugContext = debugContext || undefined;
+    return await au.fetchPrepared(req);
+  }
+
+  /** 两个地址都带域名、域名不同而路径（含查询）相同。路径只有“/”时不算，免得把首页当成同一页。 */
+  private samePagePath(first: string, second: string): boolean {
+    const path = (url: string): string => {
+      const match = /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+(\/[^#]*)?$/i.exec(url);
+      return match ? (match[1] || '') : '';
+    };
+    const a = path(first);
+    return a.length > 1 && a === path(second);
+  }
+
   private async parseContentPage(source: BookSource, book: Book, chapter: BookChapter, body: string,
     baseUrl: string, ctx: RuleContext, shouldCancel: (() => boolean) | null = null,
     debugContext: BookSourceDebugContext | null = null,
-    imageRequest: ReaderImageRequest = ReaderImageRequest.DEFAULT): Promise<ContentPageData> {
+    imageRequest: ReaderImageRequest = ReaderImageRequest.DEFAULT,
+    readableFallback: boolean = true): Promise<ContentPageData> {
     const data = new ContentPageData();
     if (this.contentRequestCanceled(shouldCancel)) return data;
     const contentRule = source.contentRule;
@@ -1000,16 +1081,16 @@ export class WebBookService {
     // Preserve that value so the audio page can resolve relative, escaped and tagged URLs.
     if (isAudioContent) {
       if (!content) return data;
-      data.content = this.applyContentReplaceRule(content, contentRule.replaceRegex, ctx, chapter,
-        debugContext).trim();
+      data.content = (await this.applyContentReplaceRule(content, contentRule.replaceRegex, ctx, chapter,
+        debugContext)).trim();
       return data;
     }
-    if (!content || this.isBadExtractedContent(content)) {
-      const fallbackContent = this.tryExtractReadableContentFromHtml(body);
+    if (readableFallback && (!content || this.isBadExtractedContent(content))) {
+      const fallbackContent = await this.tryExtractReadableContentFromHtml(body);
       if (fallbackContent) content = fallbackContent;
     }
     if (!content && imageRuleValues.length === 0) return data;
-    content = this.applyContentReplaceRule(content, contentRule.replaceRegex, ctx, chapter, debugContext);
+    content = await this.applyContentReplaceRule(content, contentRule.replaceRegex, ctx, chapter, debugContext);
     if (this.contentRequestCanceled(shouldCancel)) return data;
     // 切走章节时图片下载随之停止，不再把整章图片下完。
     try {
@@ -1097,24 +1178,24 @@ export class WebBookService {
       sample.includes('<!doctype html') || sample.includes('<html');
   }
 
-  private tryBuildGenericChapterList(book: Book, body: string, baseUrl: string): BookChapter[] {
+  private async tryBuildGenericChapterList(book: Book, body: string, baseUrl: string): Promise<BookChapter[]> {
     if (!body) return [];
-    const bookKey = this.extractGenericBookKey(book.tocUrl || book.bookUrl || baseUrl);
-    const catalogHtml = this.pickGenericCatalogBlock(body, baseUrl, bookKey);
-    let links = this.collectGenericChapterLinks(catalogHtml, baseUrl, bookKey, catalogHtml !== body);
-    if (catalogHtml !== body) {
-      const bodyLinks = this.collectGenericChapterLinks(body, baseUrl, bookKey, false);
-      // A named catalog container can itself be the short "latest chapters" widget. Prefer the
-      // full-page candidate when it contains substantially more chapter-like links.
-      if (links.length < 3 || bodyLinks.length > links.length * 2) links = bodyLinks;
+    const bookKey = extractGenericBookKey(book.tocUrl || book.bookUrl || baseUrl);
+    const builder = WebBookService.genericCatalogLinksBuilder;
+    let links: Record<string, string>[] = [];
+    try {
+      links = builder ? await builder(body, baseUrl, bookKey) :
+        buildGenericCatalogLinks(body, baseUrl, bookKey, Date.now() + GENERIC_FALLBACK_BUDGET_MS);
+    } catch (e) {
+      console.warn('[WS] 通用目录兜底失败:', (e as Error)?.message || String(e));
+      return [];
     }
-    links = this.normalizeGenericChapterLinks(links);
     if (links.length < 3) return [];
 
     const chapters: BookChapter[] = [];
     for (const link of links) {
       const chapter = new BookChapter();
-      chapter.title = this.cleanChapterTitle(link['title'] || `第${chapters.length + 1}章`);
+      chapter.title = cleanChapterTitle(link['title'] || `第${chapters.length + 1}章`);
       chapter.url = link['url'] || '';
       chapter.bookUrl = book.bookUrl;
       chapter.index = chapters.length;
@@ -1127,367 +1208,16 @@ export class WebBookService {
     return chapters;
   }
 
-  private tryExtractReadableContentFromHtml(body: string): string {
+  private async tryExtractReadableContentFromHtml(body: string): Promise<string> {
     if (!body) return '';
-    const names = [
-      'nr1',
-      'chaptercontent',
-      'chapter-content',
-      'chapter_content',
-      'reader-content',
-      'read-content',
-      'article-content',
-      'article_content',
-      'TxtContent',
-      'txtcontent',
-      'word_read',
-      'readtxt',
-      'booktext',
-      'BookText',
-      'content',
-      'post'
-    ];
-    const blocks: string[] = [];
-    for (const name of names) {
-      blocks.push(this.extractIdBlock(body, name));
-      blocks.push(this.extractClassBlock(body, name));
+    const extractor = WebBookService.genericContentExtractor;
+    try {
+      return extractor ? await extractor(body) :
+        extractGenericReadableContent(body, Date.now() + GENERIC_FALLBACK_BUDGET_MS);
+    } catch (e) {
+      console.warn('[WS] 通用正文兜底失败:', (e as Error)?.message || String(e));
+      return '';
     }
-    blocks.push(this.extractTagBlock(body, 'article'));
-
-    let best = '';
-    let bestScore = 0;
-    for (const block of blocks) {
-      const text = this.cleanReadableContentText(block);
-      const score = this.scoreReadableContent(text);
-      if (score > bestScore) {
-        best = text;
-        bestScore = score;
-      }
-    }
-
-    if (!best) {
-      const text = this.cleanReadableContentText(body);
-      if (this.isUsableReadableContent(text)) best = text;
-    }
-    return best;
-  }
-
-  private pickGenericCatalogBlock(body: string, baseUrl: string, bookKey: string): string {
-    const names = [
-      'book-list',
-      'chapter-list',
-      'chapterlist',
-      'catalog-list',
-      'catalog',
-      'directory',
-      'book-chapter-list',
-      'chapters',
-      'listmain',
-      'list',
-      'play_0',
-      'volume-list',
-      'chapter'
-    ];
-    let best = '';
-    let bestCount = 0;
-    for (const name of names) {
-      const block = this.extractClassBlock(body, name) || this.extractIdBlock(body, name);
-      if (!block) continue;
-      const count = this.collectGenericChapterLinks(block, baseUrl, bookKey, true).length;
-      if (count > bestCount) {
-        best = block;
-        bestCount = count;
-      }
-    }
-    return bestCount >= 3 ? best : body;
-  }
-
-  private collectGenericChapterLinks(html: string, baseUrl: string, bookKey: string, inCatalogBlock: boolean):
-    Record<string, string>[] {
-    const links: Record<string, string>[] = [];
-    const re = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(html || '')) !== null) {
-      const attrs = match[1] || '';
-      const hrefMatch = attrs.match(/\shref\s*=\s*["']([^"']+)["']/i);
-      if (!hrefMatch || !hrefMatch[1]) continue;
-      const url = BookUrlResolver.resolve(this.decodeHtmlEntities(hrefMatch[1]), baseUrl);
-      const chapterKey = this.normalizeChapterLinkKey(url);
-      if (!chapterKey) continue;
-      const titleMatch = attrs.match(/\stitle\s*=\s*["']([^"']+)["']/i);
-      const title = this.cleanInlineText(titleMatch && titleMatch[1] ? titleMatch[1] : match[2]);
-      if (!title || this.isNavigationTitle(title)) continue;
-      const likelyChapter = this.isLikelyChapterTitle(title) || this.isLikelyChapterUrl(url, baseUrl, bookKey);
-      if (!inCatalogBlock && !likelyChapter) continue;
-      links.push({
-        title: title,
-        url: url,
-        key: chapterKey,
-        likely: likelyChapter ? 'true' : 'false'
-      });
-      if (links.length > 20000) break;
-    }
-    return links;
-  }
-
-  private normalizeGenericChapterLinks(links: Record<string, string>[]): Record<string, string>[] {
-    // Pages commonly render a short "latest chapters" block before the complete catalog. Keep
-    // duplicate URLs until this point so trimming the leading teaser cannot also discard the same
-    // chapters from the complete list.
-    const withoutTeaser = this.trimLeadingTeaserLinks(links);
-    const unique: Record<string, string>[] = [];
-    const seen = new Set<string>();
-    for (const link of withoutTeaser) {
-      const key = link['key'] || this.normalizeChapterLinkKey(link['url'] || '');
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      unique.push(link);
-    }
-    if (unique.length < 3) return [];
-
-    let likelyCount = 0;
-    for (const link of unique) {
-      if (link['likely'] === 'true') likelyCount++;
-    }
-    if (likelyCount < 3 && unique.length > likelyCount * 2) return [];
-    return this.normalizeGenericChapterOrder(unique);
-  }
-
-  private normalizeGenericChapterOrder(links: Record<string, string>[]): Record<string, string>[] {
-    const ordinals: number[] = [];
-    for (const link of links) {
-      const ordinal = this.extractGenericChapterOrdinal(link['title'] || '');
-      if (ordinal >= 0) ordinals.push(ordinal);
-    }
-    if (ordinals.length < 4) return links;
-    let ascending = 0;
-    let descending = 0;
-    for (let index = 1; index < ordinals.length; index++) {
-      if (ordinals[index] > ordinals[index - 1]) ascending++;
-      if (ordinals[index] < ordinals[index - 1]) descending++;
-    }
-    // Only reverse when the evidence is strong. Volume resets and numbered side stories can create
-    // occasional decreases in an otherwise ascending catalog and must not flip the whole book.
-    if (descending >= 3 && descending > ascending * 2 && ordinals[0] > ordinals[ordinals.length - 1]) {
-      return links.slice().reverse();
-    }
-    return links;
-  }
-
-  private extractGenericChapterOrdinal(title: string): number {
-    const compact = (title || '').replace(/\s+/g, '').toLowerCase();
-    const chineseStyle = compact.match(/^第(\d+)[章节節回卷]/);
-    if (chineseStyle) return parseInt(chineseStyle[1]);
-    const westernStyle = compact.match(/^(?:chapter|ch\.?)(\d+)/);
-    if (westernStyle) return parseInt(westernStyle[1]);
-    return -1;
-  }
-
-  private trimLeadingTeaserLinks(links: Record<string, string>[]): Record<string, string>[] {
-    if (links.length < 6) return links;
-    for (let i = 0; i < links.length; i++) {
-      if (this.isLikelyFirstChapterTitle(links[i]['title'] || '')) {
-        const remain = links.length - i;
-        if (i > 0 && remain >= 3) return links.slice(i);
-        return links;
-      }
-    }
-    return links;
-  }
-
-  private isLikelyFirstChapterTitle(title: string): boolean {
-    const compact = (title || '').replace(/\s+/g, '').toLowerCase();
-    return /^chapter0/.test(compact) || /^chapter1/.test(compact) ||
-      /^第(一|1|１|壹)[章节節回]/.test(compact) || /^第0[章节節回]/.test(compact) ||
-      compact.startsWith('序章') || compact.startsWith('楔子') ||
-      compact.startsWith('引子') || compact.startsWith('前言');
-  }
-
-  private isLikelyChapterTitle(title: string): boolean {
-    const compact = (title || '').replace(/\s+/g, '').toLowerCase();
-    return /^chapter\d+/.test(compact) || /^ch\.\d+/.test(compact) ||
-      /^第[\d一二三四五六七八九十百千万零〇壹贰叁肆伍陆柒捌玖拾兩两]+[章节節回卷]/.test(compact) ||
-      compact.startsWith('序章') || compact.startsWith('楔子') || compact.startsWith('引子') ||
-      compact.startsWith('前言') || compact.startsWith('番外');
-  }
-
-  private isNavigationTitle(title: string): boolean {
-    const compact = (title || '').replace(/\s+/g, '');
-    return !compact || compact === '開始閱讀' || compact === '开始阅读' || compact === '最近閱讀' ||
-      compact === '最近阅读' || compact === '上次閱讀' || compact === '上次阅读' ||
-      compact === '阅读记录' || compact === '書頁/目錄' || compact === '书页/目录' ||
-      compact === '上一章' || compact === '下一章' || compact === '上一頁' || compact === '下一頁' ||
-      compact === '上一页' || compact === '下一页' || compact === '首頁' || compact === '首页' ||
-      compact === '返回目录' || compact === '返回目錄' || compact === '書庫' || compact === '书库' ||
-      compact === '作者' || compact === '目录' || compact === '目錄' || compact === '首页';
-  }
-
-  private cleanChapterTitle(title: string): string {
-    const original = this.cleanInlineText(title || '');
-    const cleaned = original
-      .replace(/\s+/g, ' ')
-      .replace(/[\s·|｜/／-]*上次(?:阅读|閱讀)(?:[\s:：，,。]*.*)?$/g, '')
-      .replace(/^上次(?:阅读|閱讀)[\s:：，,。]*/g, '')
-      .trim();
-    return cleaned || original;
-  }
-
-  private extractGenericBookKey(url: string): string {
-    const clean = (url || '').replace(/[?#].*$/, '').replace(/\.html?$/i, '');
-    const segments = clean.split('/').filter(part => part.length > 0);
-    if (segments.length === 0) return '';
-    const last = segments[segments.length - 1];
-    if (/^[A-Za-z0-9_-]{2,60}$/.test(last)) return last;
-    return '';
-  }
-
-  private normalizeChapterLinkKey(url: string): string {
-    const clean = (url || '').replace(/#[\s\S]*$/, '').replace(/[?&](?:from|spm|utm_[^=]+)=[^&]*/g, '');
-    return clean.replace(/[?&]$/g, '').replace(/\/$/g, '');
-  }
-
-  private isLikelyChapterUrl(url: string, baseUrl: string, bookKey: string): boolean {
-    const clean = (url || '').replace(/[?#].*$/, '').toLowerCase();
-    if (!clean || clean === (baseUrl || '').replace(/[?#].*$/, '').toLowerCase()) return false;
-    if (bookKey && clean.includes(`/${bookKey.toLowerCase()}/`)) return true;
-    if (/\/(?:chapter|read|content|book)\/[^/]+\/[^/]+/.test(clean)) return true;
-    const last = clean.split('/').filter(part => part.length > 0).pop() || '';
-    return /^(?:\d+|chapter[_-]?\d+|ch[_-]?\d+|read[_-]?\d+)\.html?$/.test(last);
-  }
-
-  private cleanInlineText(value: string): string {
-    return this.decodeHtmlEntities(value || '')
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .replace(/<[^>]+>/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  private cleanReadableContentText(html: string): string {
-    if (!html) return '';
-    const raw = this.decodeHtmlEntities(html)
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/<style[\s\S]*?<\/style>/gi, '')
-      .replace(/<iframe[\s\S]*?<\/iframe>/gi, '')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/p>/gi, '\n')
-      // A number of novel sites use one <div> per paragraph. Keep a blank line
-      // so the reader's soft-line normalizer cannot merge adjacent paragraphs.
-      .replace(/<\/div>/gi, '\n\n')
-      .replace(/<\/li>/gi, '\n')
-      .replace(/<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/gi, '\n')
-      .replace(/<[^>]+>/g, '\n')
-      .replace(/\r\n?/g, '\n');
-    const lines: string[] = [];
-    for (const sourceLine of raw.split('\n')) {
-      let line = sourceLine.replace(/\s+/g, ' ').trim();
-      if (!line || this.isNoiseLine(line)) continue;
-      line = this.repairReversedLine(line);
-      if (line && !this.isNoiseLine(line)) lines.push(line);
-      if (lines.length > 4000) break;
-    }
-    return lines.join('\n\n')
-      .replace(/\(本章完\)/g, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-  }
-
-  private repairReversedLine(line: string): string {
-    const value = line.trim();
-    if (!/^[。！？!?，,、；;：:）」』”]/.test(value)) return value;
-    let reversed = '';
-    for (let i = value.length - 1; i >= 0; i--) {
-      reversed += value.charAt(i);
-    }
-    return reversed
-      .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, '$1')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
-  private isNoiseLine(line: string): boolean {
-    const compact = (line || '').replace(/\s+/g, '');
-    return !compact || compact === 'A-AA+' || compact === '默認米黃護眼' || compact === '默认米黄护眼' ||
-      compact.includes('檢舉本章錯誤') || compact.includes('检举本章错误') ||
-      compact.includes('猜你喜歡') || compact.includes('猜你喜欢') ||
-      compact.includes('確認檢舉') || compact.includes('确认检举') ||
-      compact.includes('請選擇檢舉原因') || compact.includes('请选择检举原因') ||
-      compact.includes('版權所有') || compact.includes('版权所有') ||
-      compact.includes('如果被转码') || compact.includes('如果被轉碼') ||
-      compact.includes('阅读模式') || compact.includes('閱讀模式') ||
-      compact.includes('本章没完') || compact.includes('本章未完') ||
-      compact.includes('继续阅读') || compact.includes('繼續閱讀') ||
-      compact.includes('上一章') || compact.includes('下一章') ||
-      compact.includes('上一頁') || compact.includes('下一頁') ||
-      compact.includes('书页/目录') || compact.includes('書頁/目錄');
-  }
-
-  private scoreReadableContent(text: string): number {
-    if (!this.isUsableReadableContent(text)) return 0;
-    const lines = text.split('\n').filter(line => line.trim().length > 0).length;
-    return text.length + lines * 80;
-  }
-
-  private isUsableReadableContent(text: string): boolean {
-    if (!text || text.length < 30) return false;
-    const compact = text.replace(/\s+/g, '');
-    if (compact.includes('搜尋書名或作者') && compact.length < 200) return false;
-    if (compact.includes('請輸入書名') && compact.length < 300) return false;
-    if (compact.includes('请输入书名') && compact.length < 300) return false;
-    return true;
-  }
-
-  private extractClassBlock(html: string, className: string): string {
-    return this.extractAttrBlock(html, 'class', className);
-  }
-
-  private extractIdBlock(html: string, id: string): string {
-    return this.extractAttrBlock(html, 'id', id);
-  }
-
-  private extractAttrBlock(html: string, attrName: string, attrValue: string): string {
-    const re = new RegExp(`<([a-zA-Z][\\w-]*)([^>]*\\s${attrName}=["'][^"']*\\b` +
-      `${this.escapeRegex(attrValue)}\\b[^"']*["'][^>]*)>`, 'i');
-    const m = re.exec(html);
-    if (!m) return '';
-    const start = m.index;
-    const tag = m[1];
-    const tagRe = new RegExp(`<\\/?${this.escapeRegex(tag)}(?:\\s[^>]*)?>`, 'gi');
-    tagRe.lastIndex = start;
-    let depth = 0;
-    let tm: RegExpExecArray | null;
-    while ((tm = tagRe.exec(html)) !== null) {
-      if (tm[0].startsWith('</')) {
-        depth--;
-        if (depth === 0) return html.substring(start, tagRe.lastIndex);
-      } else if (!tm[0].endsWith('/>')) {
-        depth++;
-      }
-    }
-    return html.substring(start);
-  }
-
-  private extractTagBlock(html: string, tagName: string): string {
-    if (!html || !tagName) return '';
-    const tag = this.escapeRegex(tagName);
-    const re = new RegExp(`<${tag}(?:\\s[^>]*)?>`, 'i');
-    const m = re.exec(html);
-    if (!m) return '';
-    const start = m.index;
-    const tagRe = new RegExp(`<\\/?${tag}(?:\\s[^>]*)?>`, 'gi');
-    tagRe.lastIndex = start;
-    let depth = 0;
-    let tm: RegExpExecArray | null;
-    while ((tm = tagRe.exec(html)) !== null) {
-      if (tm[0].startsWith('</')) {
-        depth--;
-        if (depth === 0) return html.substring(start, tagRe.lastIndex);
-      } else if (!tm[0].endsWith('/>')) {
-        depth++;
-      }
-    }
-    return html.substring(start);
   }
 
   private decodeHtmlEntities(value: string): string {
@@ -2253,8 +1983,8 @@ export class WebBookService {
     return (value || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  private applyContentReplaceRule(content: string, replaceRule: string, ctx: RuleContext,
-    chapter: BookChapter, debugContext: BookSourceDebugContext | null = null): string {
+  private async applyContentReplaceRule(content: string, replaceRule: string, ctx: RuleContext,
+    chapter: BookChapter, debugContext: BookSourceDebugContext | null = null): Promise<string> {
     if (!content) return content;
     let value = content
       .replace(/<\/p>\s*<p/gi, '</p>\n<p')
@@ -2284,11 +2014,25 @@ export class WebBookService {
       pattern = this.expandRuleTemplate(pattern.replace(/\\##/g, '##'), ctx);
       replacement = this.expandRuleTemplate(replacement.replace(/\\##/g, '##'), ctx);
       if (pattern) {
-        try {
-          // 书源的正文替换净化沿用 Android 的 Java 正则方言。
-          value = value.replace(JavaRegexCompat.compile(pattern, 'g'),
-            JavaRegexCompat.convertReplacement(replacement));
-        } catch (_) {
+        // 书源的正文替换净化沿用 Android 的 Java 正则方言。
+        const javaReplacement = JavaRegexCompat.convertReplacement(replacement);
+        let offloaded = false;
+        const replacer = WebBookService.contentRegexReplacer;
+        if (replacer && value.length >= WebBookService.CONTENT_REPLACE_OFFLOAD_MIN_LENGTH) {
+          try {
+            const conversion = JavaRegexCompat.convert(pattern, 'g');
+            const replaced = await replacer(value, conversion.source, conversion.flags, javaReplacement);
+            if (replaced !== null) value = replaced;
+            offloaded = true;
+          } catch (error) {
+            console.warn('[WS] 正文替换规则后台执行失败，改在当前线程执行:', error);
+          }
+        }
+        if (!offloaded) {
+          try {
+            value = value.replace(JavaRegexCompat.compile(pattern, 'g'), javaReplacement);
+          } catch (_) {
+          }
         }
       }
     }
@@ -2589,7 +2333,7 @@ export class WebBookService {
       const record = records[index];
       const fields = index < parsedFields.length ? parsedFields[index] : {};
       const isVolume = record['isVolume'] === true || String(record['isVolume'] || '') === 'true';
-      const title = this.cleanChapterTitle(fields['chapterName'] || String(record['title'] || ''));
+      const title = cleanChapterTitle(fields['chapterName'] || String(record['title'] || ''));
       let url = fields['chapterUrl'] || String(record['url'] || '');
       if (!title || isVolume || !url) continue;
       const virtualPayload = this.ruleExpectsHexDataUrlInput(source.contentRule.content || '') ?

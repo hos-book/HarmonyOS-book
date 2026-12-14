@@ -41,6 +41,7 @@ const LOCAL_RULE_COVER_PENDING_LIMIT: number = 96;
 const SEARCH_COVER_ASPECT_RATIO: number = 0.75;
 const SEARCH_TITLE_BAR_HEIGHT: number = 56;
 const SEARCH_MODE_ROW_HEIGHT: number = 36;
+const SEARCH_FULL_MODE_WIDTH: number = 19 * AppFont.Caption + 4 * (16 + AppSpace.Xxs) + 3 * AppSpace.Xs + 2 * AppSpace.Md;
 const SEARCH_HEADER_HEIGHT: number = SEARCH_TITLE_BAR_HEIGHT + SEARCH_MODE_ROW_HEIGHT;
 const SEARCH_TITLE_CONTROL_HEIGHT: number = 44;
 const RESULT_TOOLBAR_HEIGHT: number = 48;
@@ -128,7 +129,7 @@ export struct SearchPage {
   @Param entryTransitionReady: boolean = false;
 
   @Local keyword: string = '';
-  @Local searchCurrentSource: boolean = true;
+  @Local searchCurrentSource: boolean = false;
   @Local searchSimplifiedTraditional: boolean = true;
   @Local exactSearch: boolean = false;
   @Local searchByAuthor: boolean = false;
@@ -1585,7 +1586,8 @@ export struct SearchPage {
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.funnel'))
             .fontSize(22)
-            .fontColor([this.sourceFilterEnabled || this.exactSearch || this.searchByAuthor || this.searchTextOnly || this.searchAudioOnly || this.searchComicOnly
+            .fontColor([this.sourceFilterEnabled || !this.searchSimplifiedTraditional || this.exactSearch ||
+              this.searchByAuthor || this.searchTextOnly || this.searchAudioOnly || this.searchComicOnly
               ? AppColor.Brand : $r('sys.color.icon_primary')])
         }
           .width(SEARCH_TITLE_CONTROL_HEIGHT)
@@ -1619,10 +1621,11 @@ export struct SearchPage {
 
   @Builder
   buildSearchModes() {
-    Row({ space: AppSpace.Xxs }) {
-      Row({ space: 2 }) {
+    Row() {
+      Row({ space: AppSpace.Xxs }) {
         Checkbox({ name: 'search-current-source' })
           .select(this.searchCurrentSource)
+          .margin(0)
           .width(16)
           .height(16)
           .mark({ size: 9, strokeWidth: 1.5 })
@@ -1642,77 +1645,80 @@ export struct SearchPage {
           })
       }.alignItems(VerticalAlign.Center)
 
-      Row({ space: 2 }) {
-        Checkbox({ name: 'search-simplified-traditional' })
-          .select(this.searchSimplifiedTraditional)
+      Row({ space: AppSpace.Xxs }) {
+        Checkbox({ name: 'search-text-only' })
+          .select(this.searchTextOnly)
+          .margin(0)
           .width(16)
           .height(16)
           .mark({ size: 9, strokeWidth: 1.5 })
           .selectedColor(AppColor.Brand)
-          .accessibilityText($r('app.string.search_simplified_traditional'))
+          .accessibilityText($r('app.string.search_text_only'))
           .onChange((checked: boolean): void => {
-            this.searchSimplifiedTraditional = checked;
+            this.searchTextOnly = checked;
             this.updateSearchOptions();
           })
-        Text($r('app.string.search_simplified_traditional'))
+        Text(this.menuViewportWidth >= SEARCH_FULL_MODE_WIDTH ? $r('app.string.search_text_only') : $r('app.string.search_type_text'))
           .fontSize(AppFont.Caption)
           .fontColor($r('sys.color.font_secondary'))
           .maxLines(1)
           .onClick((): void => {
-            this.searchSimplifiedTraditional = !this.searchSimplifiedTraditional;
+            this.searchTextOnly = !this.searchTextOnly;
             this.updateSearchOptions();
           })
       }.alignItems(VerticalAlign.Center)
 
-      Row({ space: 2 }) {
-        Checkbox({ name: 'search-exact' })
-          .select(this.exactSearch)
+      Row({ space: AppSpace.Xxs }) {
+        Checkbox({ name: 'search-audio-only' })
+          .select(this.searchAudioOnly)
+          .margin(0)
           .width(16)
           .height(16)
           .mark({ size: 9, strokeWidth: 1.5 })
           .selectedColor(AppColor.Brand)
-          .accessibilityText($r('app.string.search_exact'))
+          .accessibilityText($r('app.string.search_audio_only'))
           .onChange((checked: boolean): void => {
-            this.exactSearch = checked;
+            this.searchAudioOnly = checked;
             this.updateSearchOptions();
           })
-        Text($r('app.string.search_exact'))
+        Text(this.menuViewportWidth >= SEARCH_FULL_MODE_WIDTH ? $r('app.string.search_audio_only') : $r('app.string.search_type_audio'))
           .fontSize(AppFont.Caption)
           .fontColor($r('sys.color.font_secondary'))
           .maxLines(1)
           .onClick((): void => {
-            this.exactSearch = !this.exactSearch;
+            this.searchAudioOnly = !this.searchAudioOnly;
             this.updateSearchOptions();
           })
       }.alignItems(VerticalAlign.Center)
 
-      Row({ space: 2 }) {
-        Checkbox({ name: 'search-by-author' })
-          .select(this.searchByAuthor)
+      Row({ space: AppSpace.Xxs }) {
+        Checkbox({ name: 'search-comic-only' })
+          .select(this.searchComicOnly)
+          .margin(0)
           .width(16)
           .height(16)
           .mark({ size: 9, strokeWidth: 1.5 })
           .selectedColor(AppColor.Brand)
-          .accessibilityText($r('app.string.search_by_author'))
+          .accessibilityText($r('app.string.search_comic_only'))
           .onChange((checked: boolean): void => {
-            this.searchByAuthor = checked;
+            this.searchComicOnly = checked;
             this.updateSearchOptions();
           })
-        Text($r('app.string.search_by_author'))
+        Text(this.menuViewportWidth >= SEARCH_FULL_MODE_WIDTH ? $r('app.string.search_comic_only') : $r('app.string.comic_type'))
           .fontSize(AppFont.Caption)
           .fontColor($r('sys.color.font_secondary'))
           .maxLines(1)
           .onClick((): void => {
-            this.searchByAuthor = !this.searchByAuthor;
+            this.searchComicOnly = !this.searchComicOnly;
             this.updateSearchOptions();
           })
       }.alignItems(VerticalAlign.Center)
     }
     .width('100%')
     .height(SEARCH_MODE_ROW_HEIGHT)
-    .padding({ left: 4, right: 4 })
+    .padding({ left: AppSpace.Md, right: AppSpace.Md })
     .alignItems(VerticalAlign.Center)
-    .justifyContent(FlexAlign.Center)
+    .justifyContent(FlexAlign.SpaceBetween)
     .translate({ y: -AppSpace.Xxs })
     .opacity(Math.max(0, Math.min(1, (SEARCH_HEADER_HEIGHT - this.searchCollapseOffset) / 24)))
     .visibility(this.searchCollapseOffset >= SEARCH_HEADER_HEIGHT - 0.5 ? Visibility.Hidden : Visibility.Visible)
@@ -1744,6 +1750,27 @@ export struct SearchPage {
     Column() {
       SearchOptionItem({ label: $r('app.string.search_selected_sources'), selected: this.sourceFilterEnabled,
         onToggle: (): void => { this.openSourcePicker(); } })
+      SearchOptionItem({
+        label: $r('app.string.search_simplified_traditional'), selected: this.searchSimplifiedTraditional,
+        onToggle: (): void => {
+          this.searchSimplifiedTraditional = !this.searchSimplifiedTraditional;
+          this.updateSearchOptions();
+        }
+      })
+      SearchOptionItem({
+        label: $r('app.string.search_exact'), selected: this.exactSearch,
+        onToggle: (): void => {
+          this.exactSearch = !this.exactSearch;
+          this.updateSearchOptions();
+        }
+      })
+      SearchOptionItem({
+        label: $r('app.string.search_by_author'), selected: this.searchByAuthor,
+        onToggle: (): void => {
+          this.searchByAuthor = !this.searchByAuthor;
+          this.updateSearchOptions();
+        }
+      })
       SearchOptionItem({
         label: $r('app.string.search_text_only'), selected: this.searchTextOnly,
         onToggle: (): void => {

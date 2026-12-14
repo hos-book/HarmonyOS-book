@@ -1,3 +1,37 @@
+# 1.1.43 更新日志（2026-12-14）
+
+本次更新聚焦全文搜索、播放衔接、主题制作与个人页面体验。
+
+1. 全文搜索新增悬浮导航条，支持前后匹配跳转、结果计数与正文高亮，保留搜索词和结果列表位置，覆盖分页、连续滚动及 EPUB 原版阅读。
+2. 重整“我的”页面，将导入导出、成就与主题、常用工具及支持联系分区展示，设置入口移至右上角，日志管理归入“关于”。
+3. 修复“我的”页面入口文字的主题取色，深色主题使用清晰的浅色文字，主题切换同步更新。
+4. 主题制作新增播放器进度条配色、滑块图片与轨道粗细配置，应用内、网页及桌面预览同步支持。
+5. 优化返回播放器时的章节与播放模式衔接，保留正在收听的内容与播放状态。
+6. 搜索页提供小说、听书与漫画快捷筛选，按窗口宽度调整文案；完善详情页状态栏的深浅色显示。
+
+## 发布配置
+
+- 版本代码：1053001，构建号：1；使用 Release SDK 26.0.0.105、现有发布签名及会员购买配置。
+- 邀测绑定全部现有测试组，开启平台发布通知，关闭上架自检及自检报告通知，即刻生效，测试期为 7 天。
+- 当前应用代码、资源及文档一并提交，设计素材继续保留本地。
+- 发布归档目录：`artifacts/releases/1.1.43-1053001/`。
+
+## 构建与邀测记录
+
+- 已安装包含本次界面修正的调试版本，实机安装与启动成功。
+- 字体修正页面的 ArkTS 静态检查完成，错误数为 0；27 个变更文件的批量静态检查服务返回超时，整包编译由 Release 构建完成。
+- Release APP 构建成功，耗时 7 分 3.078 秒，采用 `product=release`、`buildMode=release`。
+- 包内版本为 1.1.43 / 1053001 / 1，`debug=false`、`apiReleaseType=Release`、SDK 为 26.0.0.105；兼容 API 20、目标 API 26，设备声明为 phone、tablet、2in1、wearable。
+- 全部两组已绑定：简听外部体验 410 人、内测组 2 人，共 412 人；两组均为 `bind=1`，版本与测试任务均保存 `needNotify=1`，通知随平台发布流程发送，实际送达以平台结果为准。
+- 邀测创建与更新均设置 `onshelfSelfDetect=0`，更新同时设置 `onshelfSelfDetectNotice=0`；六项更新说明已写入平台。
+- 发布流程参考本轮读取的在线 [发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)、[版本接口说明](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/commands/test.md)与 [构建技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/04-tools/deveco/deveco-studio-hvigor/SKILL.md)。在线目录树 API 返回 HTTP 429，技能正文已通过原始文档地址读取，发布复用支持当前服务账号的本机 CLI。
+- 软件包解析完成，`successStatus=0`；邀测提交返回 `ret.code=0`，版本 ID：`2105283908189831552`，软件包 ID：`2105288643005433536`。提交后回读为 1.1.43 / 1053001，状态码为 7，已提交审核，平台继续处理发布。
+- 自检查询显示该版本暂无自检任务。测试期为北京时间 2026-12-14 17:53:05 至 2026-12-21 17:53:05。
+- 发布签名 APP、混淆映射、包元数据、六项更新说明与脱敏发布回执已保存于本版本归档目录，回执为 `release-receipt.json`。
+- [打开本版邀测](https://appgallery.huawei.com/apptest/join/79a010f59943c78b7c788a2e7106246b)。
+
+---
+
 # 1.1.42 更新日志（2026-12-11）
 
 本次更新聚焦书架搜索、分组打开速度及主题加载体验。

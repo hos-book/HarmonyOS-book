@@ -106,6 +106,8 @@ class EpubOriginalBridge {
 /** 受全局 Web 租约保护的本地原版阅读器；桥仅报告位置与用户操作。 */
 @ComponentV2
 export struct EpubOriginalReader {
+  @Param searchStart: number = -1;
+  @Param searchEnd: number = -1;
   @Param request: EpubOriginalRequest = new EpubOriginalRequest();
   @Param commands: EpubOriginalController = new EpubOriginalController();
   @Param paged: boolean = true;
@@ -239,6 +241,18 @@ export struct EpubOriginalReader {
       if (this.request === this.active && this.activePaged === this.paged) return;
       this.load().catch((error: Error): void => this.fail(error.message));
     }
+  }
+
+  @Monitor('searchStart', 'searchEnd')
+  private markSearch(): void {
+    if (this.loading || !this.attached || this.parts.length === 0) return;
+    const part = this.parts[this.partIndex];
+    const start = Math.max(part.offset, this.searchStart);
+    const end = Math.min(part.offset + part.length, this.searchEnd);
+    const text = end > start ? EpubOriginalPosition.compact(this.active.text.substring(start, end)) : '';
+    const fraction = text ? this.spot(start).fraction : 0;
+    this.controller.runJavaScript(`window.hsdaEpub.markSearch(${JSON.stringify(text)},${fraction},${this.activeFrame})`)
+      .catch((): void => {});
   }
 
   private insetKey(): string {
@@ -583,6 +597,7 @@ export struct EpubOriginalReader {
       }
       if (message.kind === 'ready') {
         this.loading = false; clearTimeout(this.timeout); this.timeout = -1;
+        if (this.searchStart >= 0) this.markSearch();
         if (message.paint === this.paintSerial) {
           this.onPreview(this.active.chapter, message.page, message.count);
           this.finishPaint(true);

@@ -18,25 +18,25 @@ class ReaderSearchDataSource implements IDataSource {
   }
 }
 
-@ComponentV2
-export struct ReaderFullTextSearchPanel {
-  @Param book: Book | null = null;
-  @Event read: (index: number) => Promise<string> = async (): Promise<string> => '';
-  @Event onSelect: (match: ReaderSearchMatch) => void = (): void => {};
-  @Local query: string = '';
-  @Local searching: boolean = false;
-  @Local searched: boolean = false;
-  @Local completed: number = 0;
-  @Local failed: number = 0;
-  @Local count: number = 0;
-  @Local limited: boolean = false;
+@ObservedV2
+export class ReaderSearchSession {
+  @Trace query: string = '';
+  @Trace searching: boolean = false;
+  @Trace searched: boolean = false;
+  @Trace completed: number = 0;
+  @Trace failed: number = 0;
+  @Trace count: number = 0;
+  @Trace limited: boolean = false;
   private generation: number = 0;
-  private source: ReaderSearchDataSource = new ReaderSearchDataSource();
-  private scroller: Scroller = new Scroller();
+  source: ReaderSearchDataSource = new ReaderSearchDataSource();
+  @Trace selected: number = -1;
+  firstVisible: number = 0;
 
-  aboutToDisappear(): void { this.generation++; }
+  stop(): void { this.generation++; this.searching = false; }
 
-  private reset(): void {
+  reset(): void {
+    this.selected = -1;
+    this.firstVisible = 0;
     this.generation++;
     this.searching = false;
     this.searched = false;
@@ -47,13 +47,13 @@ export struct ReaderFullTextSearchPanel {
     this.source.update([]);
   }
 
-  private async search(): Promise<void> {
+  async search(book: Book | null, read: (index: number) => Promise<string>): Promise<void> {
     this.reset();
-    if (!this.query.trim() || this.book === null) return;
+    if (!this.query.trim() || book === null) return;
     const generation = this.generation;
     this.searching = true;
     this.searched = true;
-    await ReaderFullTextSearch.search(this.query, this.book.chapters.length, this.read,
+    await ReaderFullTextSearch.search(this.query, book.chapters.length, read,
       (): boolean => generation !== this.generation,
       (progress: ReaderSearchProgress): void => {
         if (generation !== this.generation) return;
@@ -64,43 +64,56 @@ export struct ReaderFullTextSearchPanel {
           this.count = progress.matches.length;
           this.source.update(progress.matches);
         }
-      }, this.book.id.startsWith('import_') ? 4 : 1);
+      }, book.id.startsWith('import_') ? 4 : 1);
     if (generation === this.generation) this.searching = false;
+  }
+}
+
+@ComponentV2
+export struct ReaderFullTextSearchPanel {
+  @Param book: Book | null = null;
+  @Event read: (index: number) => Promise<string> = async (): Promise<string> => '';
+  @Require @Param session: ReaderSearchSession;
+  @Param editQuery: boolean = false;
+  @Event onSelect: (index: number) => void = (): void => {};
+  aboutToDisappear(): void {
+    if (this.session.selected < 0) this.session.stop();
   }
 
   build() {
     Column({ space: 12 }) {
-      Search({ value: this.query, placeholder: $r('app.string.reader_fulltext_placeholder') })
+      Search({ value: this.session.query, placeholder: $r('app.string.reader_fulltext_placeholder') })
+        .defaultFocus(this.editQuery)
         .maxLength(128)
         .searchButton($r('app.string.reader_fulltext_search'))
-        .onChange((value: string): void => { this.query = value; this.reset(); })
-        .onSubmit((): void => { this.search(); })
+        .onChange((value: string): void => { this.session.query = value; this.session.reset(); })
+        .onSubmit((): void => { this.session.search(this.book, this.read); })
         .id('reader-fulltext-query')
-      if (!this.searched) {
+      if (!this.session.searched) {
         Text($r('app.string.reader_fulltext_hint')).fontSize(13).fontColor($r('sys.color.font_secondary'))
       } else {
         Row({ space: 8 }) {
-          if (this.searching) { InfinityLoadingIndicator({ indicatorSize: 20 }) }
-          Text($r('app.string.reader_fulltext_progress', this.completed, this.book?.chapters.length ?? 0, this.count))
+          if (this.session.searching) { InfinityLoadingIndicator({ indicatorSize: 20 }) }
+          Text($r('app.string.reader_fulltext_progress', this.session.completed, this.book?.chapters.length ?? 0, this.session.count))
             .fontSize(13).fontColor($r('sys.color.font_secondary')).layoutWeight(1)
-          if (this.searching) {
+          if (this.session.searching) {
             Button($r('app.string.reader_fulltext_stop')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
-              .onClick((): void => { this.generation++; this.searching = false; })
+              .onClick((): void => { this.session.stop(); })
           }
         }.width('100%')
-        if (this.failed > 0) {
-          Text($r('app.string.reader_fulltext_failed', this.failed)).fontSize(13).fontColor(AppColor.Brand)
+        if (this.session.failed > 0) {
+          Text($r('app.string.reader_fulltext_failed', this.session.failed)).fontSize(13).fontColor(AppColor.Brand)
         }
-        if (this.limited) {
+        if (this.session.limited) {
           Text($r('app.string.reader_fulltext_limit', ReaderFullTextSearch.MAX_RESULTS)).fontSize(13)
             .fontColor($r('sys.color.font_secondary'))
         }
-        if (!this.searching && this.count === 0) {
+        if (!this.session.searching && this.session.count === 0) {
           Text($r('app.string.reader_fulltext_empty')).fontColor($r('sys.color.font_secondary'))
         }
       }
-      List({ space: 8, scroller: this.scroller }) {
-        LazyForEach(this.source, (match: ReaderSearchMatch) => {
+      List({ space: 8, initialIndex: this.session.firstVisible }) {
+        LazyForEach(this.session.source, (match: ReaderSearchMatch, index: number) => {
           ListItem() {
             Column({ space: 6 }) {
               Text(this.book?.chapters[match.chapterIndex]?.title ?? '').fontSize(15)
@@ -109,10 +122,12 @@ export struct ReaderFullTextSearchPanel {
                 .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
             }.width('100%').padding(12).alignItems(HorizontalAlign.Start)
               .borderRadius(12).backgroundColor($r('sys.color.comp_background_tertiary'))
-              .onClick((): void => { this.generation++; this.searching = false; this.onSelect(match); })
+              .border({ width: this.session.selected === index ? 1 : 0, color: AppColor.Brand, radius: 12 })
+              .onClick((): void => { this.onSelect(index); })
           }
         }, (match: ReaderSearchMatch): string => `${this.book?.chapters[match.chapterIndex]?.id}:${match.offset}`)
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+        .onScrollIndex((first: number): void => { this.session.firstVisible = Math.max(0, first); })
     }.width('100%').height('100%').padding({ left: 20, right: 20, bottom: 16 })
   }
 }

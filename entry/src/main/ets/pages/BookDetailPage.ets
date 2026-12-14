@@ -263,7 +263,6 @@ export struct BookDetailPage {
     this.syncTitleBarRefresh();
     if (!this.coverExpansion) titleBarState.horizontalPadding = this.horizontalPadding();
     titleBarState.onChanged();
-    WindowUtils.setStatusBarLight(false);
     this.finishEntering();
   }
 
@@ -386,7 +385,6 @@ export struct BookDetailPage {
     titleBarState.refreshBusy = true;
     titleBarState.horizontalPadding = 16;
     titleBarState.onChanged();
-    WindowUtils.setStatusBarLight(false);
   }
 
   private cancelViewportUpdateTimer(): void {

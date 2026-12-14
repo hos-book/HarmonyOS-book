@@ -57,6 +57,9 @@ export struct ReaderContinuousComponent {
   @Param dialogueHighlight: boolean = false;
   @Param dialogueHighlightColor: string = '';
   @Param speechMark: string = 'color';
+  @Param searchChapter: number = -1;
+  @Param searchStart: number = -1;
+  @Param searchEnd: number = -1;
   @Param speechMarkColor: string = '';
   @Param fontSize: number = 18;
   @Param lineHeight: number = 1.9;
@@ -427,6 +430,8 @@ export struct ReaderContinuousComponent {
         LazyForEach(this.source, (row: OnlineTextScrollRow) => {
           ListItem() {
               ReaderSpeechText({
+                searchStart: row.chapterIndex === this.searchChapter ? this.searchStart : -1,
+                searchEnd: row.chapterIndex === this.searchChapter ? this.searchEnd : -1,
                 comments: this.getComments(row.chapterIndex),
                 onComment: (comment: ReaderParagraphComment): void => this.onComment(row.chapterIndex, comment),
                 epubStyle: this.getEpubStyle(row.chapterIndex, row.startOffset),

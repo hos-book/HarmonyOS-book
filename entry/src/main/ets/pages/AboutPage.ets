@@ -137,6 +137,22 @@ export struct AboutPage {
           .onClick(() => this.navStack.pushPathByName('technicalSupport', ''))
 
           Divider().color(AppTheme.Divider).margin({ left: AppSpace.Lg, right: AppSpace.Lg })
+
+          Row() {
+            Text($r('app.string.log_title'))
+              .fontSize(AppFont.BodyL)
+              .fontColor(AppTheme.TextSecondary)
+            Blank()
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(16)
+              .fontColor([AppTheme.TextTertiary])
+          }
+          .width('100%')
+          .padding({ left: AppSpace.Lg, right: AppSpace.Lg, top: AppSpace.Md, bottom: AppSpace.Md })
+          .onClick(() => this.navStack.pushPathByName('logs', ''))
+          .id('about-logs')
+
+          Divider().color(AppTheme.Divider).margin({ left: AppSpace.Lg, right: AppSpace.Lg })
           Row() {
             Text($r('app.string.about_compliance_title'))
               .fontSize(AppFont.BodyL)

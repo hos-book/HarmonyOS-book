@@ -32,6 +32,10 @@ module.exports = function applicationScope(name, text) {
   }
   if (name === 'core/book/SearchCoordinator.ts') {
     text = text.replace("import { SourceFormProfile } from './SourceFormProfile';\n", '')
+      .replace("import { SourceHostProbe } from './SourceHostProbe';\n", '')
+      .replace(/^    const hostProbe = .*\n/m, '')
+      .replace(/^      const unreachable = hostProbe .*\n      if \(this.cancelled\) return;\n      const sourceResult = unreachable \?\n        this\.sourceResult\(.*\) :\n        await /m,
+        '      const sourceResult = await ')
       .replace(/^ +if \(book\.name && book\.bookUrl\) SourceFormProfile\.note\([^\n]+\);\n/gm, '');
   }
   if (name === 'core/book/WebBookService.ts') {

@@ -580,7 +580,10 @@ export struct PlayerPage {
     // 等待 EntryAbility.bootstrapAudioService 完成，确保冷启动时 playerState/DataService 已就绪
     await AudioService.getInstance().whenReady();
     if (this.isLeaving) return;
-    let b = SearchCache.get(this.bookId);
+    const playing = this.playerState.currentBook;
+    const returningToAudio = playing !== null && playing.id === this.bookId && this.playerState.isPlaying &&
+      !this.startFromDetail && !this.resumeChapterId && !this.needsChapterHydration(playing);
+    let b = returningToAudio ? playing : SearchCache.get(this.bookId);
     const speechBook = TextToSpeechService.getInstance().currentBook();
     const current = speechBook?.id === this.bookId ? speechBook : this.playerState.currentBook;
     if (b && current && this.isSameBook(b, current)
@@ -634,7 +637,7 @@ export struct PlayerPage {
       this.promptSourceRecovery(b);
       return;
     }
-    AudioService.getInstance().setPlayMode(PlayMode.Sequence);
+    if (!returningToAudio) AudioService.getInstance().setPlayMode(PlayMode.Sequence);
     const pendingToc = BookSourceService.pendingAudioBook(b.id);
     if (pendingToc !== undefined) {
       BookSourceService.loadAudioBook(b, (loaded: Book): void => {
@@ -645,21 +648,31 @@ export struct PlayerPage {
         hilog.warn(DOMAIN, TAG, 'background toc failed: %{public}s', error.message);
       });
     }
+    const refreshed = current?.id === b.id && current.tocComplete === false && b.tocComplete === true;
+    let refreshedChapter: Chapter | undefined = undefined;
     if (current && this.isSameBook(current, b)
-      && current.chapters.length < b.chapters.length) {
+      && (refreshed || current.chapters.length < b.chapters.length)) {
       this.playerState.currentBook = b;
       if (this.playerState.currentChapter) {
         const currentIndex = DataService.resolveChapterIndex(
           b, this.playerState.currentChapter.id, this.playerState.currentChapter.title);
-        if (currentIndex >= 0) this.playerState.currentChapter = b.chapters[currentIndex];
+        if (currentIndex >= 0) {
+          this.playerState.currentChapter = b.chapters[currentIndex];
+          if (refreshed) refreshedChapter = b.chapters[currentIndex];
+        }
       }
     }
     // 绑定全局状态/上下文
-    AudioService.getInstance().bind(this.playerState, this.context!);
+    if (!returningToAudio) AudioService.getInstance().bind(this.playerState, this.context!);
 
     // 历史记录入口：若指定了恢复章节，且当前 AudioService 没有在播放该章节，则主动起播 + seek
     if ((this.resumeChapterId || this.startFromDetail) && !this.isLeaving) {
       await this.tryResumePlay(b);
+    } else if (refreshedChapter && !this.playerState.isPlaying && !this.playerState.isLoading) {
+      const audio = AudioService.getInstance();
+      if (!audio.canReuseSameChapter(b, refreshedChapter)) {
+        await audio.playChapterAndSeek(b, refreshedChapter, this.playerState.progressMs);
+      }
     }
   }
 
@@ -965,7 +978,7 @@ export struct PlayerPage {
 
   private needsChapterHydration(book: Book): boolean {
     if (book.tocComplete === false) {
-      return book.chapters.length === 0;
+      return book.chapters.length === 0 || BookSourceService.pendingAudioBook(book.id) === undefined;
     }
     return book.chapters.length === 0 || (book.chapters.length === 1 && book.chapterCount > 1);
   }
@@ -1075,7 +1088,10 @@ export struct PlayerPage {
       return;
     }
     // 同书同章沿用实时播放位置，云端进度按既有同步规则处理。
-    if (PlaybackStore.getInstance().isCurrentChapter(book.id, target.id) && !synced) return;
+    if (PlaybackStore.getInstance().isCurrentChapter(book.id, target.id) && !synced) {
+      if (this.playerState.isLoading || AudioService.getInstance().canReuseSameChapter(book, target)) return;
+      progressMs = this.playerState.progressMs;
+    }
     SearchCache.put(book);
     await AudioService.getInstance().playChapterAndSeek(book, target, progressMs);
   }
@@ -2355,6 +2371,7 @@ export struct PlayerPage {
     Column({ space: AppSpace.Xxs }) {
       if (this.isSpeechBook()) {
         PlayerProgressSlider({
+          progressStyle: AppTheme.resolve().visual.playerProgress,
           value: this.speechProgress(), max: 100, step: 0.1, barHeight: 24,
           interactive: this.canSkipPlayback(),
           contentKey: `${this.speechState.bookId}:${this.speechState.chapterIndex}`,
@@ -2372,6 +2389,7 @@ export struct PlayerPage {
         Text($r('app.string.player_live')).fontSize(AppFont.Body).fontColor('#FFFFFF').height(48)
       } else {
       PlayerProgressSlider({
+        progressStyle: AppTheme.resolve().visual.playerProgress,
         value: this.progressValueMs(),
         max: this.sliderMaxMs(),
         step: 1000,

@@ -3,25 +3,27 @@ module.exports = function nativeSelectorBatch(name, text) {
   if (name === 'core/rule/AnalyzeRule.ts') {
     text = text.replace('export class AnalyzeRule {', `export class AnalyzeRule {
   static elementTagScanner: ((html: string, tag: string) => number[]) | undefined;
-  private sharedElementSpans: Map<string, ElementSpanIndex> | null = null;
+  private sharedPages: Map<string, PageTagIndex> | null = null;
 
   reuseElementSpansFrom(analyzer: AnalyzeRule): AnalyzeRule {
-    if (analyzer.sharedElementSpans === null) analyzer.sharedElementSpans = new Map<string, ElementSpanIndex>();
-    this.sharedElementSpans = analyzer.sharedElementSpans;
+    if (analyzer.sharedPages === null) analyzer.sharedPages = new Map<string, PageTagIndex>();
+    this.sharedPages = analyzer.sharedPages;
     return this;
   }
 
-  private elementSpans(html: string): ElementSpanIndex {
-    if (this.sharedElementSpans === null) return new ElementSpanIndex(html);
-    let spans = this.sharedElementSpans.get(html);
-    if (spans === undefined) {
-      spans = new ElementSpanIndex(html);
-      this.sharedElementSpans.set(html, spans);
+  private pageIndex(html: string): PageTagIndex {
+    if (this.sharedPages === null) return new PageTagIndex(html);
+    let page = this.sharedPages.get(html);
+    if (page === undefined) {
+      page = new PageTagIndex(html);
+      this.sharedPages.set(html, page);
     }
-    return spans;
+    return page;
   }
 `);
-    text = text.replaceAll('const spans = new ElementSpanIndex(', 'const spans = this.elementSpans(');
+    text = text.replace('this.rootTags = new PageTagIndex(html);', 'this.rootTags = this.pageIndex(html);')
+      .replace('html.length < AnalyzeRule.rootIndexMinLength ||',
+        '(this.sharedPages === null && html.length < AnalyzeRule.rootIndexMinLength) ||');
     text = text.replace('  private pairTags(tag: string): Map<number, number> {', `  private pairTags(tag: string): Map<number, number> {
     if (AnalyzeRule.elementTagScanner) {
       const pairs = AnalyzeRule.elementTagScanner(this.html, tag);

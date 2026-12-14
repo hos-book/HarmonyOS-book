@@ -246,7 +246,7 @@ export class LightSourceCore {
       const form = NativeSourceService.loginForm(source);
       const loggedIn = NativeSourceService.hasLoginCookies(source);
       const credential = NativeSourceService.credential(source);
-      const loginState = !spec ? '' : !loggedIn ? 'none' :
+      const loginState = !spec ? '' : !loggedIn ? 'none' : spec.check ? 'saved' :
         credential.token || spec.cookies?.length ? 'valid' : 'saved';
       if (login) {
       for (const field of form) {
@@ -329,8 +329,8 @@ export class LightSourceCore {
         return JSON.stringify({browserUrl:spec.url});
       }
       if (action.action === 'light-native-check') {
-        const result = await NativeSourceService.checkLogin(source,new HttpClient());
-        return JSON.stringify({message:result.message,checkedLoginState:result.ok ? 'valid' : 'none',refresh:true});
+        const result = await this.nativeLoginCheck(source);
+        return JSON.stringify({message:result.message,checkedLoginState:result.checkedLoginState,refresh:true});
       }
       if (action.action === 'light-native-logout') {
         await NativeSourceService.logout(source);
@@ -396,7 +396,20 @@ export class LightSourceCore {
       return JSON.stringify({refresh:true});
     });
   }
-  static async checkLogin(localJson: string, content: string, baseUrl: string): Promise<boolean> {
+  private static async nativeLoginCheck(source: BookSource):
+    Promise<{ok: boolean; message: string; checkedLoginState: string}> {
+    const result = await NativeSourceService.checkLogin(source, new HttpClient());
+    // NativeSourceRunner reports transport failures and empty responses through its message field.
+    const unconfirmed = result.message.startsWith('登录检查请求失败') || result.message === '登录检查接口返回空响应';
+    const checkedLoginState = result.ok ? 'valid' :
+      unconfirmed && NativeSourceService.hasLoginCookies(source) ? 'saved' : 'none';
+    return {ok: result.ok, message: result.message, checkedLoginState};
+  }
+  static async checkLogin(localJson: string, content: string, baseUrl: string): Promise<string> {
+    return JSON.stringify(await this.loginResult(localJson, content, baseUrl));
+  }
+  private static async loginResult(localJson: string, content: string, baseUrl: string):
+    Promise<{ok: boolean; message: string; checkedLoginState?: string}> {
     const local = JSON.parse(localJson) as LocalRuleSource;
     const source = this.source(local);
     return LightSourceRuntime.run(source,local,async () => {
@@ -405,15 +418,15 @@ export class LightSourceCore {
         // This is the login completion boundary, including cookie-only login.
         NativeSourceService.clearCache(source.bookSourceUrl);
         const spec = NativeSourceService.loginSpec(source);
-        return spec?.check ? (await NativeSourceService.checkLogin(source,new HttpClient())).ok :
-          NativeSourceService.hasLoginCookies(source);
+        if (!spec?.check) return {ok: NativeSourceService.hasLoginCookies(source), message: ''};
+        return this.nativeLoginCheck(source);
       }
       const saved = JSON.parse(await LightSourceRuntime.host.readState(source.bookSourceUrl) || '{}');
       if (saved.lightLoginPending) {
         const resumed = await LightSourceLogin.execute(source,'light-login-resume',content);
         if (resumed.pendingBrowserAwait) throw new Error('登录动作仍等待后续网页确认');
       }
-      if (!source.loginCheckJs.trim()) return true;
+      if (!source.loginCheckJs.trim()) return {ok: true, message: ''};
       const request = new StageWebRuntimeRequest();
       request.source = source;
       request.applyStageBudget(SourceRuntimeStage.LOGIN);
@@ -421,11 +434,12 @@ export class LightSourceCore {
       request.contextContent = content;
       request.baseUrl = baseUrl;
       request.code = source.loginCheckJs.replace(/^\s*@?js:\s*/i,'').replace(/^\s*<js>|<\/js>\s*$/gi,'');
-      return (await BookSourceStageWebRuntime.get().execute(request)).value.trim().toLowerCase() !== 'false';
+      const value = (await BookSourceStageWebRuntime.get().execute(request)).value;
+      return {ok: value.trim().toLowerCase() !== 'false', message: ''};
     });
   }
   static async checkNativeLogin(localJson: string): Promise<boolean> {
-    return this.checkLogin(localJson,'','');
+    return (await this.loginResult(localJson, '', '')).ok;
   }
   static async clearLogin(localJson: string): Promise<void> {
     const local = JSON.parse(localJson) as LocalRuleSource;

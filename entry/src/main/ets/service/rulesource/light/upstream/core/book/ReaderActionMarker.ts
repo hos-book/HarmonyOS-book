@@ -12,6 +12,11 @@ export class ReaderActionData {
   hots: ReaderActionHot[] = [];
   /** 热评文字里的表情代号到图片地址（如 "[吃瓜]" → 图片网址），阅读器把代号画成图片。 */
   emojis: Record<string, string> = {};
+  /**
+   * 只有热评卡、没有段评气泡的入口（原生书源只给热评、没给段评条数的段落）。阅读器不画气泡，
+   * 不显示热评卡时整个入口去掉。只在带 preview 时成立。
+   */
+  cardOnly: boolean = false;
 }
 
 /** 本章说卡片上的一条热评。 */
@@ -50,6 +55,9 @@ export class ReaderActionMarker {
   /** Preserve the original link label when stripping or limiting book-link markers. */
   static readonly TEXT_LINK_SCHEME: string = 'legado-epub-link:';
   private static readonly TEXT_LINK_PROBE: string = 'legado-epub-link%3A';
+  /** 只看不点的热评卡：书源没有可打开的评论页。阅读器点到它时照常翻页或呼出菜单。 */
+  static readonly HOT_CARD_URL: string = 'legado-hot-card:';
+  private static readonly HOT_CARD_PROBE: string = '%22url%22%3A%22legado-hot-card%3A%22';
 
   /**
    * 表情代号到图片地址。接受 { 代号: 地址 } 或 [{ token, url }]；只留 http(s) 地址、
@@ -116,7 +124,8 @@ export class ReaderActionMarker {
    * 没有热评和条数时只写 label/url/title，与旧版本标记逐字相同，已缓存章节不受影响。
    */
   static create(label: string, url: string, title: string = '', preview: string = '', likes: string = '',
-    count: string = '', hots: ReaderActionHot[] = [], emojis: Record<string, string> = {}): string {
+    count: string = '', hots: ReaderActionHot[] = [], emojis: Record<string, string> = {},
+    cardOnly: boolean = false): string {
     const data = new ReaderActionData();
     data.label = ((label || '').trim() || '打开').substring(0, ReaderActionMarker.MAX_LABEL_LENGTH);
     data.url = (url || '').trim();
@@ -128,6 +137,7 @@ export class ReaderActionMarker {
       record['preview'] = safePreview;
       const safeLikes = (likes || '').trim().substring(0, ReaderActionMarker.MAX_LIKES_LENGTH);
       if (safeLikes) record['likes'] = safeLikes;
+      if (cardOnly) record['c'] = 1;
     }
     const safeCount = ReaderActionMarker.normalizeCount(count);
     if (safeCount) record['count'] = safeCount;
@@ -221,6 +231,7 @@ export class ReaderActionMarker {
       data.likes = data.preview ?
         String(record['likes'] || '').trim().substring(0, ReaderActionMarker.MAX_LIKES_LENGTH) : '';
       data.count = ReaderActionMarker.normalizeCount(String(record['count'] || ''));
+      data.cardOnly = !!data.preview && record['c'] === 1;
       const hots = record['hots'];
       if (Array.isArray(hots)) {
         data.hots = ReaderActionMarker.normalizeHots((hots as Object[]).map((entry: Object): ReaderActionHot => {
@@ -241,6 +252,11 @@ export class ReaderActionMarker {
     } catch (_) {
       return null;
     }
+  }
+
+  /** 只看不点的热评卡标记（地址是 HOT_CARD_URL）。按原文查找，不解析。 */
+  static isDisplayOnly(marker: string): boolean {
+    return (marker || '').includes(ReaderActionMarker.HOT_CARD_PROBE);
   }
 
   /** Extract text from book-link markers selected by their encoded scheme prefix. */

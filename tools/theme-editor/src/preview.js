@@ -421,7 +421,17 @@ export function renderDevice(context) {
     const metadata = el('div', 'player-metadata');
     metadata.append(el('h4', '', copy.books[0].chapter), el('p', '', copy.books[0].title), el('small', '', copy.playerAuthor));
     const controls = el('div', 'player-panel');
-    const track = el('div', 'player-track'); track.append(el('span'));
+    const track = edit(el('div', 'player-track'), 'player.progress.trackColor');
+    track.style.backgroundColor = cssColor(value('player.progress.trackColor'));
+    track.style.height = `${value('player.progress.trackThickness')}px`;
+    const played = edit(el('span'), 'player.progress.selectedColor');
+    played.style.backgroundColor = cssColor(value('player.progress.selectedColor'));
+    const source = asset('player.progress.thumbImage');
+    const thumb = source ? picture(source, 'player-thumb') : el('span', 'player-thumb');
+    if (!source) thumb.style.backgroundColor = cssColor(value('player.progress.thumbColor'));
+    track.append(played, edit(thumb, source ? 'player.progress.thumbImage' : 'player.progress.thumbColor'));
+    const slider = edit(el('div', 'player-slider'), 'player.progress.trackThickness');
+    slider.append(track);
     const time = el('div', 'player-time'); time.append(el('span', '', copy.elapsed), el('span', '', copy.duration));
     const transport = el('div', 'player-transport');
     [['gobackward_15', copy.rewind], ['backward_end_fill', copy.previous], ['play_fill', copy.play],
@@ -431,7 +441,7 @@ export function renderDevice(context) {
     });
     const bottom = el('div', 'player-bottom');
     bottom.append(el('span', '', copy.speed), symbol('timer'), symbol('music_note_list'), symbol('arrow_down_circle'));
-    controls.append(track, time, transport, bottom);
+    controls.append(slider, time, transport, bottom);
     content.append(artwork, metadata, controls); scroll.append(content);
   }
 

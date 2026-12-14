@@ -290,6 +290,11 @@
     }, true);
   }
   window.hsdaEpub = {
+    markSearch: function (text, fraction, id) {
+      frames.forEach(function (frame) {
+        if (frame.ready) frame.view.contentWindow.hsdaEpub.markSearch(frame.id === id ? text : '', fraction);
+      });
+    },
     receiveFrame: receiveFrame, bindInput: bindInput, seekFrame: seekFrame,
     pauseMedia: function (except) {
       frames.forEach(function (frame) {

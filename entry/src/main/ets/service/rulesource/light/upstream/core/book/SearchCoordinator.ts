@@ -202,6 +202,11 @@ export interface SearchOptions {
   exactMatchAuthor?: boolean;
   sourceGroups?: string[];
   targetSources?: BookSource[];
+  /**
+   * targetSources 只是列表里的轻量记录时，轮到某个书源再用它取完整书源（规则、脚本库）；返回 null 表示书源已不在，跳过。
+   * 几百上千个书源一起校验时，不必一开始就把所有脚本库读进内存。
+   */
+  loadSource?: (summary: BookSource) => Promise<BookSource | null>;
   onSourceComplete?: (source: BookSource, result: SearchSourceResult) => Promise<void>;
   validationOnly?: boolean;
   healthCheck?: boolean;
@@ -258,11 +263,18 @@ export class SearchCoordinator {
   private currentPage: number = 1;
   private stageRuntimeOwnerId: string = '';
   private lastFailureReason: string = '';
+  // Books sources returned that the relevance / media filter dropped in the last run; lets callers explain an
+  // empty page instead of showing nothing.
+  private relevanceFilteredCount: number = 0;
   private chineseScript: SearchChineseScript | null = null;
   private keywordVariants: SearchKeywordVariants | null = null;
 
   getLastFailureReason(): string {
     return this.lastFailureReason;
+  }
+
+  getRelevanceFilteredCount(): number {
+    return this.relevanceFilteredCount;
   }
 
   constructor(concurrency: number = 8) {
@@ -283,6 +295,7 @@ export class SearchCoordinator {
     this.searchSerial++;
     this.currentPage = Math.max(1, Math.floor(options.page || 1));
     this.lastFailureReason = '';
+    this.relevanceFilteredCount = 0;
     this.chineseScript = options.validationOnly === true ? null : (options.chineseScript || null);
     this.keywordVariants = this.chineseScript ? this.chineseScript.variants(keyword) : null;
     VerificationSupport.clearVerification();
@@ -374,6 +387,13 @@ export class SearchCoordinator {
     const hostQueue = validationOnly ? new SourceHostQueue(sources, MAX_VALIDATION_PER_HOST) : null;
     const runSource = async (sourceIndex: number): Promise<void> => {
       currentSourceLabel = sources[sourceIndex].bookSourceName || `书源 ${sourceIndex + 1}`;
+      const source = await this.loadTargetSource(sources[sourceIndex], options);
+      if (this.cancelled) return;
+      if (!source) {
+        done++;
+        emitProgress();
+        return;
+      }
       AppStorage.setOrCreate('searchLastSource', currentSourceLabel);
       AppStorage.setOrCreate('searchLastSourceIndex', sourceIndex + 1);
       // Books the source hands over while its script is still running go to the page right away; the final
@@ -390,21 +410,22 @@ export class SearchCoordinator {
         all.push(...displayBooks);
         emitProgress();
       };
-      const sourceResult = await this.searchSourceForScript(sources[sourceIndex], keyword, options, onPartial);
+      const sourceResult = await this.searchSourceForScript(source, keyword, options, onPartial);
       if (sourceResult.books.length === 0 && sourceResult.reason && sourceResult.reason !== '未搜索到结果') {
-        this.lastFailureReason = `${sources[sourceIndex].bookSourceName || '书源'}：${sourceResult.reason}`;
+        this.lastFailureReason = `${source.bookSourceName || '书源'}：${sourceResult.reason}`;
       }
       const books = emittedKeys.size === 0 ? sourceResult.books :
         sourceResult.books.filter((book: SearchBook): boolean => !emittedKeys.has(this.searchBookKey(book)));
       if (this.cancelled) return;
       if (options.onSourceComplete) {
         try {
-          await options.onSourceComplete(sources[sourceIndex], sourceResult);
+          await options.onSourceComplete(source, sourceResult);
         } catch (e) {
           console.error('[SC] source completion callback failed:', e);
         }
       }
       const matchedBooks = validationOnly ? [] : this.filterSearchResults(books, keyword, options);
+      if (!validationOnly) this.relevanceFilteredCount += Math.max(0, books.length - matchedBooks.length);
       if (options.debugContext && !validationOnly) options.debugContext.addLog('info',
         `搜索展示过滤：有效记录 ${sourceResult.books.length}，相关性匹配 ${matchedBooks.length + emittedKeys.size}`);
       const displayBooks = this.booksForDisplay(matchedBooks, categoryLimit, categoryCounts,
@@ -453,6 +474,16 @@ export class SearchCoordinator {
     } finally {
       RuleExecutionService.get().clearOwner(runtimeOwnerId);
       if (this.stageRuntimeOwnerId === runtimeOwnerId) this.stageRuntimeOwnerId = '';
+    }
+  }
+
+  private async loadTargetSource(summary: BookSource, options: SearchOptions): Promise<BookSource | null> {
+    if (!options.loadSource) return summary;
+    try {
+      return await options.loadSource(summary);
+    } catch (e) {
+      console.error('[SC] load source failed:', summary.bookSourceName, e);
+      return null;
     }
   }
 

@@ -389,8 +389,10 @@ export struct ComicReaderPage {
         }
         return;
       }
-      if (book.chapters.length === 0) book.chapters = await DataService.getChaptersForBook(book.id);
-      if (book.chapters.length === 0) book = await BookSourceService.loadTextBook(book);
+      if (book.tocComplete !== false && book.chapters.length === 0) {
+        book.chapters = await DataService.getChaptersForBook(book.id);
+      }
+      if (BookSourceService.needsTextToc(book)) book = await BookSourceService.loadTextBook(book);
       await PreferenceService.applyTocOrder(book);
       const position = await TextReadingProgressService.get(context, book.id);
       const superResolution = await PreferenceService.getComicSuperResolution();

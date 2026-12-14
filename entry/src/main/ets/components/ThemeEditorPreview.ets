@@ -10,6 +10,7 @@ import { Book } from '../model/Book';
 import { BookPresentation } from '../model/BookPresentation';
 import { ShelfCollectionGroup } from '../model/ShelfCollection';
 import { ShelfCollectionFolder } from './ShelfCollectionFolder';
+import { PlayerProgressSlider } from './PlayerProgressSlider';
 
 @ComponentV2
 export struct ThemeEditorPreview {
@@ -188,7 +189,7 @@ export struct ThemeEditorPreview {
       if (this.scene === 'reader') {
         this.readerContent()
       } else {
-        Column({ space: 16 }) {
+        Column({ space: this.scene === 'player' ? 10 : 16 }) {
           Row() {
             Text($r('app.string.theme_editor_preview')).fontSize(12)
               .fontColor(this.scene === 'player' ? '#FFFFFF' : this.bundle.visual.colors.textSecondary)
@@ -233,6 +234,9 @@ export struct ThemeEditorPreview {
             }.width('100%').borderRadius(16).clip(true).backgroundColor(this.bundle.visual.colors.surface)
           } else if (this.scene === 'player') {
             this.cover()
+            PlayerProgressSlider({ value: 36, barHeight: 24, interactive: true,
+              progressStyle: this.bundle.visual.playerProgress })
+              .hitTestBehavior(HitTestMode.None)
             Text($r('app.string.theme_editor_preview_progress')).fontSize(12).fontColor('#DDFFFFFF')
             Row({ space: 32 }) {
               SymbolGlyph($r('sys.symbol.backward_end_fill')).fontSize(22).fontColor(['#FFFFFF'])

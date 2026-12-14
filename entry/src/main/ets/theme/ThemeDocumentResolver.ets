@@ -39,6 +39,12 @@ export class ThemeDocumentResolver {
       const asset: string = ThemeDocumentResolver.asset(tokens, role, directory);
       if (asset) bundle.visual.buttons.set(role, asset);
     }
+    const progress = bundle.visual.playerProgress;
+    progress.trackColor = ThemeDocument.value(tokens, 'player.progress.trackColor') || progress.trackColor;
+    progress.selectedColor = ThemeDocument.value(tokens, 'player.progress.selectedColor') || progress.selectedColor;
+    progress.thumbColor = ThemeDocument.value(tokens, 'player.progress.thumbColor') || progress.thumbColor;
+    progress.thumbImage = ThemeDocumentResolver.asset(tokens, 'player.progress.thumbImage', directory);
+    progress.trackThickness = Number(ThemeDocument.value(tokens, 'player.progress.trackThickness')) || progress.trackThickness;
     const folder = bundle.visual.folder;
     folder.backImage = ThemeDocumentResolver.asset(tokens, 'folder.backImage', directory) || folder.backImage;
     folder.frontImage = ThemeDocumentResolver.asset(tokens, 'folder.frontImage', directory) || folder.frontImage;

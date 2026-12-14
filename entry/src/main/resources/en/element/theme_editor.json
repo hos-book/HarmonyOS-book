@@ -621,6 +621,26 @@
       "value": "Player vertical position"
     },
     {
+      "name": "theme_field_player_progress_trackColor",
+      "value": "Track color"
+    },
+    {
+      "name": "theme_field_player_progress_selectedColor",
+      "value": "Played color"
+    },
+    {
+      "name": "theme_field_player_progress_thumbColor",
+      "value": "Thumb color"
+    },
+    {
+      "name": "theme_field_player_progress_thumbImage",
+      "value": "Thumb image"
+    },
+    {
+      "name": "theme_field_player_progress_trackThickness",
+      "value": "Track thickness (vp)"
+    },
+    {
       "name": "theme_field_background_player_scale",
       "value": "Player zoom"
     },

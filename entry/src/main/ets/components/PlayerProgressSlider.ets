@@ -1,8 +1,10 @@
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
+import { ThemePlayerProgress } from '../model/AppThemeVisual';
 
 /** 保留原生滑块拖动，并允许长按轨道任意位置后调节播放进度。 */
 @ComponentV2
 export struct PlayerProgressSlider {
+  @Param progressStyle: ThemePlayerProgress = new ThemePlayerProgress();
   @Param value: number = 0;
   @Param max: number = 100;
   @Param step: number = 1;
@@ -101,11 +103,19 @@ export struct PlayerProgressSlider {
     this.onChange(value, mode);
   }
 
+  private thumbStyle(): SliderBlockStyle {
+    if (this.progressStyle.thumbImage) {
+      return { type: SliderBlockType.IMAGE, image: this.progressStyle.thumbImage };
+    }
+    return { type: SliderBlockType.DEFAULT };
+  }
+
   build() {
     Slider({ value: this.value, min: 0, max: this.max, step: this.step, style: SliderStyle.OutSet })
       .attributeModifier(new SliderGestureModifier(0, this.max))
-      .selectedColor('#FFFFFF').trackColor('#33FFFFFF').blockColor('#FFFFFF')
-      .blockSize({ width: 18, height: 18 }).trackThickness(this.dragging ? 8 : 6)
+      .selectedColor(this.progressStyle.selectedColor).trackColor(this.progressStyle.trackColor)
+      .blockColor(this.progressStyle.thumbColor).blockStyle(this.thumbStyle())
+      .blockSize({ width: 18, height: 18 }).trackThickness(this.progressStyle.trackThickness + (this.dragging ? 2 : 0))
       .width('100%').height(this.barHeight).enabled(this.interactive)
       .accessibilityText(this.progressLabel).id(this.sliderId)
       .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {

@@ -226,8 +226,11 @@
 .player-metadata p { font-size: 14px; color: #ffffffca; }
 .player-metadata small { font-size: 12px; color: #ffffff8c; }
 .player-panel { display: flex; flex-direction: column; justify-content: flex-end; }
-.player-track { width: 100%; height: 40px; border-radius: 20px; overflow: hidden; background: #ffffff26; }
-.player-track > span { display: block; width: 36%; height: 100%; border-radius: inherit; background: #ffffffb3; }
+.player-slider { display: flex; align-items: center; height: 40px; padding: 0 9px; }
+.player-track { position: relative; width: 100%; border-radius: 20px; }
+.player-track > span:first-child { display: block; width: 36%; height: 100%; border-radius: inherit; }
+.player-track > .player-thumb { position: absolute; left: 36%; top: 50%; transform: translate(-50%, -50%); width: 18px; height: 18px; }
+.player-track > span.player-thumb { border-radius: 50%; }
 .player-time { display: flex; justify-content: space-between; padding: 8px 9px 16px; font-size: 12px; }
 .player-transport { display: flex; align-items: center; justify-content: space-between; padding: 0 9px; }
 .transport-control { display: grid; place-items: center; }

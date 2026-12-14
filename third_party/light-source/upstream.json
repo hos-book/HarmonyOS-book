@@ -76,6 +76,11 @@
       "upstreamPath": "sourceengine/src/main/ets/core/nativesource/SourceCoverUrl.ts"
     },
     {
+      "path": "core/rule/PageCandidateUrl.ts",
+      "source": "engine",
+      "upstreamPath": "sourceengine/src/main/ets/core/rule/PageCandidateUrl.ts"
+    },
+    {
       "path": "core/nativesource/NativePureRule.ts",
       "source": "engine",
       "upstreamPath": "sourceengine/src/main/ets/core/nativesource/NativePureRule.ts"
@@ -441,14 +446,14 @@
       "upstreamPath": "entry/src/main/ets/core/book/VideoPlaybackSupport.ts"
     },
     {
+      "path": "core/book/GenericHtmlFallback.ts",
+      "source": "application",
+      "upstreamPath": "entry/src/main/ets/core/book/GenericHtmlFallback.ts"
+    },
+    {
       "path": "core/book/SearchCoordinator.ts",
       "source": "application",
       "upstreamPath": "entry/src/main/ets/core/book/SearchCoordinator.ts"
-    },
-    {
-      "path": "core/rule/PageCandidateUrl.ts",
-      "source": "engine",
-      "upstreamPath": "sourceengine/src/main/ets/core/rule/PageCandidateUrl.ts"
     },
     {
       "path": "core/book/BookSourceStageRuleSupport.ts",

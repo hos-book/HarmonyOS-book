@@ -5,7 +5,7 @@
 
 import { Book, BookChapter, BookSource, SearchBook } from '../../model/data/Book';
 import { HttpClient, HttpResponse } from '../http/HttpClient';
-import { BookSourceDebugContext, BookSourceDebugRuleTrace } from '../book/BookSourceDebugModels';
+import { BookSourceDebugContext, BookSourceDebugRedactor, BookSourceDebugRuleTrace } from '../book/BookSourceDebugModels';
 import { digestHashHex } from '../http/DigestHash';
 import { AnalyzeUrl } from '../rule/AnalyzeUrl';
 import { AnalyzeRule } from '../rule/AnalyzeRule';
@@ -22,8 +22,8 @@ import { HttpHeaderValues } from '../http/HttpHeaderValues';
 import { NativeCommentPage } from './NativeCommentPage';
 import { SourceCoverUrl } from './SourceCoverUrl';
 import type {
-  NativeBookInput, NativeBookRecord, NativeContentResult, NativeMenuEntry, NativeRequest, NativeResponse,
-  NativeRunnerHost
+  NativeBookInput, NativeBookRecord, NativeContentResult, NativeMenuEntry, NativeParagraphComment, NativeRequest,
+  NativeResponse, NativeRunnerHost
 } from './NativeSourceRunner';
 import { NativeSourceSpec } from './NativeSourceSpec';
 import { NativeSourceCrypto } from './NativeSourceCrypto';
@@ -66,6 +66,8 @@ export interface NativeVarItem {
   label: string;
   options: string[];
   value: string;
+  /** 密钥变量：按密码输入，值不存进书源变量。 */
+  secret?: boolean;
 }
 
 class NativeHost implements NativeRunnerHost {
@@ -311,7 +313,20 @@ class NativeHost implements NativeRunnerHost {
   }
 
   async saveVars(values: Record<string, NativeValue>): Promise<void> {
-    await NativeSourceService.saveRuntime(this.source, JSON.stringify(values), null);
+    // 脚本 vars.set 写到密钥变量时，那一项存进登录凭据，书源变量里不留明文。
+    const secretKeys = NativeSourceService.secretVarKeys(this.source);
+    if (secretKeys.length === 0) {
+      await NativeSourceService.saveRuntime(this.source, JSON.stringify(values), null);
+      return;
+    }
+    const plain: Record<string, NativeValue> = {};
+    const secrets: Record<string, string> = {};
+    for (const key of Object.keys(values)) {
+      if (secretKeys.indexOf(key) < 0) plain[key] = values[key];
+      else secrets[key] = values[key] === null || values[key] === undefined ? '' : NativeExpr.toText(values[key]);
+    }
+    await NativeSourceService.saveRuntime(this.source, JSON.stringify(plain),
+      NativeSourceService.loginInfoWithSecrets(this.source, secrets));
   }
 
   async saveCredential(token: string, user: string): Promise<void> {
@@ -542,6 +557,71 @@ export class NativeSourceService {
     return state && state.loginInfo !== null ? state.loginInfo : (source.loginInfo || '');
   }
 
+  // ---------- 密钥变量：值存在 loginInfo 里（和登录凭据一样不导出、不进备份和云同步） ----------
+
+  private static readonly SECRET_VARS_KEY: string = 'nativeSecretVars';
+
+  /** 定义里标了 secret 的变量名。 */
+  static secretVarKeys(source: BookSource): string[] {
+    const definition = NativeSourceSpec.unpack(source.jsLib || '');
+    if (!definition || !Array.isArray(definition.vars)) return [];
+    return definition.vars.filter((item: NativeVarSpec): boolean => !!item && item.secret === true)
+      .map((item: NativeVarSpec): string => item.key);
+  }
+
+  private static loginInfoRecord(source: BookSource): Record<string, Object> {
+    try {
+      const parsed = JSON.parse(NativeSourceService.effectiveLoginInfo(source) || '{}') as Object;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, Object>;
+    } catch (e) {
+    }
+    return {};
+  }
+
+  private static storedSecrets(source: BookSource): Record<string, string> {
+    const value = NativeSourceService.loginInfoRecord(source)[NativeSourceService.SECRET_VARS_KEY];
+    const result: Record<string, string> = {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return result;
+    const record = value as Record<string, Object>;
+    for (const key of Object.keys(record)) result[key] = String(record[key] ?? '');
+    return result;
+  }
+
+  /**
+   * 写入密钥变量后的 loginInfo 文本：values 里的键覆盖原值，空串表示清除。调用方接着会保存这个结果，
+   * 之后以书源对象上的值为准。退出登录只清登录凭据，密钥变量保留。
+   */
+  static loginInfoWithSecrets(source: BookSource, values: Record<string, string>): string {
+    const record = NativeSourceService.loginInfoRecord(source);
+    const state = NativeSourceService.runtimeState.get(source.bookSourceUrl);
+    if (state) state.loginInfo = null;
+    const secrets = NativeSourceService.storedSecrets(source);
+    for (const key of Object.keys(values)) {
+      if (values[key]) secrets[key] = values[key];
+      else delete secrets[key];
+    }
+    if (Object.keys(secrets).length > 0) record[NativeSourceService.SECRET_VARS_KEY] = secrets;
+    else delete record[NativeSourceService.SECRET_VARS_KEY];
+    return JSON.stringify(record);
+  }
+
+  /**
+   * 运行规则用的变量：书源变量加上密钥变量。密钥变量还没存过时沿用书源变量里的旧值
+   * （作者后来才把它标成 secret 的情况），下次在设置页保存时挪进登录凭据。
+   */
+  static runtimeVars(source: BookSource): Record<string, NativeValue> {
+    const vars = NativeSourceService.storedVars(source);
+    const secretKeys = NativeSourceService.secretVarKeys(source);
+    if (secretKeys.length === 0) return vars;
+    const secrets = NativeSourceService.storedSecrets(source);
+    for (const key of secretKeys) {
+      if (secrets[key] !== undefined) vars[key] = secrets[key];
+    }
+    BookSourceDebugRedactor.rememberSecrets(secretKeys.map((key: string): string =>
+      vars[key] === null || vars[key] === undefined ? '' : NativeExpr.toText(vars[key])));
+    return vars;
+  }
+
   static storedVars(source: BookSource): Record<string, NativeValue> {
     try {
       const parsed = JSON.parse(NativeSourceService.effectiveVariable(source) || '{}') as Object;
@@ -555,24 +635,41 @@ export class NativeSourceService {
   static varItems(source: BookSource): NativeVarItem[] {
     const definition = NativeSourceSpec.unpack(source.jsLib || '');
     if (!definition) return [];
-    const current = NativeSourceRunner.resolveVars(definition, NativeSourceService.storedVars(source));
+    const values = NativeSourceService.runtimeVars(source);
+    const current = NativeSourceRunner.resolveVars(definition, values);
     // 显示条件（when）为假的项不列出来；它们已保存的值不受影响。
-    return NativeSourceRunner.visibleVars(definition, NativeSourceService.storedVars(source)).map((item: NativeVarSpec): NativeVarItem => ({
+    return NativeSourceRunner.visibleVars(definition, values).map((item: NativeVarSpec): NativeVarItem => ({
       key: item.key,
       label: item.label || item.key,
       options: Array.isArray(item.options) ? item.options.map((option: string | number): string => String(option)) : [],
-      value: current[item.key] || ''
+      value: current[item.key] || '',
+      secret: item.secret === true
     }));
   }
 
-  /** 把设置页里的值合并进书源变量 JSON。 */
+  /** 把设置页里的值合并进书源变量 JSON。密钥变量不写进来（见 loginInfoWithValues），残留的旧明文也去掉。 */
   static variableWithValues(source: BookSource, items: NativeVarItem[]): string {
     const stored = NativeSourceService.storedVars(source);
-    for (const item of items) stored[item.key] = item.value;
+    const secretKeys = NativeSourceService.secretVarKeys(source);
+    for (const item of items) {
+      if (secretKeys.indexOf(item.key) < 0) stored[item.key] = item.value;
+    }
+    for (const key of secretKeys) delete stored[key];
     // 设置页接着会保存这个结果，之后以书源对象上的值为准。
     const state = NativeSourceService.runtimeState.get(source.bookSourceUrl);
     if (state) state.variable = null;
     return JSON.stringify(stored);
+  }
+
+  /** 把设置页里密钥变量的值写进 loginInfo，返回新的 loginInfo 文本；没有密钥变量时原样返回。 */
+  static loginInfoWithValues(source: BookSource, items: NativeVarItem[]): string {
+    const secretKeys = NativeSourceService.secretVarKeys(source);
+    if (secretKeys.length === 0) return NativeSourceService.effectiveLoginInfo(source);
+    const values: Record<string, string> = {};
+    for (const item of items) {
+      if (secretKeys.indexOf(item.key) >= 0) values[item.key] = item.value;
+    }
+    return NativeSourceService.loginInfoWithSecrets(source, values);
   }
 
   /** 书源声明的听书音色；不是原生书源或没有声明时返回空列表。 */
@@ -702,8 +799,7 @@ export class NativeSourceService {
     interactive: () => boolean = (): boolean => true): NativeSourceRunner {
     const host = new NativeHost(source, http, cancelled, maxResponseBytes, debugContext, interactive);
     return new NativeSourceRunner(NativeSourceService.definitionOf(source), host,
-      NativeSourceService.storedVars(source)).setCancelCheck(
-        (): boolean => cancelled() || SourceEngineHost.isCancelled(source))
+      NativeSourceService.runtimeVars(source)).setCancelCheck(cancelled)
       .setCredential(NativeSourceService.credential(source));
   }
 
@@ -1017,7 +1113,7 @@ export class NativeSourceService {
     const stopped = (): boolean => finished || cancelled() || Date.now() >= deadline;
     const host = new NativeHost(source, http, stopped, 1024 * 1024, debugContext);
     host.limitCommentPage(deadline);
-    const runner = new NativeSourceRunner(NativeSourceService.definitionOf(source), host, NativeSourceService.storedVars(source))
+    const runner = new NativeSourceRunner(NativeSourceService.definitionOf(source), host, NativeSourceService.runtimeVars(source))
       .setCancelCheck(stopped).setCredential(NativeSourceService.credential(source));
     let timer = -1;
     try {
@@ -1044,12 +1140,25 @@ export class NativeSourceService {
     if (result.paragraphComments.length === 0 && !result.chapterCommentUrl && result.links.length === 0) {
       return result.text;
     }
-    const lines = result.text.split('\n');
-    for (const comment of result.paragraphComments) {
-      if (comment.line < 0 || comment.line >= lines.length) continue;
-      lines[comment.line] += ReaderActionMarker.create(`段评 ${comment.count > 99 ? '99+' : comment.count}`,
-        comment.url, '段评', comment.preview || '', comment.likes || '', '', [], comment.emojis || {});
+    // 段评标记插在各段文字末尾（HTML 段落的结束标签之前），位置由 NativeSourceRunner.commentParagraphs 算好。
+    const placed = result.paragraphComments
+      .filter((comment: NativeParagraphComment): boolean => Number.isInteger(comment.at) && comment.at >= 0 &&
+        comment.at <= result.text.length)
+      .sort((a: NativeParagraphComment, b: NativeParagraphComment): number => a.at - b.at || a.line - b.line);
+    const pieces: string[] = [];
+    let cursor = 0;
+    for (const comment of placed) {
+      const marker = comment.cardOnly ?
+        ReaderActionMarker.create('热评', comment.url, '热评', comment.preview || '', comment.likes || '', '', [],
+          comment.emojis || {}, true) :
+        ReaderActionMarker.create(`段评 ${comment.count > 99 ? '99+' : comment.count}`,
+          comment.url, '段评', comment.preview || '', comment.likes || '', '', [], comment.emojis || {});
+      if (!marker) continue;
+      pieces.push(result.text.substring(cursor, comment.at), marker);
+      cursor = comment.at;
     }
+    pieces.push(result.text.substring(cursor));
+    const lines = pieces.join('').split('\n');
     for (const link of result.links) {
       // 请求按钮把渲染好的请求编进标记地址，点击时由 runReaderAction 取出执行。
       const target = link.request ? NativeSourceService.READER_ACTION_SCHEME +

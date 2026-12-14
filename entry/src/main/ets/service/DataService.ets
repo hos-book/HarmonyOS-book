@@ -626,7 +626,6 @@ export class DataService {
     const list = await DataService.loadCachedBooks();
     const ids: string[] = [];
     const protectedIds = await DataService.historyBookIds();
-    const protectedBooks: string[] = [];
     const discardedIds: string[] = [];
     for (const book of list) {
       if (!sourceUrls.has(book.sourceUrl)) continue;
@@ -634,9 +633,7 @@ export class DataService {
         const chapters = book.chapters.length > 0 ? book.chapters : await DataService.getChaptersForBook(book.id);
         beforeInvalidate(book.id, chapters);
       }
-      if (protectedIds === null || protectedIds.has(book.id)) {
-        protectedBooks.push(OnlineTextContentCache.key(book.sourceUrl, book.bookUrl, ''));
-      } else {
+      if (protectedIds !== null && !protectedIds.has(book.id)) {
         book.chapters = [];
         book.totalDuration = 0;
         discardedIds.push(book.id);
@@ -656,7 +653,7 @@ export class DataService {
     DataService.writeChain = task.then(() => {}, () => {});
     await task;
     if (DataService.ctx !== null) {
-      await OnlineTextContentCache.invalidateSources(DataService.ctx, sourceUrls, new Set(protectedBooks));
+      await OnlineTextContentCache.invalidateSources(DataService.ctx, sourceUrls);
     }
     return ids;
   }

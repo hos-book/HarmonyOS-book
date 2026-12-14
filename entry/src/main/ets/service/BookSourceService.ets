@@ -680,6 +680,10 @@ export class BookSourceService {
     throw new Error(AppLocale.text($r('app.string.localized_audio_service_009')));
   }
 
+  static needsTextToc(book: Book): boolean {
+    return book.chapters.length === 0 || (book.tocComplete === false && !BookSourceService.textLoads.has(book.id));
+  }
+
   static async loadTextBook(book: Book, onMetadata?: (book: Book) => void,
     metadataOnly: boolean = false): Promise<Book> {
     if (metadataOnly) return BookSourceService.fetchTextBook(new BookCatalogLoad(BookSourceService.copyBook(book)), true);

@@ -1,5 +1,13 @@
 # 轻页书源引擎同步
 
+## 公共书源解析包与登录校验（2026-12-14）
+
+通过 `scripts/sync-light-source.cjs` 同步 [公共内核 main](https://github.com/wip3l/harmony-book-source-engine)（2026-12-10）和 [轻页 main](https://github.com/wip3l/qingye-reader)（2026-12-12，4.6.072）的依赖，共生成 100 个源码与适配文件。公共内核增加了列表滑动窗口分页、分类页码表达式和整页标签索引。`scripts/light-selector-document-index.cjs` 将 Rust 扫描结果填入 `PageTagIndex`，同一批字段共享索引。`scripts/light-application-scope.cjs` 保留简听直接发起书源校验的流程。
+
+[公共规则文档](https://github.com/wip3l/harmony-book-source-engine/blob/main/docs/book-source-development.md)区分 `login.cookies` 与 `login.check`。[NativeSourceService](https://github.com/wip3l/harmony-book-source-engine/blob/main/sourceengine/src/main/ets/core/nativesource/NativeSourceService.ts) 根据本地凭据判断是否提供退出入口。[NativeSourceRunner](https://github.com/wip3l/harmony-book-source-engine/blob/main/sourceengine/src/main/ets/core/nativesource/NativeSourceRunner.ts) 求值 `login.check.url` 并发送请求，响应成功且内容有效时再计算 `check.ok`。[轻页设置页](https://github.com/wip3l/qingye-reader/blob/main/entry/src/main/ets/pages/NativeSourceSettings.ets) 打开时读取本地状态，手动检查时调用公共包。简听在网页点击完成和手动检查时都调用公共包，有本地凭据且校验请求失败时显示“网页会话未确认”。
+
+本轮使用 DevEco 构建并签名 Debug HAP，已覆盖安装并启动至 HUAWEI Mate 80。登录校验的真机结果待确认。沿用本次排查已读的 [ArkTS 语法检查指引](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-syntax-checker/SKILL.md) 与 [ArkUI 开发指引](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)。
+
 ## 网页验证识别修复（2026-12-08）
 
 风之动漫详情页含 `Cloudflare Web Analytics` 统计脚本，原 `VerificationSupport.isChallengeResponse` 因 `Cloudflare` 单词命中而将正常响应识别为验证页，详情请求中断后目录请求随之停止。`scripts/light-verification-page.cjs` 移除该单词条件，保留 `cf-challenge`、`challenge-platform`、`Just a moment` 等既有明确验证标记；规则主动声明网页验证能力的识别沿用现有逻辑。

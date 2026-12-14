@@ -3806,7 +3806,7 @@
     },
     {
       "name": "guide_problems_logs_action",
-      "value": "My → Log Management → Record Log"
+      "value": "My → About → Log Management → Record Log"
     },
     {
       "name": "guide_problems_logs_desc",
@@ -5854,7 +5854,7 @@
     },
     {
       "name": "import_pick_failed",
-      "value": "Failed to select file, please try again; details can be viewed in \"My—Log Management\""
+      "value": "Failed to select file. Please try again. See My → About → Log Management for details."
     },
     {
       "name": "features_free_access",
@@ -7891,6 +7891,14 @@
     {
       "name": "ranking_order",
       "value": "Sort"
+    },
+    {
+      "name": "reader_match_previous",
+      "value": "Previous match"
+    },
+    {
+      "name": "reader_match_next",
+      "value": "Next match"
     },
     {
       "name": "reader_fulltext_search",

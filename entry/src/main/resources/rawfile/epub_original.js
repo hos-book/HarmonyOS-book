@@ -487,6 +487,11 @@
     if (!cfg.continuous) { anchor = null; send({ kind: 'turn' }); }
   }, { passive: true });
   window.hsdaEpub = {
+    markSearch: function (text, fraction) {
+      window.__legado.marks(JSON.stringify(text ? [
+        { id: 'search', q: text, f: fraction, style: 'bg', color: '#FFB020' }
+      ] : []));
+    },
     spot: spot, seek: seek, turn: turn, preview: preview, restore: restore, linkAt: linkAt,
     beginPan: beginPan, relayout: relayout,
     prepareFlow: prepareFlow, setViewport: setViewport,

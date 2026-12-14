@@ -1318,11 +1318,11 @@
     },
     {
       "name": "search_text_only",
-      "value": "仅搜索电子书"
+      "value": "仅搜电子书"
     },
     {
       "name": "search_audio_only",
-      "value": "仅搜索有声书"
+      "value": "仅搜有声书"
     },
     {
       "name": "player_live",
@@ -3274,7 +3274,7 @@
     },
     {
       "name": "guide_home_search_desc",
-      "value": "输入书名开始搜索，点击结果进入详情。搜索框下方可开启当前源搜索、简繁同搜、精准搜索和搜索作者，搜索框旁的筛选按钮可指定书源或筛选电子书、有声书和漫画。搜索结果较少时，可调整书源与筛选条件。"
+      "value": "输入书名开始搜索，点击结果进入详情。搜索框下方可开启当前源搜索，也可多选电子书、有声书和漫画。类型全未勾选时搜索全部类型。点右上角筛选按钮可指定书源，调整简繁同搜、精准搜索和搜索作者。"
     },
     {
       "name": "guide_home_refresh_action",
@@ -3806,7 +3806,7 @@
     },
     {
       "name": "guide_problems_logs_action",
-      "value": "我的 → 日志管理 → 记录日志"
+      "value": "我的 → 关于 → 日志管理 → 记录日志"
     },
     {
       "name": "guide_problems_logs_desc",
@@ -5854,7 +5854,7 @@
     },
     {
       "name": "import_pick_failed",
-      "value": "未能选择文件，请重试；详情可在“我的—日志管理”查看"
+      "value": "未能选择文件，请重试。详情可在“我的 → 关于 → 日志管理”查看"
     },
     {
       "name": "features_free_access",
@@ -6562,7 +6562,7 @@
     },
     {
       "name": "search_comic_only",
-      "value": "仅搜索漫画"
+      "value": "仅搜漫画"
     },
     {
       "name": "comic_dissolve",
@@ -7891,6 +7891,14 @@
     {
       "name": "ranking_order",
       "value": "排序"
+    },
+    {
+      "name": "reader_match_previous",
+      "value": "上一处匹配"
+    },
+    {
+      "name": "reader_match_next",
+      "value": "下一处匹配"
     },
     {
       "name": "reader_fulltext_search",

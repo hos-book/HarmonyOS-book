@@ -1,13 +1,15 @@
 import { AppLocale } from '../utils/AppLocale';
+import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { MedalService } from '../service/MedalService';
 import { HdsCompat } from '../utils/HdsCompat';
-import { AppRadius, AppSpace, AppFont, AppTheme } from '../theme/Theme';
+import { AppColor, AppRadius, AppSpace, AppFont, AppTheme } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { AppBackgroundScene } from '../model/AppBackground';
 import { AppBackgroundService } from '../service/AppBackgroundService';
 import { AppAppearance } from '../model/AppAppearance';
 import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
+import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { WindowUtils } from '../utils/WindowUtils';
 import { AuthService } from '../service/AuthService';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -24,7 +26,6 @@ class ProfileItem {
   label: ResourceStr;
   id: string;
   iconBg: ResourceColor;
-  /** 副标题,如公众号说明、群号;空时不占位 */
   subtitle: ResourceStr;
 
   constructor(icon: Resource, label: ResourceStr, id: string, iconBg: ResourceColor, subtitle: ResourceStr = '') {
@@ -34,43 +35,32 @@ class ProfileItem {
     this.iconBg = iconBg;
     this.subtitle = subtitle;
   }
-
 }
 
-const SOURCE_ITEMS: ProfileItem[] = [
+const MEDAL_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.medal'), $r('app.string.achievement_title'),
+  'achievements', Color.Transparent);
+const THEME_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.star_fill'), $r('app.string.membership_title'),
+  'membership', Color.Transparent);
+const TRANSFER_ITEMS: ProfileItem[] = [
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.profile_local_import'), 'import', '#34C759'),
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.booklist_import'), 'bookListImport', '#69977A'),
   new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.booklist_export'), 'bookListExport', '#4E8FC6')
 ];
-
-const CONTENT_ITEMS: ProfileItem[] = [
-  new ProfileItem($r('sys.symbol.medal'), $r('app.string.achievement_title'), 'achievements', '#E6A23C'),
-  new ProfileItem($r('sys.symbol.star_fill'), $r('app.string.membership_title'), 'membership', '#AD78B8')
-];
-
-const SETTINGS_ITEMS: ProfileItem[] = [
-  new ProfileItem($r('sys.symbol.gearshape'), $r('app.string.reader_settings'), 'settings', '#8E8E93'),
-  new ProfileItem($r('sys.symbol.book'), $r('app.string.reading_settings_title'), 'readingSettings',
-    '#4E8FC6'),
-  new ProfileItem($r('sys.symbol.square_grid_2x2'), $r('app.string.plugin_management'), 'pluginManagement',
-    '#69977A'),
-  new ProfileItem($r('sys.symbol.person_fill'), $r('app.string.jianjian_settings_title'),
-    'jianjianSettings', '#D47D96')
-];
-
-const SYSTEM_ITEMS: ProfileItem[] = [
-  new ProfileItem($r('sys.symbol.bookshelf'), $r('app.string.rule_source_title'), 'ruleSources',
-    '#C98B4B'),
-  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.log_title'), 'logs', '#0A84FF'),
+const READING_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.book'), $r('app.string.reading_settings_title'),
+  'readingSettings', '#4E8FC6');
+const JIANJIAN_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.person_fill'), $r('app.string.jianjian_settings_title'),
+  'jianjianSettings', '#D47D96');
+const LAB_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.bookshelf'), $r('app.string.rule_source_title'),
+  'ruleSources', '#C98B4B');
+const MODEL_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.square_grid_2x2'), $r('app.string.plugin_management'),
+  'pluginManagement', '#69977A');
+const SUPPORT_ITEMS: ProfileItem[] = [
+  new ProfileItem($r('sys.symbol.qrcode'), $r('app.string.profile_wechat_title'), 'wechat', '#07C160',
+    $r('app.string.profile_wechat_desc')),
+  new ProfileItem($r('sys.symbol.person_2'), $r('app.string.profile_community_group'), 'community', '#D68F5A'),
   new ProfileItem($r('sys.symbol.info_circle'), $r('app.string.localized_about_page_002'), 'about', '#0A59F7')
 ];
-
-const SUPPORT_ITEMS: ProfileItem[] = [
-  new ProfileItem($r('sys.symbol.qrcode'), $r('app.string.profile_wechat_title'), 'wechat',
-    '#07C160', $r('app.string.profile_wechat_desc')),
-  new ProfileItem($r('sys.symbol.person_2'), $r('app.string.profile_community_group'), 'community',
-    '#D68F5A', $r('app.string.about_community_group_number'))
-];
+const TILE_GAP: number = 10;
 const ROW_INDENT: number = AppSpace.Md;
 const MINI_TITLE_BAR_HEIGHT: number = 56;
 
@@ -86,6 +76,7 @@ export struct ProfilePage {
   @Local auth: AuthService = AuthService.instance;
   @Local membership: MembershipState = MembershipState.current;
   @Local showMembership: boolean = false;
+  @Local compact: boolean = false;
 
   private scrollScroller: Scroller = new Scroller();
   private alive: boolean = false;
@@ -140,8 +131,6 @@ export struct ProfilePage {
       this.navStack.pushPathByName('cloudDrives', '');
     } else if (id === 'guide') {
       this.navStack.pushPathByName('guide', '');
-    } else if (id === 'logs') {
-      this.navStack.pushPathByName('logs', '');
     } else if (id === 'achievements') {
       this.navStack.pushPathByName('achievements', '');
     } else if (id === 'account') {
@@ -200,13 +189,9 @@ export struct ProfilePage {
 
       HdsNavigation() {
         Scroll(this.scrollScroller) {
-          Column({ space: AppSpace.Lg }) {
+          Column({ space: AppSpace.Md }) {
             this.buildAccountCard()
-            this.buildGroup(SOURCE_ITEMS)
-            this.buildGroup(SETTINGS_ITEMS)
-            this.buildGroup(CONTENT_ITEMS)
-            this.buildGroup(SYSTEM_ITEMS)
-            this.buildGroup(SUPPORT_ITEMS, AppLocale.text($r('app.string.localized_profile_page_001')))
+            this.buildMenu()
           }
           .width('100%')
           .padding({
@@ -219,6 +204,9 @@ export struct ProfilePage {
         .width('100%')
         .height('100%')
         .scrollBar(BarState.Off)
+        .onSizeChange((_previous: SizeOptions, current: SizeOptions): void => {
+          this.compact = AdaptiveLayout.isCompact(Number(current.width), Number(current.height));
+        })
         .onDidScroll((_x: number, y: number, state: ScrollState): void => this.onContentScroll(y, state))
         .edgeEffect(EdgeEffect.Spring)
         .backgroundColor(Color.Transparent)
@@ -230,6 +218,16 @@ export struct ProfilePage {
         content: {
           title: {
             mainTitle: AppLocale.text($r('app.string.bottom_tab_icon_profile'))
+          },
+          menu: {
+            value: [{
+              content: {
+                componentId: 'profile-settings',
+                icon: new SymbolGlyphModifier($r('sys.symbol.gearshape')).fontSize('26vp').fontColor([AppTheme.IconPrimary]),
+                label: $r('app.string.reader_settings'),
+                action: (): void => this.onItemTap('settings')
+              }
+            }]
           }
         },
         style: {
@@ -367,93 +365,145 @@ export struct ProfilePage {
       onClose: (): void => { this.showMembership = false; } })
   }
 
-  @Builder
-  buildGroup(items: ProfileItem[], title: string = '') {
-    Column() {
-      if (title.length > 0) {
-        Text(title)
-          .fontSize(AppFont.Body)
-          .fontColor(AppTheme.TextTertiary)
-          .padding({ left: AppSpace.Sm, bottom: AppSpace.Xs })
-      }
+  private menuSurface(): ResourceColor {
+    return this.hasAppBackground() ? $r('app.color.profile_background_surface') :
+      (AppTheme.resolve(this.appearance.themeBundleId).visual.colors.profileMenuSurface ?? AppTheme.Surface);
+  }
 
-      Column() {
-        ForEach(items, (item: ProfileItem, index: number) => {
-          this.buildRow(item)
-          if (index < items.length - 1) {
-            Divider()
-              .strokeWidth(0.5)
-              .color(this.hasAppBackground() ? $r('app.color.profile_background_divider') : AppTheme.Divider)
-              .margin({ left: ROW_INDENT + 28 + AppSpace.Sm })
-          }
-        }, (item: ProfileItem) => item.id)
-      }
-      .width('100%')
-      .backgroundColor(this.hasAppBackground() ? $r('app.color.profile_background_surface') :
-        AppTheme.resolve(this.appearance.themeBundleId).visual.colors.profileMenuSurface ?? AppTheme.Surface)
-      .borderRadius(AppRadius.Lg)
-      .clip(true)
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
+  private featureIconColor(tint: ResourceColor): ResourceColor {
+    return AppTheme.BrandedProfileIcons || AppTheme.resolve().custom ? AppColor.Brand : tint;
+  }
+
+  private menuDivider(): ResourceColor {
+    return this.hasAppBackground() ? $r('app.color.profile_background_divider') : AppTheme.Divider;
   }
 
   @Builder
-  buildRow(item: ProfileItem) {
-    Row({ space: AppSpace.Sm }) {
-      Stack() {
-        SymbolGlyph(item.icon)
-          .fontSize(18)
-          .fontColor([Color.White])
-      }
-      .width(28)
-      .height(28)
-      .backgroundColor(item.iconBg)
-      .borderRadius(7)
+  buildMenu() {
+    Column({ space: TILE_GAP }) {
+      this.buildShortcutRow(TRANSFER_ITEMS)
 
-      Column({ space: 2 }) {
-        Row({ space: 6 }) {
-          Text(item.label)
-            .fontSize(AppFont.BodyL)
-            .fontColor(AppTheme.TextPrimary)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .flexShrink(1)
-          if (item.id === 'jianjianSettings') {
-            VipFeatureBadge()
+      Row({ space: TILE_GAP }) {
+        this.buildFeature(MEDAL_ITEM, $r('app.color.profile_medal_ink'))
+        this.buildFeature(THEME_ITEM, $r('app.color.profile_theme_ink'))
+      }.width('100%')
+
+      Column() {
+        this.buildToolRow(READING_ITEM, JIANJIAN_ITEM)
+        Row({ space: 24 }) {
+          Divider().strokeWidth(0.5).color(this.menuDivider()).layoutWeight(1)
+          Divider().strokeWidth(0.5).color(this.menuDivider()).layoutWeight(1)
+        }.width('100%').padding({ left: 12, right: 12 })
+        this.buildToolRow(LAB_ITEM, MODEL_ITEM)
+      }
+      .width('100%').padding({ top: 5, bottom: 5 })
+      .backgroundColor(this.menuSurface()).borderRadius(20)
+
+      Text($r('app.string.localized_profile_page_001'))
+        .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary).margin({ left: 5, top: 8 })
+      Column() {
+        ForEach(SUPPORT_ITEMS, (item: ProfileItem, index: number) => {
+          if (index > 0) {
+            Divider().strokeWidth(0.5).color(this.menuDivider()).margin({ left: 56, right: ROW_INDENT })
           }
-          if (item.id === 'achievements' && this.auth.isLoggedIn && this.medalService.ready &&
-            this.medalService.selectedMedalId !== '') {
-            Image(this.medalService.selected()?.badge)
-              .width(20).height(20).objectFit(ImageFit.Contain).flexShrink(0)
-              .accessibilityText(this.medalService.selected()?.name ?? $r('app.string.account_medal_list'))
-          }
-        }.width('100%').alignItems(VerticalAlign.Center)
-        if (typeof item.subtitle !== 'string' || item.subtitle.length > 0) {
-          Text(item.subtitle)
-            .fontSize(AppFont.Caption)
-            .fontColor(AppTheme.TextTertiary)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
+          this.buildSupport(item)
+        }, (item: ProfileItem) => item.id)
+      }.width('100%').backgroundColor(this.menuSurface()).borderRadius(AppRadius.Lg)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  buildIcon(item: ProfileItem, size: number = 28) {
+    Stack() {
+      SymbolGlyph(item.icon).fontSize(`${Math.round(size * 0.64)}vp`).fontColor([Color.White])
+    }
+    .width(size).height(size).borderRadius(size / 4).backgroundColor(item.iconBg)
+    .flexShrink(0).accessibilityLevel('no')
+  }
+
+  @Builder
+  buildFeature(item: ProfileItem, ink: ResourceColor) {
+    Row({ space: 4 }) {
+      Text(item.label).fontSize(this.compact ? 14 : 15).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
+        .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (item.id === 'achievements' && this.auth.isLoggedIn && this.medalService.ready &&
+        this.medalService.accountId === this.auth.openID && this.medalService.selectedMedalId !== '') {
+        Image(this.medalService.selected()?.badge)
+          .width(this.compact ? 42 : 52).height(this.compact ? 42 : 52).objectFit(ImageFit.Contain)
+          .accessibilityText(this.medalService.selected()?.name ?? $r('app.string.account_medal_list'))
+      } else {
+        Stack() {
+          SymbolGlyph(item.icon)
+            .fontSize(item.id === 'membership' ? (this.compact ? '28vp' : '32vp') : (this.compact ? '36vp' : '42vp'))
+            .fontColor([this.featureIconColor(ink)]).accessibilityLevel('no')
+        }.width(this.compact ? 36 : 42).height(this.compact ? 36 : 42)
+      }
+    }
+    .layoutWeight(1).height(72)
+    .padding({ left: this.compact ? 10 : 14, right: this.compact ? 8 : 12 })
+    .backgroundColor(this.menuSurface()).borderRadius(20)
+    .onClick(() => this.onItemTap(item.id)).id(`profile-${item.id}`)
+  }
+
+  @Builder
+  buildShortcutRow(items: ProfileItem[]) {
+    Row() {
+      ForEach(items, (item: ProfileItem, index: number) => {
+        if (index > 0) {
+          Divider().vertical(true).height(24).strokeWidth(0.5).color(this.menuDivider())
         }
-      }
-      .alignItems(HorizontalAlign.Start)
-      .layoutWeight(1)
+        Row({ space: this.compact ? 4 : 7 }) {
+          this.buildIcon(item, 24)
+          Text(item.label).fontSize(this.compact ? 13 : 14).fontWeight(FontWeight.Medium)
+            .fontColor(AppTheme.TextPrimary)
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        }
+        .layoutWeight(1).constraintSize({ minHeight: 56 }).justifyContent(FlexAlign.Center)
+        .onClick(() => this.onItemTap(item.id)).id(`profile-${item.id}`)
+      }, (item: ProfileItem) => item.id)
+    }.width('100%').backgroundColor(this.menuSurface()).borderRadius(AppRadius.Lg)
+  }
 
-      SymbolGlyph($r('sys.symbol.chevron_right'))
-        .fontSize(24).fontColor([AppTheme.TextTertiary])
-        .width(24).height(24)
+  @Builder
+  buildToolRow(left: ProfileItem, right: ProfileItem) {
+    Row() {
+      this.buildTool(left)
+      Divider().vertical(true).height(25).strokeWidth(0.5).color(this.menuDivider())
+      this.buildTool(right)
+    }.width('100%')
+  }
+
+  @Builder
+  buildTool(item: ProfileItem) {
+    Row({ space: this.compact ? 6 : 9 }) {
+      this.buildIcon(item)
+      Row({ space: 4 }) {
+        Text(item.label).fontSize(this.compact ? 13 : 14).fontWeight(FontWeight.Medium)
+          .fontColor(AppTheme.TextPrimary)
+          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        if (item.id === 'jianjianSettings') {
+          VipFeatureBadge()
+        }
+      }.layoutWeight(1)
+    }
+    .layoutWeight(1).constraintSize({ minHeight: 56 }).padding({ left: this.compact ? 8 : 13, right: 5 })
+    .onClick(() => this.onItemTap(item.id)).id(`profile-${item.id}`)
+  }
+
+  @Builder
+  buildSupport(item: ProfileItem) {
+    Row({ space: AppSpace.Sm }) {
+      this.buildIcon(item)
+      Column({ space: 2 }) {
+        Text(item.label).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
+        if (item.subtitle !== '') {
+          Text(item.subtitle).fontSize(AppFont.Caption).fontColor(AppTheme.TextTertiary)
+        }
+      }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextTertiary])
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }
-    .width('100%')
-    .padding({
-      left: ROW_INDENT,
-      right: ROW_INDENT,
-      top: AppSpace.Sm,
-      bottom: AppSpace.Sm
-    })
-    .constraintSize({ minHeight: 56 })
-    .onClick(() => this.onItemTap(item.id))
-    .id(`profile-${item.id}`)
+    .width('100%').padding({ left: ROW_INDENT, right: ROW_INDENT, top: 13, bottom: 13 })
+    .onClick(() => this.onItemTap(item.id)).id(`profile-${item.id}`)
   }
 }

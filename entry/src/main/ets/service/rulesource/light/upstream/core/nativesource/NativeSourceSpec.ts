@@ -27,6 +27,11 @@ export interface NativeVarSpec {
    * 已保存的值保留、规则里照常能读。用来做联动：例如“源站”按“模式”拆成几项，只显示当前模式的那一项。
    */
   when?: string;
+  /**
+   * 密钥变量（API key 这类）：设置页按密码输入，值和登录凭据存在一起，不随书源导出，也不进备份和云同步。
+   * 规则里照常用 vars.名称 读取。不能带 options、filter、optionsScript 或 default（default 会随书源导出）。
+   */
+  secret?: boolean;
 }
 
 /** 听书音色：id 是传给接口的值，name 是显示名。 */
@@ -160,7 +165,8 @@ export interface NativeMenuSpec {
 export interface NativeDynamicMenuSpec extends NativeRequestSpec {
   /**
    * js 里的函数名：由它代替请求返回分类（数组），不发 url 请求。脚本模式下 list 默认取返回的每一项，
-   * title 默认 $.title，target 默认 $.url（其中的 {{page}} 换成页码）。
+   * title 默认 $.title，target 默认 $.url。
+   * 打开分类时地址里的 {{ }} 按当前页求值（page、pageIndex 都是页码，可写 {{page-1}}）；脚本只跑一次，page 固定是 1。
    */
   script?: string;
   list?: string;
@@ -185,7 +191,7 @@ export interface NativeDetailSpec extends NativeStageSpec {
 export interface NativeTocSpec extends NativeStageSpec {
   nextUrl?: string;
   reverse?: boolean;
-  /** nextUrl 列出剩余全部目录页时，每批并发请求的页数，1 到 16，默认 4。 */
+  /** nextUrl 列出剩余全部目录页时，同时在途的请求数，1 到 32，默认 4。 */
   batch?: number;
 }
 
@@ -241,8 +247,9 @@ export interface NativeCommentsSpec {
   /** 每段评论数：键（或下标）是正文行号，值是条数。 */
   counts?: string;
   /**
-   * 每段热评（可选）。写成表达式时，结果的键（或下标）是正文行号，值是文字或 { text, likes }；
-   * 写成对象时按段请求，见 NativeHotCommentsSpec。有气泡的段落才用得上。
+   * 每段热评（可选）。写成表达式时，结果的键（或下标）是段落编号，值是文字或 { text, likes }，也可以是
+   * [{ line, text, likes }] 一次给出整章；没有气泡的段落只画热评卡，不需要 counts 和段评地址。
+   * 写成对象时按段请求，见 NativeHotCommentsSpec，只给有条数的段落。
    */
   hot?: string | NativeHotCommentsSpec;
   /**
@@ -313,7 +320,7 @@ export interface NativeContentSpec extends NativeStageSpec {
   playlist?: NativeVideoPlaylistSpec;
   /** 正文分页地址：一个地址是下一页，列表或多行文本是本章剩余全部分页。 */
   nextUrl?: string;
-  /** nextUrl 列出剩余全部分页时，每批并发请求的页数，1 到 16，默认 4。 */
+  /** nextUrl 列出剩余全部分页时，同时在途的请求数，1 到 32，默认 4。 */
   batch?: number;
   imageDecode?: NativeImageDecodeSpec;
   replace?: NativeReplaceSpec[];
@@ -563,6 +570,13 @@ export class NativeSourceSpec {
       }
       if (item.default !== undefined && typeof item.default !== 'string' &&
         (typeof item.default !== 'number' || !Number.isFinite(item.default))) errors.push(`vars.${item.key}.default 必须是字符串或有限数字`);
+      if (item.secret !== undefined && typeof item.secret !== 'boolean') errors.push(`vars.${item.key}.secret 必须是 true 或 false`);
+      if (item.secret === true) {
+        if (item.options !== undefined || item.filter !== undefined || item.optionsScript !== undefined) {
+          errors.push(`vars.${item.key} 是密钥变量（secret），不能带 options、filter 或 optionsScript`);
+        }
+        if (item.default !== undefined) errors.push(`vars.${item.key} 是密钥变量（secret），不能写 default：默认值会随书源导出`);
+      }
       if (item.when !== undefined) {
         // 显示条件在筛选栏里同步求值，只认表达式，不能是选择器或模板。
         if (typeof item.when !== 'string' || item.when.trim().charAt(0) !== '=') {
@@ -822,9 +836,10 @@ export class NativeSourceSpec {
         }
       }
       if (content.comments) {
+        const standaloneHot = typeof content.comments.hot === 'string' && !!content.comments.hot;
         if (!content.comments.paragraphUrl && !content.comments.chapterUrl &&
-          !content.comments.page && !content.comments.chapterPage) {
-          errors.push('content.comments 需要 paragraphUrl、chapterUrl、page 或 chapterPage');
+          !content.comments.page && !content.comments.chapterPage && !standaloneHot) {
+          errors.push('content.comments 需要 paragraphUrl、chapterUrl、page、chapterPage 或表达式写法的 hot');
         }
         if ((content.comments.paragraphUrl || content.comments.page) && !content.comments.counts) {
           errors.push('content.comments 使用 paragraphUrl/page 时需要 counts');
@@ -973,8 +988,8 @@ export class NativeSourceSpec {
   }
 
   private static checkBatch(batch: number | undefined, path: string, errors: string[]): void {
-    if (batch !== undefined && !(typeof batch === 'number' && Number.isInteger(batch) && batch >= 1 && batch <= 16)) {
-      errors.push(`${path} 必须是 1 到 16 的整数`);
+    if (batch !== undefined && !(typeof batch === 'number' && Number.isInteger(batch) && batch >= 1 && batch <= 32)) {
+      errors.push(`${path} 必须是 1 到 32 的整数`);
     }
   }
 

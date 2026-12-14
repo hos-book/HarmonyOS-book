@@ -166,9 +166,14 @@ export class PlayerDragTransition {
     this.state.backdropSnapshot = undefined;
   }
 
-  captureBackdrop(uiContext: UIContext): void {
+  async captureBackdrop(uiContext: UIContext): Promise<void> {
+    const origin = this.returnGeometry;
     try {
-      const backdrop = uiContext.getComponentSnapshot().getSync('main-page-root', { waitUntilRenderFinished: true });
+      const backdrop = await uiContext.getComponentSnapshot().get('main-page-root', { scale: 0.5 });
+      if (this.returnGeometry !== origin) {
+        OneShotTransitionCoordinator.releaseSnapshot(backdrop);
+        return;
+      }
       OneShotTransitionCoordinator.releaseSnapshot(this.state.backdropSnapshot);
       this.state.backdropSnapshot = backdrop;
     } catch (_error) { /* 当前底页继续由原导航容器呈现。 */ }

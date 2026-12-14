@@ -159,6 +159,10 @@ struct Index {
   @Local detailTitlePadding: number = 16;
   @Local detailTitleOpacity: number = 0;
   @Local detailDestinationOpacity: number = 1;
+  @Local detailStatusBarColor: string = WindowUtils.isDarkMode() ? '#FFFFFFFF' : '#FF000000';
+  private detailStatusBarColorListener: () => void = (): void => {
+    this.detailStatusBarColor = WindowUtils.isDarkMode() ? '#FFFFFFFF' : '#FF000000';
+  };
   @Local detailEntryDeferred: boolean = false;
   private detailEntryHandler: ((complete: boolean) => void) | undefined = undefined;
   private widgetSubscribed: boolean = false;
@@ -176,6 +180,7 @@ struct Index {
   };
 
   aboutToAppear(): void {
+    WindowUtils.addReaderColorListener(this.detailStatusBarColorListener);
     AppStorage.setOrCreate<boolean>('gelStartupSplashShown', true);
     this.companionEnabled = GeneralSettings.current.jianjianCompanionEnabled;
     emitter.on(EVT_JIANJIAN_COMPANION_CHANGED, this.companionChangedListener);
@@ -214,6 +219,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    WindowUtils.removeReaderColorListener(this.detailStatusBarColorListener);
     this.stopNightCare();
     emitter.off(EVT_JIANJIAN_COMPANION_CHANGED, this.companionChangedListener);
     LocalRuleBrowserLoginCoordinator.unbindNavigation(this.browserLoginOpener);
@@ -790,6 +796,10 @@ struct Index {
       .titleMode(HdsNavDestinationTitleMode.MINI)
       .hideBackButton(true)
       .bindToScrollable([this.detailScroller])
+      .systemBarStyle(
+        { statusBarContentColor: this.detailStatusBarColor },
+        { statusBarContentColor: this.detailStatusBarColor }
+      )
       .backgroundColor(Color.Transparent)
       .opacity(this.detailDestinationOpacity)
       // 目录/换源弹层打开时，返回键先关弹层而不是退整页

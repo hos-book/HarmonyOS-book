@@ -1415,6 +1415,61 @@
       "choices": []
     },
     {
+      "key": "player.progress.trackColor",
+      "label": "theme_field_player_progress_trackColor",
+      "section": "player",
+      "type": "color",
+      "light": "#33FFFFFF",
+      "dark": "#33FFFFFF",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "player.progress.selectedColor",
+      "label": "theme_field_player_progress_selectedColor",
+      "section": "player",
+      "type": "color",
+      "light": "#FFFFFF",
+      "dark": "#FFFFFF",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "player.progress.thumbColor",
+      "label": "theme_field_player_progress_thumbColor",
+      "section": "player",
+      "type": "color",
+      "light": "#FFFFFF",
+      "dark": "#FFFFFF",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "player.progress.thumbImage",
+      "label": "theme_field_player_progress_thumbImage",
+      "section": "player",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "player.progress.trackThickness",
+      "label": "theme_field_player_progress_trackThickness",
+      "section": "player",
+      "type": "range",
+      "light": "6",
+      "dark": "6",
+      "min": 2,
+      "max": 12,
+      "choices": []
+    },
+    {
       "key": "background.profileCard",
       "label": "theme_field_background_profileCard",
       "section": "backgrounds",

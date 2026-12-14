@@ -2,6 +2,7 @@ import { LocalRuleSource } from '../../model/LocalRuleSource';
 import { Chapter } from '../../model/Book';
 import { SearchCache } from '../../utils/SearchCache';
 import { DataService } from '../DataService';
+import { AudioService } from '../AudioService';
 import { ChapterCacheService } from '../ChapterCacheService';
 import { SourceDataService } from '../SourceDataService';
 import { BookSourceService } from '../BookSourceService';
@@ -22,9 +23,10 @@ export class LocalRuleSourceImportService {
       try {
         const protectedIds = await DataService.historyBookIds();
         const clearAudio = (bookId: string, chapters: Chapter[]): void => {
-          if (protectedIds !== null && !protectedIds.has(bookId)) cache.clearBook(bookId, chapters);
+          cache.clearBook(bookId, chapters);
         };
-        if (protectedIds !== null) SearchCache.invalidateSources(replaced, clearAudio, protectedIds);
+        AudioService.invalidateSourceRequests(replaced);
+        SearchCache.invalidateSources(replaced, clearAudio, protectedIds);
         await DataService.invalidateSourceCaches(replaced, clearAudio);
       } finally {
         cache.resumePreload();

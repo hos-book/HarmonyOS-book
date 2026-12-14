@@ -1391,7 +1391,9 @@ export class BookSourceStageWebRuntime {
       `globalThis.Packages=Packages;globalThis.baseUrl=S.baseUrl;globalThis.result=S.content;globalThis.src=S.content;` +
       `globalThis.title=S.chapterTitle||'';Object.keys(bookData).forEach(function(k){` +
       `if(/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k)&&globalThis[k]===undefined)globalThis[k]=bookData[k];});` +
-      `Object.keys(S.variables||{}).forEach(function(k){globalThis[k]=S.variables[k];});` +
+      // 页码与阅读一致按数字给：{{page+1}} 得 3 而不是 "21"；拼进字符串时结果不变。
+      `Object.keys(S.variables||{}).forEach(function(k){const v=S.variables[k];` +
+      `globalThis[k]=(k==='page'||k==='pageIndex')&&/^\\d+$/.test(String(v))?Number(v):v;});` +
       `${StageScriptCompletion.prelude()}` +
       `let evaluated;try{evaluated=(function(){return eval(dec('${codeBase64}'));}).call(globalThis);` +
       `if(evaluated===undefined&&${StageScriptCompletion.STATE}.set)evaluated=${StageScriptCompletion.STATE}.value;}` +

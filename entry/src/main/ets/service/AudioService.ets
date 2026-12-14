@@ -1106,8 +1106,16 @@ export class AudioService {
     }
   }
 
-  /** 判断 (book,chapter) 是否就是当前播放的同章节,且 player 处于可复用状态 */
-  private canReuseSameChapter(book: Book, chapter: Chapter): boolean {
+  /** 播放器可能单独持有书籍副本，随覆盖导入一起刷新。 */
+  static invalidateSourceRequests(sourceUrls: Set<string>): void {
+    const book = AudioService.instance?.state?.currentBook;
+    if (!book || !sourceUrls.has(book.sourceUrl)) return;
+    book.tocComplete = false;
+    book.variables = {};
+    ChapterCacheService.getInstance().clearBook(book.id, book.chapters);
+  }
+
+  canReuseSameChapter(book: Book, chapter: Chapter): boolean {
     if (!this.state || !this.state.currentBook || !this.state.currentChapter) return false;
     if (this.state.currentBook.id !== book.id) return false;
     if (this.state.currentChapter.id !== chapter.id) return false;

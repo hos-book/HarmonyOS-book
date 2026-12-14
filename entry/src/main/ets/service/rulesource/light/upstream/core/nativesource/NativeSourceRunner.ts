@@ -10,6 +10,7 @@ import { HttpRetryPolicy } from '../http/HttpRetryPolicy';
 import type { HttpRetrySpec } from '../http/HttpRetryPolicy';
 import { NativeExpr, NativeExprError, NativeScope } from './NativeExpr';
 import { SourceCoverUrl } from './SourceCoverUrl';
+import { PageCandidateUrl } from '../rule/PageCandidateUrl';
 import { NativePureRule } from './NativePureRule';
 import { NativeJsPrelude } from './NativeJsPrelude';
 import { NativeCommentPage } from './NativeCommentPage';
@@ -226,10 +227,14 @@ export interface NativeMenuEntry {
 }
 
 export interface NativeParagraphComment {
-  /** 正文行号（按换行切分后的下标）。 */
+  /** 段落编号：按换行切分后的下标；一行写了多段的 HTML 正文按段落编号，见 NativeSourceRunner.commentParagraphs。 */
   line: number;
+  /** 标记插入正文的位置：该段文字末尾，HTML 段落的结束标签之前。 */
+  at: number;
   count: number;
   url: string;
+  /** 只有热评卡、没有气泡（书源没给这一段的条数）。 */
+  cardOnly?: boolean;
   /** 该段热评原文，空串表示没有。 */
   preview?: string;
   likes?: string;
@@ -316,6 +321,20 @@ interface StagePage {
   baseUrl: string;
 }
 
+/** 列表分页里一页的取页结果；失败时记下错误与时间，轮到这一页时再补抓。 */
+interface ListedFetch {
+  page: StagePage | null;
+  error: Object | null;
+  failedAt: number;
+}
+
+/** 正文里能挂段评的一段：plain 是去掉标签的文字，at 是标记插入位置。 */
+export interface NativeCommentParagraph {
+  raw: string;
+  plain: string;
+  at: number;
+}
+
 interface InlineParagraph {
   index: number;
   count: number;
@@ -364,9 +383,11 @@ const MENU_ITEM = 'native:item:';
 const RATE_STAGES = ['search', 'explore', 'detail', 'toc', 'content'];
 const STAGE_SCOPE_KEY = '__stage';
 const MAX_TOC_PAGES = 1000;
-/** 目录或正文的 nextUrl 一次给出多个地址时，剩余分页每批并发请求的页数；书源可用 batch 改为 1～16。 */
+/** 目录或正文的 nextUrl 一次给出多个地址时，剩余分页同时在途的请求数；书源可用 batch 改为 1～32。 */
 const DEFAULT_PAGE_BATCH = 4;
-const MAX_PAGE_BATCH = 16;
+const MAX_PAGE_BATCH = 32;
+/** 列表分页里失败的页，轮到它时离失败至少隔这么久再补抓一次，避开刚触发的限流窗口。 */
+const LISTED_PAGE_RETRY_PAUSE_MS = 2000;
 /** 记下的详情页只在这段时间内、只复用一次；打开书、换源都是取完详情立即取目录。 */
 const KEPT_PAGE_TTL_MS = 60 * 1000;
 const MAX_KEPT_PAGES = 4;
@@ -801,9 +822,23 @@ export class NativeSourceRunner {
     });
   }
 
+  /**
+   * 动态分类（脚本或请求返回的“名称::地址”）的地址在打开分类时才定页码：除了 {{page}}，
+   * {{page-1}}、{{(page-1)*20}}、{{pageIndex}} 这类模板也按当前页求值。分类脚本本身只跑一次，
+   * 那时 page 固定是 1，所以要跟页码变的部分得写成地址里的 {{ }}。求值失败时原样使用，不让旧书源打不开。
+   */
+  private async renderMenuUrl(url: string, scope: NativeScope): Promise<string> {
+    if (url.indexOf('{{') < 0) return url;
+    try {
+      return NativeExpr.toText(await this.template(url, scope));
+    } catch (e) {
+      return url;
+    }
+  }
+
   async explore(target: string, page: number = 1): Promise<NativeBookRecord[]> {
     const explore = this.scripted(this.requireStage(this.definition.explore, '发现'), BOOK_FIELD_NAMES);
-    const scope = (await this.baseScope('explore')).set('page', page);
+    const scope = (await this.baseScope('explore')).set('page', page).set('pageIndex', page);
     let url = '';
     let title = '';
     let menuItem: NativeValue = null;
@@ -820,7 +855,9 @@ export class NativeSourceRunner {
         item = null;
       }
       const dynamic = NativeSourceRunner.scriptedMenus(explore.dynamicMenus);
-      url = NativeExpr.toText(await this.value(dynamic.target || '', scope.child().set('item', item)));
+      const itemScope = scope.child().set('item', item);
+      url = NativeExpr.toText(await this.value(dynamic.target || '', itemScope));
+      url = await this.renderMenuUrl(url, itemScope);
       menuItem = item;
     }
     // 站点分页有固定上限（越界返回 404）时，到页就停，不再发请求；返回空列表宿主就认为到底了。
@@ -883,8 +920,13 @@ export class NativeSourceRunner {
     let nextUrl = '';
     for (let page = 1; page <= MAX_TOC_PAGES; page++) {
       if (this.cancelled()) return [];
-      const loaded = await this.loadStage(page === 1 ? stage : nextStage, await pageScope(page, nextUrl),
-        defaultUrl, '目录', page === 1 ? 'take' : '');
+      let loaded: StagePage;
+      try {
+        loaded = await this.loadStage(page === 1 ? stage : nextStage, await pageScope(page, nextUrl),
+          defaultUrl, '目录', page === 1 ? 'take' : '');
+      } catch (e) {
+        throw page === 1 ? e : NativeSourceRunner.atPage(e, '目录', page);
+      }
       visited.add(loaded.baseUrl);
       const full = await this.appendTocPage(stage, loaded, chapters, limit, pacer);
       if (this.cancelled()) return [];
@@ -904,23 +946,17 @@ export class NativeSourceRunner {
         visited.add(nextUrl);
         continue;
       }
-      // 一次给出多个地址表示“剩余全部目录页”：按列出顺序分批并发请求，不再跟随这些页自己的 nextUrl。
-      const listed = pending.slice(0, MAX_TOC_PAGES - page);
-      const batchSize = this.batchSize(stage.batch);
-      for (let offset = 0; offset < listed.length; offset += batchSize) {
-        if (this.cancelled()) return [];
-        const batch = listed.slice(offset, offset + batchSize);
-        const pages = await Promise.all((await Promise.all(batch.map(async (url: string, index: number): Promise<StagePage> =>
-          (await this.loadStage(nextStage, await pageScope(page + offset + index + 1, url), defaultUrl, '目录'))))));
-        for (const listedPage of pages) {
-          const listedFull = await this.appendTocPage(stage, listedPage, chapters, limit, pacer);
-          if (this.cancelled()) return [];
-          if (listedFull) {
-            if (requireComplete) throw new Error('目录超过章节数量限制，已保留原书源');
-            return stage.reverse === true ? chapters.reverse() : chapters;
-          }
-        }
-      }
+      // 一次给出多个地址表示“剩余全部目录页”：按列出顺序并发请求，不再跟随这些页自己的 nextUrl。
+      let listedFull = false;
+      await this.fetchListedPages(pending.slice(0, MAX_TOC_PAGES - page), this.batchSize(stage.batch), page + 1, '目录',
+        async (url: string, pageNo: number): Promise<StagePage> =>
+          (await this.loadStage(nextStage, await pageScope(pageNo, url), defaultUrl, '目录')),
+        async (listedPage: StagePage): Promise<boolean> => {
+          listedFull = (await this.appendTocPage(stage, listedPage, chapters, limit, pacer));
+          return listedFull || this.cancelled();
+        });
+      if (this.cancelled()) return [];
+      if (listedFull && requireComplete) throw new Error('目录超过章节数量限制，已保留原书源');
       break;
     }
     return stage.reverse === true ? chapters.reverse() : chapters;
@@ -982,9 +1018,111 @@ export class NativeSourceRunner {
     return urls;
   }
 
-  /** 分页列表每批并发请求的页数：书源的 batch，没写或不合法时用默认值。 */
+  /** 分页列表同时在途的请求数：书源的 batch，没写或不合法时用默认值。 */
   private batchSize(batch: number | undefined): number {
     return Math.max(1, Math.min(Math.floor(Number(batch)) || DEFAULT_PAGE_BATCH, MAX_PAGE_BATCH));
+  }
+
+  /**
+   * 取 nextUrl 列出的剩余分页。最多 size 页同时在途，一页回来就补发下一页，不等整批里最慢的那页；
+   * 按列出顺序逐页交给 consume 解析，解析与后面的请求重叠。已到未解析的页最多领先 2×size 页，内存与分批时相当。
+   * 某页失败不连累其他页：轮到它时离失败隔开一小段再单独补抓一次，仍失败才报错，错误里带页码。
+   * consume 返回 true 表示到此为止。返回交给 consume 的页数。
+   */
+  private async fetchListedPages(urls: string[], size: number, firstPage: number, label: string,
+    load: (url: string, page: number) => Promise<StagePage>,
+    consume: (page: StagePage) => Promise<boolean>): Promise<number> {
+    const results: Promise<ListedFetch>[] = [];
+    const settle: ((value: ListedFetch) => void)[] = [];
+    for (let i = 0; i < urls.length; i++) {
+      results.push(new Promise<ListedFetch>((resolve: (value: ListedFetch) => void): void => {
+        settle.push(resolve);
+      }));
+    }
+    let next = 0;
+    let consumed = 0;
+    let stopped = false;
+    let waiting: (() => void)[] = [];
+    const wake = (): void => {
+      const list = waiting;
+      waiting = [];
+      list.forEach((resolve: () => void): void => resolve());
+    };
+    const lookahead = size * 2;
+    const worker = async (): Promise<void> => {
+      while (!stopped && next < urls.length) {
+        if (this.cancelled()) {
+          // 取消后不再发新请求；没发出的页直接了结，免得解析那边等一个永远不来的结果。
+          while (next < urls.length) settle[next++]({ page: null, error: null, failedAt: 0 });
+          return;
+        }
+        if (next >= consumed + lookahead) {
+          await new Promise<void>((resolve: () => void): void => {
+            waiting.push(resolve);
+          });
+          continue;
+        }
+        const index = next++;
+        try {
+          settle[index]({ page: (await load(urls[index], firstPage + index)), error: null, failedAt: 0 });
+        } catch (e) {
+          settle[index]({ page: null, error: e as Object, failedAt: Date.now() });
+        }
+      }
+    };
+    // 停下时不等仍在途的请求：它们的结果只是没人取，不会抛出。
+    for (let i = 0; i < Math.min(size, urls.length); i++) {
+      worker();
+    }
+    try {
+      while (consumed < urls.length) {
+        const result = await results[consumed];
+        if (this.cancelled()) break;
+        let page = result.page;
+        if (!page) {
+          const pageNo = firstPage + consumed;
+          const message = result.error instanceof Error ? result.error.message : String(result.error);
+          if (this.host.trace) {
+            this.host.trace({
+              field: `${STAGE_NAMES[label] || label}.nextUrl`, rule: urls[consumed], type: 'error', count: 0,
+              preview: '', error: `第 ${pageNo} 页：${message}，稍后补抓一次`
+            });
+          }
+          const pause = result.failedAt + LISTED_PAGE_RETRY_PAUSE_MS - Date.now();
+          if (pause > 0) {
+            await new Promise<void>((resolve: () => void): void => {
+              setTimeout(resolve, pause);
+            });
+          }
+          if (this.cancelled()) break;
+          try {
+            page = await load(urls[consumed], pageNo);
+          } catch (e) {
+            throw NativeSourceRunner.atPage(e, label, pageNo);
+          }
+        }
+        consumed++;
+        wake();
+        if (await consume(page)) break;
+      }
+    } finally {
+      stopped = true;
+      wake();
+    }
+    return consumed;
+  }
+
+  /**
+   * 给分页请求的错误补上页码：“目录请求失败（HTTP 429）”→“目录第 12 页请求失败（HTTP 429）”。
+   * 地址不进错误文字（可能带令牌），调试记录里有。沿用原错误对象，调用方按类型识别的错误不受影响。
+   */
+  private static atPage(error: Object, label: string, page: number): Error {
+    const message = error instanceof Error ? error.message : String(error);
+    const text = message.startsWith(label) ?
+      `${label}第 ${page} 页${message.substring(label.length)}` : `${label}第 ${page} 页：${message}`;
+    if (!(error instanceof Error)) return new NativeSourceError(text);
+    error.message = text;
+    return error;
   }
 
   /**
@@ -1112,30 +1250,29 @@ export class NativeSourceRunner {
       if (pending.length === 1) {
         visited.add(pending[0]);
         page++;
-        loaded = await this.loadStage(nextStage, await pageScope(page, pending[0]), chapter.url, '正文');
+        try {
+          loaded = await this.loadStage(nextStage, await pageScope(page, pending[0]), chapter.url, '正文');
+        } catch (e) {
+          throw NativeSourceRunner.atPage(e, '正文', page);
+        }
         visited.add(loaded.baseUrl);
         await this.runExtraFetches(stage.fetch, loaded);
         size += (await this.appendContentPage(stage, kind, loaded, parts, imageUrls));
         continue;
       }
-      // 一次给出多个地址表示“本章剩余全部分页”：按列出顺序分批并发请求，不再跟随这些页自己的 nextUrl。
+      // 一次给出多个地址表示“本章剩余全部分页”：按列出顺序并发请求，不再跟随这些页自己的 nextUrl。
       const listed = pending.slice(0, MAX_CONTENT_PAGES - page);
       skipped = pending.length - listed.length;
-      const batchSize = this.batchSize(stage.batch);
-      for (let offset = 0; offset < listed.length; offset += batchSize) {
-        if (this.cancelled()) return empty(firstBase);
-        if (size >= MAX_CONTENT_CHARS) {
-          skipped += listed.length - offset;
-          break;
-        }
-        const batch = listed.slice(offset, offset + batchSize);
-        const pages = await Promise.all((await Promise.all(batch.map(async (url: string, index: number): Promise<StagePage> =>
-          (await this.loadStage(nextStage, await pageScope(page + offset + index + 1, url), chapter.url, '正文'))))));
-        for (const listedPage of pages) {
+      const taken = await this.fetchListedPages(listed, this.batchSize(stage.batch), page + 1, '正文',
+        async (url: string, pageNo: number): Promise<StagePage> =>
+          (await this.loadStage(nextStage, await pageScope(pageNo, url), chapter.url, '正文')),
+        async (listedPage: StagePage): Promise<boolean> => {
           await this.runExtraFetches(stage.fetch, listedPage);
           size += (await this.appendContentPage(stage, kind, listedPage, parts, imageUrls));
-        }
-      }
+          return size >= MAX_CONTENT_CHARS || this.cancelled();
+        });
+      if (this.cancelled()) return empty(firstBase);
+      skipped += listed.length - taken;
       break;
     }
     if (skipped > 0 && this.host.trace) {
@@ -1242,6 +1379,88 @@ export class NativeSourceRunner {
     return result;
   }
 
+  /**
+   * hot 表达式的结果统一成 { 段落编号: 值 }。列表里的条目带 line 时按 line 归位（[{ line, text, likes }]，
+   * 一次给出整章）；否则列表下标就是段落编号，与对象写法相同。
+   */
+  static hotMap(hot: NativeValue): Record<string, NativeValue> {
+    const result: Record<string, NativeValue> = {};
+    if (!hot || typeof hot !== 'object') return result;
+    if (!Array.isArray(hot)) return hot as Record<string, NativeValue>;
+    const list = hot as NativeValue[];
+    const byLine = list.some((item: NativeValue): boolean => !!item && typeof item === 'object' && !Array.isArray(item) &&
+      (item as Record<string, NativeValue>)['line'] !== undefined);
+    list.forEach((item: NativeValue, index: number): void => {
+      if (!byLine) {
+        result[String(index)] = item;
+        return;
+      }
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return;
+      const raw = (item as Record<string, NativeValue>)['line'];
+      if (raw === undefined || raw === null || raw === '') return;
+      const line = Math.floor(NativeExpr.toNumber(raw));
+      const key = String(line);
+      // 同一段给了多条时用第一条。
+      if (Number.isInteger(line) && line >= 0 && result[key] === undefined) result[key] = item;
+    });
+    return result;
+  }
+
+  private static readonly COMMENT_BOUNDARY: RegExp =
+    /<\/(?:p|div|h[1-6]|li|blockquote|section|article)\s*>|<br\s*\/?>/gi;
+  /** 段末的标签和空白：标记放在最后一个字后面，</p>、<br>、段末插图都留在它后面。 */
+  private static readonly COMMENT_TAIL: RegExp = /(?:\s*<[^>]*>)*\s*$/;
+
+  private static plainText(value: string): string {
+    return value.replace(/<[^>]+>/g, '').replace(/&nbsp;/gi, ' ').trim();
+  }
+
+  /**
+   * 正文里能挂段评的段落。平常按换行切分，空行也占一个编号，标记放在这一行最后一个字后面（行尾的 </p>、
+   * <br>、插图等之前：宿主把它们换成段落分隔，放在后面气泡会掉到下一行）。正文是一行里写了好几段的 HTML 时，
+   * 按换行和 </p>、</div>、<br> 等段落边界切分，只给有文字的段落按顺序编号，空段不算。
+   */
+  static commentParagraphs(text: string): NativeCommentParagraph[] {
+    const lines = text.split('\n');
+    let html = false;
+    for (const line of lines) {
+      const parts = line.split(NativeSourceRunner.COMMENT_BOUNDARY);
+      let filled = 0;
+      for (const part of parts) {
+        if (NativeSourceRunner.plainText(part)) filled++;
+      }
+      if (filled > 1) {
+        html = true;
+        break;
+      }
+    }
+    const result: NativeCommentParagraph[] = [];
+    if (!html) {
+      let start = 0;
+      for (const line of lines) {
+        result.push({ raw: line, plain: NativeSourceRunner.plainText(line),
+          at: start + line.replace(NativeSourceRunner.COMMENT_TAIL, '').length });
+        start += line.length + 1;
+      }
+      return result;
+    }
+    const boundary = /\n|<\/(?:p|div|h[1-6]|li|blockquote|section|article)\s*>|<br\s*\/?>/gi;
+    let start = 0;
+    let match = boundary.exec(text);
+    while (true) {
+      const end = match ? match.index : text.length;
+      const raw = text.substring(start, end);
+      const plain = NativeSourceRunner.plainText(raw);
+      if (plain) {
+        result.push({ raw: raw, plain: plain, at: start + raw.replace(NativeSourceRunner.COMMENT_TAIL, '').length });
+      }
+      if (!match) break;
+      start = match.index + match[0].length;
+      match = boundary.exec(text);
+    }
+    return result;
+  }
+
   /** hot 规则里某一行的热评：值是文字，或 { text, likes, emojis }。 */
   private static hotEntry(hot: NativeValue, key: string): NativeHotEntry {
     if (!hot || typeof hot !== 'object') return { text: '', likes: '', emojis: {} };
@@ -1277,7 +1496,7 @@ export class NativeSourceRunner {
       const line = Number(key);
       const count = Math.floor(NativeExpr.toNumber(record[key]));
       if (!Number.isInteger(line) || line < 0 || line >= lines.length || count <= 0) continue;
-      const plain = lines[line].replace(/<[^>]+>/g, '').trim();
+      const plain = NativeSourceRunner.plainText(lines[line]);
       if (!plain) continue;
       candidates.push({ index: line, count: count, text: plain.length > 90 ? plain.substring(0, 90) : plain,
         hash: '', fallbackUrl: '' });
@@ -1419,23 +1638,25 @@ export class NativeSourceRunner {
     const context: InlineContext = { sourceUrl: this.definition.url, savedAt: Date.now(), values: '', paragraphs: [], total: 0,
       chapterHash: inline ? this.host.digest('SHA256', text) : '', chapterUrl: '' };
     let total = 0;
+    const paragraphs = NativeSourceRunner.commentParagraphs(text);
+    const lines = paragraphs.map((item: NativeCommentParagraph): string => item.raw);
+    const limit = Math.max(1, Math.min(Number(spec.max) || DEFAULT_COMMENT_BUBBLES, MAX_COMMENT_BUBBLES));
+    // 热评只是卡片上的附加文字，取不到时照常显示气泡。
+    let hot: NativeValue = null;
+    const bubbled: Set<number> = new Set<number>();
     if ((spec.paragraphUrl || spec.page || spec.chapterPage) && spec.counts) {
       const counts = (await this.value(spec.counts, scope));
-      const lines = text.split('\n');
-      // 热评只是卡片上的附加文字，取不到时照常显示气泡。
-      let hot: NativeValue = null;
       try {
         if (this.contextRebuild) {
           hot = null;
         } else if (typeof spec.hot === 'string' && spec.hot) {
-          hot = await this.value(spec.hot, scope);
+          hot = NativeSourceRunner.hotMap(await this.value(spec.hot, scope));
         } else if (spec.hot && typeof spec.hot === 'object') {
           hot = await this.fetchHotComments(spec.hot, counts, lines, scope);
         }
       } catch (_) {
         hot = null;
       }
-      const limit = Math.max(1, Math.min(Number(spec.max) || DEFAULT_COMMENT_BUBBLES, MAX_COMMENT_BUBBLES));
       const keys = counts && typeof counts === 'object' ? Object.keys(counts) : [];
       keys.sort((a: string, b: string): number => Number(a) - Number(b));
       for (const key of keys) {
@@ -1445,7 +1666,7 @@ export class NativeSourceRunner {
         total += count;
         if (line < 0 || line >= lines.length ||
           (inline ? context.paragraphs.length : result.paragraphComments.length) >= limit) continue;
-        const plain = lines[line].replace(/<[^>]+>/g, '').trim();
+        const plain = paragraphs[line].plain;
         if (!plain) continue;
         const para = { index: line, count: count, text: plain.length > 90 ? plain.substring(0, 90) : plain };
         const candidate = spec.paragraphUrl ? NativeExpr.resolveUrl(
@@ -1455,7 +1676,8 @@ export class NativeSourceRunner {
         context.paragraphs.push({ index: line, count: count, text: para.text, hash: hash, fallbackUrl: fallback });
         const url = spec.page ? `${NativeCommentPage.SCHEME}${contextKey}/${line}/${hash}` : fallback;
         if (url) {
-          const comment: NativeParagraphComment = { line: line, count: count, url: url };
+          const comment: NativeParagraphComment = { line: line, at: paragraphs[line].at, count: count, url: url };
+          bubbled.add(line);
           const hotEntry = NativeSourceRunner.hotEntry(hot, key);
           if (hotEntry.text) {
             comment.preview = hotEntry.text;
@@ -1464,6 +1686,33 @@ export class NativeSourceRunner {
           }
           result.paragraphComments.push(comment);
         }
+      }
+    } else if (typeof spec.hot === 'string' && spec.hot && !this.contextRebuild) {
+      try {
+        hot = NativeSourceRunner.hotMap(await this.value(spec.hot, scope));
+      } catch (_) {
+        hot = null;
+      }
+    }
+    // 表达式写法的热评落在没有气泡的段落上时，只画热评卡（书源只给热评、不给条数，或这段没有条数）。
+    // 地址等本章评论入口定下来再填：有本章评论页时点卡片打开它，没有时卡片只看不点。
+    const cards: NativeParagraphComment[] = [];
+    if (typeof spec.hot === 'string' && hot && typeof hot === 'object') {
+      const keys = Object.keys(hot as Record<string, NativeValue>);
+      keys.sort((a: string, b: string): number => Number(a) - Number(b));
+      for (const key of keys) {
+        if (cards.length >= limit) break;
+        const line = Number(key);
+        if (!Number.isInteger(line) || line < 0 || line >= paragraphs.length || bubbled.has(line)) continue;
+        if (!paragraphs[line].plain) continue;
+        const entry = NativeSourceRunner.hotEntry(hot, key);
+        const preview = entry.text.trim();
+        if (!preview) continue;
+        const card: NativeParagraphComment = { line: line, at: paragraphs[line].at, count: 0, url: '',
+          cardOnly: true, preview: preview };
+        if (entry.likes) card.likes = entry.likes;
+        if (Object.keys(entry.emojis).length > 0) card.emojis = entry.emojis;
+        cards.push(card);
       }
     }
     if (spec.chapterUrl) {
@@ -1487,6 +1736,14 @@ export class NativeSourceRunner {
       }
       NativeSourceRunner.inlineContexts.set(contextKey, context);
       if (this.contextRebuild) this.rebuiltContext = context;
+    }
+    for (const card of cards) {
+      card.url = result.chapterCommentUrl || ReaderActionMarker.HOT_CARD_URL;
+      result.paragraphComments.push(card);
+    }
+    if (cards.length > 0 && this.host.trace) {
+      this.host.trace({ field: 'content.comments.hot', rule: typeof spec.hot === 'string' ? spec.hot : '',
+        type: 'hot-cards', count: cards.length, preview: `${cards.length} 段只有热评卡`, error: '' });
     }
     const chapterHot = await chapterHotTask;
     if (result.chapterCommentUrl && chapterHot.hots.length > 0) {
@@ -2020,6 +2277,12 @@ export class NativeSourceRunner {
     } catch (error) {
       throw this.fieldError(urlField, spec.url, error);
     }
+    // 搜索、发现地址兼容阅读的页码候选写法 <,index_{{page}}.html>：第 N 页取第 N 项，超出取最后一项。
+    // 要在解析成绝对地址之前换掉，否则尖括号会被当成路径的一部分。
+    const stageName = scope.has(STAGE_SCOPE_KEY) ? NativeExpr.toText(scope.get(STAGE_SCOPE_KEY)) : '';
+    if (primary && (stageName === 'search' || stageName === 'explore')) {
+      rawUrl = PageCandidateUrl.apply(rawUrl, Number(scope.get('page')) || 1);
+    }
     const url = NativeExpr.resolveUrl(rawUrl.trim(), this.definition.url);
     const headers: Record<string, string> = {};
     for (const name of Object.keys(spec.headers || {})) {
@@ -2036,7 +2299,7 @@ export class NativeSourceRunner {
     const method = (rendered || (body ? 'POST' : 'GET')).toUpperCase();
     if (!/^[A-Z]+$/.test(method)) throw new NativeSourceError(`请求方法无效：${rendered}`);
     const web = spec.webView && typeof spec.webView === 'object' ? spec.webView : null;
-    const stageRate = this.stageRate(scope.has(STAGE_SCOPE_KEY) ? NativeExpr.toText(scope.get(STAGE_SCOPE_KEY)) : '');
+    const stageRate = this.stageRate(stageName);
     const request: NativeRequest = {
       url: url, method: method, headers: await this.requestHeaders(headers, scope, lenientSourceHeaders), body: body,
       webView: spec.webView === true || !!web,

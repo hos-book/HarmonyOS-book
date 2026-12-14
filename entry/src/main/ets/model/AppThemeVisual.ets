@@ -134,7 +134,16 @@ export class AppThemeFolder {
   summaryColor: ResourceColor | undefined = undefined;
 }
 
+export class ThemePlayerProgress {
+  trackColor: string = '#33FFFFFF';
+  selectedColor: string = '#FFFFFF';
+  thumbColor: string = '#FFFFFF';
+  thumbImage: string = '';
+  trackThickness: number = 6;
+}
+
 export class AppThemeVisual {
+  playerProgress: ThemePlayerProgress = new ThemePlayerProgress();
   folder: AppThemeFolder = new AppThemeFolder();
   buttons: Map<ThemeButtonRole, ResourceStr> = new Map<ThemeButtonRole, ResourceStr>();
   pages: Map<string, ThemePageBackdrop> = new Map<string, ThemePageBackdrop>();

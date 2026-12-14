@@ -168,7 +168,7 @@ export class LightSourceCookies {
       if (separator <= 0) continue;
       const name = item.substring(0, separator).trim();
       const value = item.substring(separator + 1).trim();
-      if (!new RegExp('^[A-Za-z0-9_.-]+$').test(name) || name.length > 128 ||
+      if (!new RegExp('^[A-Za-z0-9_.&-]+$').test(name) || name.length > 128 ||
         value.length === 0 || value.length > 4096) continue;
       if (Object.keys(jar).length < 50 || jar[name] !== undefined) jar[name] = value;
     }

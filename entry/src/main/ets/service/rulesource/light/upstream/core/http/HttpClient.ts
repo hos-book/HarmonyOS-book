@@ -87,6 +87,12 @@ export interface HttpBinaryResponse {
   data: Uint8Array;
   success: boolean;
   error?: string;
+  /** 流式截断读取时是否因 maxBytes 或超时提前截断。 */
+  truncated?: boolean;
+  /** 流式读取实际收到的字节数。 */
+  bytesRead?: number;
+  /** 是否因超时截断返回了部分片段。 */
+  timedOut?: boolean;
 }
 
 export class HttpClient {
@@ -663,6 +669,212 @@ export class HttpClient {
       this.activeClients.delete(client);
       try { client.destroy(); } catch (_) { }
     }
+  }
+
+  /**
+   * 流式截断读取：收到 maxBytes 字节后主动断开并返回已收片段（用于直播流探测、ICY 元数据嗅探或 Range 失效场景）。
+   * 遵循 followRedirects: false，遇到 3xx 直接返回响应头交由上层逐跳校验重定向。
+   */
+  async executeStreamSlice(
+    req: HttpRequest,
+    maxBytes: number = 256 * 1024,
+    returnPartialOnTimeout: boolean = false
+  ): Promise<HttpBinaryResponse> {
+    if (!req.url || req.url.trim() === '') {
+      return { url: '', statusCode: 0, headers: {}, data: new Uint8Array(), success: false, error: 'empty url' };
+    }
+    const limit = Math.max(1, Math.floor(maxBytes));
+    const timeoutMs = this.timeoutFor(req, req.readTimeout || req.connectTimeout);
+    const deadlineAt = req.deadlineAt || (Date.now() + timeoutMs + 1000);
+    const client = http.createHttp();
+    this.activeClients.add(client);
+    const wantsManualRedirects = !!req.protectedHeaderNames?.length || req.followRedirects === false;
+    const destination = new HttpFinalUrlObserver(client, wantsManualRedirects);
+    const manualRedirects = wantsManualRedirects && destination.attached;
+
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    let headersReceived = false;
+    let responseHeaders: Record<string, string> = {};
+    let truncated = false;
+    let timedOut = false;
+    let settled = false;
+    let deadlineTimer: number = -1;
+
+    const concatChunks = (): Uint8Array => {
+      if (received <= 0) return new Uint8Array(0);
+      const out = new Uint8Array(received);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+      return out;
+    };
+
+    const normalizeHeaderMap = (raw: Object): Record<string, string> => {
+      const out: Record<string, string> = {};
+      if (!raw || typeof raw !== 'object') return out;
+      const rec = raw as Record<string, unknown>;
+      for (const key of Object.keys(rec)) {
+        const val = rec[key];
+        if (val === undefined || val === null) continue;
+        out[key] = Array.isArray(val) ? val.map(String).join(', ') : String(val);
+      }
+      return out;
+    };
+
+    return await new Promise<HttpBinaryResponse>((resolve) => {
+      const cleanup = (): void => {
+        if (deadlineTimer >= 0) {
+          clearTimeout(deadlineTimer);
+          deadlineTimer = -1;
+        }
+        try { client.off('headersReceive'); } catch (_) {}
+        try { client.off('dataReceive'); } catch (_) {}
+        this.activeClients.delete(client);
+        try { client.destroy(); } catch (_) {}
+      };
+
+      const finish = (resp: HttpBinaryResponse): void => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(resp);
+      };
+
+      const buildSliceResult = (statusCode: number, isTruncated: boolean, isTimedOut: boolean): HttpBinaryResponse => {
+        const setCookie = this.findHeader(responseHeaders, 'set-cookie');
+        if (setCookie && req.useCookieJar !== false) {
+          CookieStore.forSource(req.cookieSource).setCookies(
+            manualRedirects ? req.url : destination.url || req.url,
+            setCookie
+          );
+          CookieStore.forSource(req.cookieSource).saveAsync();
+        }
+        const data = concatChunks();
+        const inferredStatus = statusCode > 0
+          ? statusCode
+          : (this.findHeader(responseHeaders, 'content-range') ? 206 : 200);
+        return {
+          url: manualRedirects ? req.url : destination.url || req.url,
+          finalUrl: manualRedirects ? req.url : destination.url,
+          statusCode: inferredStatus,
+          headers: responseHeaders,
+          data,
+          success: inferredStatus >= 200 && inferredStatus < 300,
+          truncated: isTruncated,
+          bytesRead: data.byteLength,
+          timedOut: isTimedOut
+        };
+      };
+
+      deadlineTimer = setTimeout((): void => {
+        timedOut = true;
+        if (returnPartialOnTimeout && (headersReceived || received > 0)) {
+          finish(buildSliceResult(0, true, true));
+          return;
+        }
+        finish({
+          url: req.url,
+          statusCode: 0,
+          headers: {},
+          data: new Uint8Array(),
+          success: false,
+          error: '请求超时 (2300028)',
+          truncated: received > 0,
+          bytesRead: received,
+          timedOut: true
+        });
+      }, Math.max(1, deadlineAt - Date.now()));
+
+      client.on('headersReceive', (rawHeaders: Object): void => {
+        if (settled) return;
+        headersReceived = true;
+        responseHeaders = normalizeHeaderMap(rawHeaders);
+      });
+
+      client.on('dataReceive', (chunk: ArrayBuffer): void => {
+        if (settled || !chunk || chunk.byteLength <= 0) return;
+        const remaining = limit - received;
+        if (remaining <= 0) {
+          truncated = true;
+          finish(buildSliceResult(0, true, false));
+          return;
+        }
+        const view = new Uint8Array(chunk);
+        if (view.byteLength >= remaining) {
+          const piece = new Uint8Array(remaining);
+          piece.set(view.subarray(0, remaining));
+          chunks.push(piece);
+          received += remaining;
+          truncated = true;
+          finish(buildSliceResult(0, true, false));
+          return;
+        }
+        const copy = new Uint8Array(view.byteLength);
+        copy.set(view);
+        chunks.push(copy);
+        received += copy.byteLength;
+      });
+
+      const headers: Record<string, string> = this.requestHeaders(req.headers);
+      const requestData = this.requestData(req);
+      this.applyRequestCookies(req, headers);
+      const options: http.HttpRequestOptions = {
+        method: this.resolveMethod(req.method),
+        header: headers,
+        connectTimeout: this.timeoutFor(req, req.connectTimeout),
+        readTimeout: this.timeoutFor(req, req.readTimeout)
+      };
+      if (requestData !== undefined) options.extraData = requestData;
+      this.applyTlsTrust(options, req.url);
+      if (HttpProtocolPolicy.prefersHttp1(req.url)) {
+        options.usingProtocol = http.HttpProtocol.HTTP1_1;
+      }
+
+      client.requestInStream(req.url, options)
+        .then((code: number): void => {
+          if (settled) return;
+          if (manualRedirects && [301, 302, 303, 307, 308].includes(code)) {
+            finish({
+              url: req.url,
+              finalUrl: req.url,
+              statusCode: code,
+              headers: responseHeaders,
+              data: new Uint8Array(),
+              success: false,
+              truncated: false,
+              bytesRead: 0,
+              timedOut: false
+            });
+            return;
+          }
+          finish(buildSliceResult(code, truncated, false));
+        })
+        .catch((e: Object): void => {
+          if (settled) return;
+          if (truncated) {
+            finish(buildSliceResult(0, true, false));
+            return;
+          }
+          if (timedOut && returnPartialOnTimeout && (headersReceived || received > 0)) {
+            finish(buildSliceResult(0, true, true));
+            return;
+          }
+          finish({
+            url: req.url,
+            statusCode: 0,
+            headers: {},
+            data: new Uint8Array(),
+            success: false,
+            error: timedOut ? '请求超时 (2300028)' : this.decorateTlsError(req.url, this.describeError(e)),
+            truncated: false,
+            bytesRead: received,
+            timedOut
+          });
+        });
+    });
   }
 
   cancelAll(): void {

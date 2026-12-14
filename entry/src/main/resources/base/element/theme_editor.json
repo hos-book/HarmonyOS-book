@@ -621,6 +621,26 @@
       "value": "播放器垂直位置"
     },
     {
+      "name": "theme_field_player_progress_trackColor",
+      "value": "进度条底色"
+    },
+    {
+      "name": "theme_field_player_progress_selectedColor",
+      "value": "已播放颜色"
+    },
+    {
+      "name": "theme_field_player_progress_thumbColor",
+      "value": "滑块颜色"
+    },
+    {
+      "name": "theme_field_player_progress_thumbImage",
+      "value": "滑块图片"
+    },
+    {
+      "name": "theme_field_player_progress_trackThickness",
+      "value": "进度条粗细（vp）"
+    },
+    {
       "name": "theme_field_background_player_scale",
       "value": "播放器缩放"
     },

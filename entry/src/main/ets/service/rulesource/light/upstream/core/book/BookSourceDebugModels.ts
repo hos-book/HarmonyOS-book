@@ -220,8 +220,30 @@ export class BookSourceDebugContext {
 }
 
 export class BookSourceDebugRedactor {
+  /** 书源密钥变量的值：参数名、请求头名看不出是密钥时也要从调试记录里去掉。只在内存里。 */
+  private static secrets: string[] = [];
+
+  static rememberSecrets(values: string[]): void {
+    for (const value of values) {
+      const secret = String(value || '');
+      if (secret.length < 4 || BookSourceDebugRedactor.secrets.indexOf(secret) >= 0) continue;
+      if (BookSourceDebugRedactor.secrets.length >= 64) BookSourceDebugRedactor.secrets.shift();
+      BookSourceDebugRedactor.secrets.push(secret);
+    }
+  }
+
+  private static scrubSecrets(text: string): string {
+    let result = text;
+    for (const secret of BookSourceDebugRedactor.secrets) {
+      if (result.indexOf(secret) >= 0) result = result.split(secret).join('[REDACTED]');
+      const encoded = encodeURIComponent(secret);
+      if (encoded !== secret && result.indexOf(encoded) >= 0) result = result.split(encoded).join('[REDACTED]');
+    }
+    return result;
+  }
+
   static url(value: string): string {
-    const text = String(value || '');
+    const text = BookSourceDebugRedactor.scrubSecrets(String(value || ''));
     if (!text) return '';
     return text.replace(/([?&](?:token|access_token|apikey|api_key|key|password|passwd|secret|sign)=)[^&]*/gi,
       '$1[REDACTED]');
@@ -237,7 +259,7 @@ export class BookSourceDebugRedactor {
   }
 
   static text(value: string): string {
-    return String(value || '').replace(/((?:token|access_token|apikey|api_key|password|passwd|secret|authorization)\s*[:=]\s*["']?)[^,;\s"'}]+/gi,
+    return BookSourceDebugRedactor.scrubSecrets(String(value || '')).replace(/((?:token|access_token|apikey|api_key|password|passwd|secret|authorization)\s*[:=]\s*["']?)[^,;\s"'}]+/gi,
       '$1[REDACTED]');
   }
 }
