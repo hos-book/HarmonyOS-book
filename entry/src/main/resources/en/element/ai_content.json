@@ -2,6 +2,11 @@
   "string": [
     { "name": "ai_generated_text_badge", "value": "AI generated" },
     { "name": "ai_generated_text_notice", "value": "AI-generated content. For reference only." },
-    { "name": "ai_role_generation_notice", "value": "Smart character analysis is AI generated." }
+    { "name": "ai_role_generation_notice", "value": "AI-generated character analysis." },
+    { "name": "reading_plugin_import", "value": "Import" },
+    { "name": "reading_plugin_assistant", "value": "Jianjian" },
+    { "name": "reading_plugin_assistant_hint", "value": "Chat, book questions, recaps, dictionary and chapter summaries. Selected content and questions are sent to the configured AI service." },
+    { "name": "reading_plugin_roles_hint", "value": "Character recognition, voice casting and advance analysis. Text and voice details are sent to the configured AI service. The narration switch is in Reading and listening settings." },
+    { "name": "reading_plugin_version", "value": "Installed · Version %d" }
   ]
 }

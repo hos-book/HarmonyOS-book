@@ -1,46 +1,6 @@
 {
   "string": [
     {
-      "name": "settings_aggregate_home",
-      "value": "聚合首页"
-    },
-    {
-      "name": "settings_aggregate_home_hint",
-      "value": "汇集已启用书源的小说、听书和漫画。关闭后回到原首页。"
-    },
-    {
-      "name": "aggregate_home_title",
-      "value": "简听聚合"
-    },
-    {
-      "name": "aggregate_home_featured",
-      "value": "推荐"
-    },
-    {
-      "name": "aggregate_home_novels",
-      "value": "小说"
-    },
-    {
-      "name": "aggregate_home_full_board",
-      "value": "完整榜单"
-    },
-    {
-      "name": "aggregate_home_rank_title",
-      "value": "精选榜单"
-    },
-    {
-      "name": "aggregate_home_rank_count",
-      "value": "%d 部"
-    },
-    {
-      "name": "aggregate_home_rank_swipe",
-      "value": "横滑浏览"
-    },
-    {
-      "name": "aggregate_home_empty",
-      "value": "这个频道暂无作品，可下拉刷新或在书源管理中启用带发现内容的书源"
-    },
-    {
       "name": "common_ok",
       "value": "确定"
     },
@@ -2414,7 +2374,7 @@
     },
     {
       "name": "about_compliance_body",
-      "value": "本项目不内置、托管或分发小说正文及音频资源。全网榜单首页展示各平台公开的榜单和封面元数据，阅读与收听由用户导入的书源提供；不提供书源订阅服务，不保证第三方内容持续可用。"
+      "value": "全网榜单、封面、小说正文和音频均由你自行导入的书源提供。简听仅提供本地阅读、收听和书源管理工具。第三方内容的可用性及授权范围以对应服务为准。"
     },
     {
       "name": "about_usage_title",
@@ -2542,7 +2502,7 @@
     },
     {
       "name": "privacy_content_sources",
-      "value": "全网榜单首页直接获取起点、懒人听书、喜马拉雅、七猫小说、晋江文学公开的榜单、书名、作者或主播与封面，并在本机缓存；对应平台及图片服务会收到正常网络请求所需的 IP 地址和请求信息。首页浏览不需要导入书源；点击书籍后，书名关键词发送到你已启用的导入书源查找对应版本。小说正文、目录及音频仍由你自行导入的书源提供，本地书籍来自你选择的文件。简听不保证第三方内容持续可用。"
+      "value": "打开或刷新全网榜单时，简听按你已启用的导入书源的发现规则获取分类、书名、作者、简介及封面。点击作品后，从对应书源获取详情与目录；主动换源时，书名关键词会发送给已启用的搜索书源。相关站点与图片服务会收到网络请求所需的 IP 地址和请求信息。本地书籍来自你选择的文件。"
     },
     {
       "name": "privacy_content_rights",
@@ -3282,7 +3242,7 @@
     },
     {
       "name": "guide_home_refresh_desc",
-      "value": "下拉可刷新当前推荐和分类。全网榜单中的书籍需要在已导入的书源中匹配版本，选择可用结果后才能阅读或收听。"
+      "value": "下拉刷新推荐和分类。点击榜单中的作品即可查看对应书源的详情，点击换源可查找其他版本。"
     },
     {
       "name": "guide_home_top_action",
@@ -3638,7 +3598,7 @@
     },
     {
       "name": "guide_home_source_desc",
-      "value": "可选择全网榜单，或已启用且支持发现内容的电子书、有声书源，浏览该来源的推荐与分类。导入书源后未出现在这里时，检查是否启用了发现功能，以及书源是否提供发现内容。"
+      "value": "全网榜单汇集已启用书源的电子书、有声书和漫画。也可选择单个支持发现的书源，浏览它的推荐与分类。"
     },
     {
       "name": "guide_favorite_add_action",
@@ -5570,7 +5530,7 @@
     },
     {
       "name": "ranking_no_sources",
-      "value": "榜单可以直接浏览。导入并启用可搜索的书源后，即可查找阅读或收听版本。"
+      "value": "启用支持搜索的书源后，即可查找其他版本。"
     },
     {
       "name": "ranking_match_failed",
@@ -5598,7 +5558,7 @@
     },
     {
       "name": "ranking_footer",
-      "value": "榜单与封面来自各平台公开页面\n阅读与收听由你导入的书源提供"
+      "value": "榜单与封面来自你已启用的导入书源"
     },
     {
       "name": "ranking_open_failed",
@@ -6209,6 +6169,22 @@
       "value": "目录"
     },
     {
+      "name": "book_detail_intro_heading",
+      "value": "简介"
+    },
+    {
+      "name": "book_detail_album_heading",
+      "value": "专辑简介"
+    },
+    {
+      "name": "book_detail_source_heading",
+      "value": "书源"
+    },
+    {
+      "name": "book_detail_updated_on",
+      "value": "%s 更新"
+    },
+    {
       "name": "book_detail_action_switch_source",
       "value": "换源"
     },
@@ -6231,14 +6207,6 @@
     {
       "name": "book_detail_latest",
       "value": "最新"
-    },
-    {
-      "name": "book_detail_progress_audio",
-      "value": "共 %d 集 · 已下载 %d 集"
-    },
-    {
-      "name": "book_detail_progress_text",
-      "value": "共 %d 章 · 已下载 %d 章"
     },
     {
       "name": "book_detail_total_audio",
@@ -6383,6 +6351,22 @@
     {
       "name": "app_icon_lifewhite",
       "value": "夜曲·白"
+    },
+    {
+      "name": "app_icon_radiofivedark",
+      "value": "五条声波·深"
+    },
+    {
+      "name": "app_icon_radiofivelight",
+      "value": "五条声波·浅"
+    },
+    {
+      "name": "app_icon_radiofourdark",
+      "value": "四条声波·深"
+    },
+    {
+      "name": "app_icon_radiofourlight",
+      "value": "四条声波·浅"
     },
     {
       "name": "app_icon_invite_free",
@@ -6642,7 +6626,7 @@
     },
     {
       "name": "ranking_settings_desc",
-      "value": "关闭后隐藏该平台榜单；上下移动可调整首页分类和榜单展示顺序。"
+      "value": "选择要显示的作品类型，上下移动可调整分区顺序。"
     },
     {
       "name": "ranking_settings_save_failed",
@@ -6714,7 +6698,11 @@
     },
     {
       "name": "ranking_categories_empty",
-      "value": "这里还空着，去设置里开启喜欢的榜单分类吧"
+      "value": "这里暂无作品，导入本地书籍即可开始阅听。"
+    },
+    {
+      "name": "ranking_import_local",
+      "value": "导入本地书籍"
     },
     {
       "name": "record_content_filter",
@@ -9206,7 +9194,7 @@
     },
     {
       "name": "model_pack_help",
-      "value": "漫画着色请选择配套 .jtmodel，智能字幕请选择配套 ZIP；本地 TTS 直接导入对应的官方 .tar.bz2，Kokoro 也兼容已有配套 ZIP。漫画图片插件在此导入对应 .jtplugin 并开启开关。智能多角色朗读复用已有词元配置。模型由用户单独导入，普通阅读和播放可独立使用。漫画翻译语言包在首次使用时按需下载。"
+      "value": "插件使用 .jtplugin，漫画着色使用 .jtmodel，智能字幕和情感音色使用配套 ZIP。"
     },
     {
       "name": "model_pack_space",
@@ -9486,7 +9474,7 @@
     },
     {
       "name": "rule_source_notice_scope",
-      "value": "书源管理用于导入、测试和管理你自行提供的规则，并按规则访问第三方站点。应用不内置默认书源、在线小说正文或音频，不提供书源下载推荐、第三方账号、内容授权或付费权益。全网榜单中的公开榜单、书名、作者与封面属于独立的展示功能，不构成对应正文或音频的授权。内容、登录及交易由对应第三方提供，其服务条款和隐私政策另行适用。"
+      "value": "书源管理用于导入、测试和管理你自行提供的规则，并按规则访问第三方站点。全网榜单、书名、作者、封面、正文及音频均来自你导入的书源。书源规则由你自行提供，内容授权、账号、登录、交易和付费权益由对应第三方管理，适用其服务条款和隐私政策。"
     },
     {
       "name": "rule_source_notice_rights_title",
@@ -9938,7 +9926,7 @@
     },
     {
       "name": "comic_plugin_import_error",
-      "value": "导入失败，请选择对应的 .jtplugin 文件"
+      "value": "导入失败，请选择配套的 .jtplugin、.jtmodel 或 .zip 文件"
     },
     {
       "name": "comic_plugin_operation_error",

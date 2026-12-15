@@ -2,6 +2,7 @@ import { AppLocale } from '../utils/AppLocale';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { ContentTypeColor } from '../theme/ContentTypeColor';
 import { ShelfCollectionView } from '../components/ShelfCollectionView';
+import { StellarShelfView } from '../components/StellarShelfView';
 import { ReadingJourneyService, ReadingJourneySummary } from '../service/ReadingJourneyService';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { ShelfCollectionBookPicker } from '../components/ShelfCollectionBookPicker';
@@ -16,6 +17,7 @@ import { BookGroupSheet } from '../components/BookGroupSheet';
 import { RecordDissolveEffect } from '../components/RecordDissolveEffect';
 import { ShelfGroupManager } from '../components/ShelfGroupManager';
 import { BookPresentation } from '../model/BookPresentation';
+import { AppAppearance } from '../model/AppAppearance';
 import { BookEditSheet } from '../components/BookEditSheet';
 import { WidgetUpdater } from '../service/WidgetUpdater';
 import { AVSessionService } from '../service/AVSessionService';
@@ -45,9 +47,11 @@ import {
   HomeTheme
 } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
+import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
 import { ThemeBackgroundScene, ThemeButtonRole } from '../model/AppThemeVisual';
 import { Book, Chapter } from '../model/Book';
+import { PlayerStartParams } from '../model/PlayerState';
 import { TocItem } from '../model/BookSource';
 import { BookSourceService } from '../service/BookSourceService';
 import { DataService } from '../service/DataService';
@@ -84,7 +88,7 @@ const COLLECTION_FIRST_ROWS: number = 1;
 const COLLECTION_BOOK_BATCH_SIZE: number = 24;
 const SHELF_CONTENT_GAP: number = 12;
 const SHELF_SEARCH_GEOMETRY_ID: string = 'shelf-search-morph';
-const SHELF_BATCH_ACTIONS_GAP: number = 8;
+const SHELF_FLOATING_GAP: number = 8;
 const SHELF_LAYOUT_ID: string = 'shelf-page-layout';
 
 class ShelfPlayerRoute {
@@ -190,7 +194,8 @@ export struct FavoritePage {
     onApplicationBackground: (): void => { this.foreground = false; this.cancelAutoUpdate(); this.lockHiddenShelf(); }
   };
   @Local missingFavoriteCount: number = 0;
-  @Local viewMode: number = 3; // 0=网格，1=列表，3=书房
+  @Local viewMode: number = 3; // 0=网格，1=列表，3=书房，4=环宇星辰
+  @Local viewMenuVisible: boolean = false;
   @Param collectionGroup: string | undefined = undefined;
   @Param collectionQuery: string = '';
   @Param collectionInitialData: ShelfCollectionInitialData | undefined = undefined;
@@ -241,6 +246,9 @@ export struct FavoritePage {
   private statusFilterRevision: number = 0;
   private statusSaveTask: Promise<void> = Promise.resolve();
   @Local topSafeVp: number = WindowUtils.getStatusBarHeightVp();
+  @Local shelfHeight: number = 0;
+  @Local shelfWidth: number = 0;
+  @Local shelfScrollY: number = 0;
   @Local textProgressMap: Map<string, TextReadingPosition> = new Map();
   @Param visible: boolean = false;
   @Param active: boolean = true;
@@ -250,9 +258,9 @@ export struct FavoritePage {
   }
   @Param bottomTabInset: number = 0;
   @Param miniPlayerVisible: boolean = false;
-  @Local batchActionsBottom: number = -1;
-  private batchLayoutObserved: boolean = false;
-  private readonly batchLayoutHandler: () => void = (): void => this.updateBatchActionsPosition();
+  @Local shelfFloatingBottom: number = -1;
+  private shelfBottomLayoutObserved: boolean = false;
+  private readonly shelfBottomLayoutHandler: () => void = (): void => this.updateShelfFloatingPosition();
   @Local showBookActions: boolean = false;
   @Local pinnedBookIds: Set<string> = new Set();
   @Local pinningBook: boolean = false;
@@ -857,7 +865,7 @@ export struct FavoritePage {
     this.cancelShelfSearch();
     this.cancelCollectionBookBatch();
     if (this.hiddenShelf) this.lockHiddenShelf();
-    this.stopBatchLayoutObserver();
+    this.stopShelfBottomLayoutObserver();
     this.cancelShelfDissolve();
     if (this.initialLoadTimer !== -1) clearTimeout(this.initialLoadTimer);
     this.initialLoadTimer = -1;
@@ -883,6 +891,7 @@ export struct FavoritePage {
       this.pressedShelfBookId = '';
       this.statusFilterMenuVisible = false;
       this.groupMenuVisible = false;
+      this.viewMenuVisible = false;
     }
     if (this.shelfActive) {
       if (this.hiddenShelf) this.unlockHiddenShelf();
@@ -901,40 +910,40 @@ export struct FavoritePage {
     }
   }
 
-  @Monitor('isManaging', 'visible', 'bottomTabInset', 'miniPlayerVisible')
-  private onBatchLayoutChanged(): void {
-    if (!this.alive || !this.visible || !this.isManaging) {
-      this.stopBatchLayoutObserver();
-      this.batchActionsBottom = -1;
+  @Monitor('isManaging', 'visible', 'bottomTabInset', 'miniPlayerVisible', 'viewMode')
+  private onShelfBottomLayoutChanged(): void {
+    if (!this.alive || !this.visible || !(this.isManaging || (this.viewMode === 4 && this.miniPlayerVisible))) {
+      this.stopShelfBottomLayoutObserver();
+      this.shelfFloatingBottom = -1;
       return;
     }
-    if (!this.batchLayoutObserved) {
-      this.getUIContext().getUIObserver().on('willDraw', this.batchLayoutHandler);
-      this.batchLayoutObserved = true;
+    if (!this.shelfBottomLayoutObserved) {
+      this.getUIContext().getUIObserver().on('willDraw', this.shelfBottomLayoutHandler);
+      this.shelfBottomLayoutObserved = true;
     }
-    this.updateBatchActionsPosition();
+    this.updateShelfFloatingPosition();
   }
 
-  private stopBatchLayoutObserver(): void {
-    if (!this.batchLayoutObserved) return;
-    this.getUIContext().getUIObserver().off('willDraw', this.batchLayoutHandler);
-    this.batchLayoutObserved = false;
+  private stopShelfBottomLayoutObserver(): void {
+    if (!this.shelfBottomLayoutObserved) return;
+    this.getUIContext().getUIObserver().off('willDraw', this.shelfBottomLayoutHandler);
+    this.shelfBottomLayoutObserved = false;
   }
 
-  private batchActionsBottomInset(): number {
-    return this.batchActionsBottom >= 0 ? this.batchActionsBottom : this.bottomTabInset + SHELF_BATCH_ACTIONS_GAP;
+  private shelfFloatingBottomInset(): number {
+    return this.shelfFloatingBottom >= 0 ? this.shelfFloatingBottom : this.bottomTabInset + SHELF_FLOATING_GAP;
   }
 
   private shelfContentEndOffset(): number {
     if (this.collectionGroup !== undefined && !this.isManaging) return WindowUtils.getBottomSafeVp() + 24;
     return this.isManaging
-      ? this.batchActionsBottomInset() + SHELF_BATCH_ACTIONS_HEIGHT + SHELF_BATCH_ACTIONS_GAP
+      ? this.shelfFloatingBottomInset() + SHELF_BATCH_ACTIONS_HEIGHT + SHELF_FLOATING_GAP
       : WindowUtils.getFloatingTabBottomVp();
   }
 
-  private updateBatchActionsPosition(): void {
-    if (!this.alive || !this.visible || !this.isManaging) return;
-    let bottom = this.bottomTabInset + SHELF_BATCH_ACTIONS_GAP;
+  private updateShelfFloatingPosition(): void {
+    if (!this.alive || !this.visible || (!this.isManaging && this.viewMode !== 4)) return;
+    let bottom = this.bottomTabInset + SHELF_FLOATING_GAP;
     if (this.miniPlayerVisible) {
       try {
         const uiContext = this.getUIContext();
@@ -946,14 +955,14 @@ export struct FavoritePage {
           mini.leftPx + mini.widthPx > shelf.leftPx;
         if (overlaps && mini.topPx >= shelf.topPx && mini.topPx < shelf.topPx + shelf.heightPx) {
           bottom = Math.max(bottom,
-            uiContext.px2vp(shelf.topPx + shelf.heightPx - mini.topPx) + SHELF_BATCH_ACTIONS_GAP);
+            uiContext.px2vp(shelf.topPx + shelf.heightPx - mini.topPx) + SHELF_FLOATING_GAP);
         }
       } catch (_error) {
         // 原生底栏挂载或重建期间沿用上次位置，下次绘制再读取。
         return;
       }
     }
-    if (Math.abs(bottom - this.batchActionsBottom) > 0.5) this.batchActionsBottom = bottom;
+    if (Math.abs(bottom - this.shelfFloatingBottom) > 0.5) this.shelfFloatingBottom = bottom;
   }
 
   /** 预加载只准备页面节点；主 Tab 原生转场完成后才读取、整理书单。 */
@@ -997,6 +1006,7 @@ export struct FavoritePage {
   }
 
   private handleShelfScroll(offset: number, state: ScrollState): void {
+    if (this.collectionGroup === undefined) this.shelfScrollY = Math.max(0, this.listScroller.currentOffset().yOffset);
     if (state !== ScrollState.Idle) this.shelfScrolling = true;
     this.onContentScroll(offset, state);
   }
@@ -1612,9 +1622,14 @@ export struct FavoritePage {
     return isReading ? $r('app.string.shelf_read_not_started') : $r('app.string.shelf_listen_not_started');
   }
 
-  private toggleViewMode(): void {
+  private selectViewMode(mode: number): void {
+    this.viewMenuVisible = false;
+    if (this.viewMode === mode) return;
     this.viewModeRevision++;
-    const mode: number = this.viewMode === 0 ? 1 : (this.viewMode === 1 ? 3 : 0);
+    if (mode === 4 && this.showShelfSearch) {
+      this.applyShelfSearch('');
+      this.showShelfSearch = false;
+    }
     this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
       this.viewMode = mode;
     });
@@ -1638,7 +1653,17 @@ export struct FavoritePage {
   }
 
   @Computed
+  get shelfSceneGap(): number {
+    if (AppTheme.pageBackground('shelf').mode === 'layered') {
+      return AppTheme.pageBackground('shelf').layerHeight(this.shelfWidth, this.shelfHeight);
+    }
+    const top: number = this.topSafeVp + SHELF_FILTER_TOP_OFFSET;
+    return AppTheme.sceneTop('shelf', this.shelfHeight, top) - top;
+  }
+
+  @Computed
   get shelfTitleBarContent(): TitleBarContentOptions {
+    if (this.shelfSceneGap > 0) return { stackBuilder: this.shelfTitleBarBuilder };
     const bottom: BottomBuilderParams = {
       builder: this.shelfFilterBuilder,
       height: this.shelfHeaderHeight()
@@ -1801,7 +1826,7 @@ export struct FavoritePage {
     this.shelfGroup = group;
     this.selectedBookIds = new Set();
     this.updateShelfData(this.filteredShelfBooks);
-    this.listScroller.scrollToIndex(0);
+    if (this.viewMode !== 4) this.listScroller.scrollToIndex(0);
     if (persist && this.collectionGroup === undefined) this.persistShelfGroup(group);
   }
 
@@ -1925,11 +1950,50 @@ export struct FavoritePage {
     });
   }
 
-  private statusFilterMenuOptions(): MenuOptions {
+  private viewLabel(mode: number): Resource {
+    if (mode === 0) return $r('app.string.shelf_mode_grid');
+    if (mode === 1) return $r('app.string.shelf_mode_list');
+    if (mode === 3) return $r('app.string.shelf_mode_collection');
+    return $r('app.string.shelf_mode_stellar');
+  }
+
+  @LocalBuilder
+  private buildViewMenu() {
+    Menu() {
+      ForEach([0, 1, 3], (mode: number) => {
+        MenuItem({ content: this.viewLabel(mode) })
+          .contentFont({ size: AppFont.Body })
+          .selected(mode === this.viewMode).selectIcon(true)
+          .onClick((): void => this.selectViewMode(mode))
+      }, (mode: number): string => mode.toString())
+    }.width(192)
+  }
+
+  @LocalBuilder
+  private buildViewChooser() {
+    ImmersiveCircleButton({
+      diameter: 36, iconSize: 22, useMaterial: false,
+      icon: this.viewMode === 4 ? $r('sys.symbol.line_3_horizontal') : this.viewMode === 3 ? $r('sys.symbol.bookshelf') :
+        this.viewMode === 1 ? $r('sys.symbol.list_bullet') : $r('sys.symbol.square_grid_2x2'),
+      iconColor: this.viewMode === 4 ? (AppAppearance.current.darkMode ? '#F9D598' : '#185A65') :
+        $r('sys.color.icon_primary'),
+      themeButtonRole: this.viewMode === 3 ? ThemeButtonRole.ShelfViewCollection :
+        this.viewMode === 1 ? ThemeButtonRole.ShelfViewList :
+          this.viewMode === 0 ? ThemeButtonRole.ShelfViewGrid : ThemeButtonRole.None,
+      label: $r('app.string.shelf_mode_choose'),
+      onPress: (): void => { this.viewMenuVisible = !this.viewMenuVisible; }
+    }).id('shelf-view-toggle')
+      .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete)
+      .bindMenu(this.viewMenuVisible, this.buildViewMenu, this.shelfMenuOptions((): void => {
+        this.viewMenuVisible = false;
+      }))
+  }
+
+  private shelfMenuOptions(onDisappear: () => void): MenuOptions {
     const options: MenuOptions = {
       placement: Placement.BottomRight,
       backgroundColor: AppMaterial.SheetBackground,
-      onDisappear: (): void => { this.statusFilterMenuVisible = false; }
+      onDisappear: onDisappear
     };
     if (PlatformCompat.immersiveMaterial) options.systemMaterial = AppMaterial.Sheet;
     else options.backgroundBlurStyle = AppMaterial.SheetBlur;
@@ -2106,6 +2170,10 @@ export struct FavoritePage {
   private async openShelfAudioBook(book: Book, coverNodeId: string, onPop: () => void): Promise<void> {
     if (PlaybackStore.getInstance().isCurrentBook(book.id)) {
       this.openShelfPlayer(book.id, coverNodeId, onPop);
+      return;
+    }
+    if (this.viewMode === 4) {
+      this.navStack.pushPathByName('player', new PlayerStartParams(book.id), onPop);
       return;
     }
     if (book.sourceUrl && !this.sourceNames.has(book.sourceUrl)) {
@@ -2706,7 +2774,7 @@ export struct FavoritePage {
           onReorder: async (groups: string[]): Promise<void> => {
             await this.saveCollectionOrder(groups);
           },
-          topInset: this.topSafeVp + MINI_TITLE_BAR_HEIGHT + this.shelfHeaderHeight() + 6,
+          topInset: this.topSafeVp + MINI_TITLE_BAR_HEIGHT + this.shelfSceneGap + this.shelfHeaderHeight() + 6,
           bottomInset: this.shelfContentEndOffset(), scroller: this.listScroller,
           onGroup: (group: string): void => this.openCollectionGroup(group),
           onBook: (book: Book, coverId: string): void => this.handleBookTap(book, coverId),
@@ -2825,7 +2893,7 @@ export struct FavoritePage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (this.collectionGroup === undefined) {
+      if (this.collectionGroup === undefined && this.viewMode !== 4) {
         ThemeBackgroundComponent({ scene: ThemeBackgroundScene.Shelf, appScene: AppBackgroundScene.Shelf })
       }
 
@@ -2838,9 +2906,42 @@ export struct FavoritePage {
             this.buildCollectionFilter()
           }
         }.width('100%').height('100%')
+      } else if (this.viewMode === 4) {
+        Stack({ alignContent: Alignment.TopEnd }) {
+          StellarShelfView({
+            groups: this.collectionGroups, currentGroup: this.shelfGroup,
+            textProgress: this.textProgressMap, chapterIndexes: this.chapterIdxMap, history: this.historyMap,
+            active: this.shelfActive, loading: this.loading,
+            night: AppAppearance.current.darkMode,
+            topInset: this.topSafeVp + 8, bottomInset: this.shelfFloatingBottomInset(),
+            onBook: (book: Book): void => this.handleBookTap(book, ''),
+            onGroup: (id: string): void => this.selectShelfGroup(id),
+            onShelfTouch: (touching: boolean): void => this.onRecentTouch(touching)
+          })
+          Row() {
+            this.buildViewChooser()
+          }.margin({ top: this.topSafeVp + 12, right: 12 })
+        }.width('100%').height('100%').backgroundColor(AppAppearance.current.darkMode ? '#040509' : '#DEF3F8')
       } else {
         HdsNavigation() {
-          this.buildShelfBody()
+          Stack({ alignContent: Alignment.Top }) {
+            if (AppTheme.pageBackground('shelf').mode === 'layered' && this.shelfSceneGap > 0) {
+              // 插画按书架整行排版，沿用列表滚动偏移和筛选栏的顶部起点。
+              Stack({ alignContent: Alignment.Top }) {
+                ThemeSceneArtwork({ backdrop: AppTheme.pageBackground('shelf'), artHeight: this.shelfSceneGap })
+                  .translate({ y: -this.shelfScrollY })
+              }.width('100%').height(this.shelfSceneGap).clip(true)
+              .translate({ y: this.topSafeVp + SHELF_FILTER_TOP_OFFSET })
+              .hitTestBehavior(HitTestMode.None)
+            }
+            this.buildShelfBody()
+            if (this.shelfSceneGap > 0 && this.shelfHeaderHeight() > 0) {
+              Column() {
+                this.buildShelfFilter()
+              }.width('100%')
+              .translate({ y: this.topSafeVp + SHELF_FILTER_TOP_OFFSET + Math.max(0, this.shelfSceneGap - this.shelfScrollY) })
+            }
+          }.width('100%').height('100%')
         }
         .mode(NavigationMode.Stack)
         .titleBar({
@@ -2958,6 +3059,8 @@ export struct FavoritePage {
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
       if (typeof size.width === 'number' && size.width > 0) {
         this.bookColumns = AdaptiveLayout.bookColumns(size.width);
+        this.shelfHeight = Number(size.height);
+        this.shelfWidth = Number(size.width);
       }
     })
   }
@@ -3093,7 +3196,7 @@ export struct FavoritePage {
       onGroup: (): void => { this.showBatchGroup = true; }
     })
       .width(`calc(100% - ${AppSpace.Md * 2}vp)`)
-      .margin({ bottom: this.batchActionsBottomInset() })
+      .margin({ bottom: this.shelfFloatingBottomInset() })
   }
 
   @Builder
@@ -3153,10 +3256,15 @@ export struct FavoritePage {
   buildShelfContentInset() {
     // 使用真实的全宽组头预留导航空间，避免沉浸导航绑定后的滚动偏移影响首行位置。
     Column() {
-      Row().width('100%')
-        .height(this.collectionGroup !== undefined ? this.collectionHeaderHeight + 8 :
-          this.topSafeVp + SHELF_FILTER_TOP_OFFSET + this.shelfHeaderHeight() + SHELF_CONTENT_GAP)
-        .hitTestBehavior(HitTestMode.None)
+      if (this.collectionGroup !== undefined) {
+        Row().width('100%').height(this.collectionHeaderHeight + 8).hitTestBehavior(HitTestMode.None)
+      } else {
+        Row().width('100%').height(this.topSafeVp + SHELF_FILTER_TOP_OFFSET).hitTestBehavior(HitTestMode.None)
+        if (this.shelfSceneGap > 0) {
+          Row().height(this.shelfSceneGap)
+        }
+        Row().height(this.shelfHeaderHeight() + SHELF_CONTENT_GAP).hitTestBehavior(HitTestMode.None)
+      }
     }.width('100%')
   }
 
@@ -3223,7 +3331,9 @@ export struct FavoritePage {
             diameter: 36, iconSize: 22, useMaterial: false,
             onPress: (): void => this.showStatusFilter() })
             .enabled(!this.removingBook && !this.showBatchDelete)
-            .bindMenu(this.statusFilterMenuVisible, this.buildStatusFilterMenu, this.statusFilterMenuOptions())
+            .bindMenu(this.statusFilterMenuVisible, this.buildStatusFilterMenu, this.shelfMenuOptions((): void => {
+              this.statusFilterMenuVisible = false;
+            }))
           if (!this.isManaging) {
             ImmersiveCircleButton({ icon: $r('sys.symbol.folder'), label: $r('app.string.shelf_group_filter'),
               themeButtonRole: this.shelfGroup ? ThemeButtonRole.ShelfGroupActive : ThemeButtonRole.ShelfGroup,
@@ -3256,16 +3366,7 @@ export struct FavoritePage {
           diameter: 36, iconSize: 22, useMaterial: false,
           onPress: (): void => { this.showUpdates = true; } })
           .id('shelf-refresh-button').enabled(!this.isManaging && !this.removingBook)
-        ImmersiveCircleButton({
-          diameter: 36, iconSize: 22, useMaterial: false,
-          icon: this.viewMode === 0 ? $r('sys.symbol.list_bullet') :
-            (this.viewMode === 1 ? $r('sys.symbol.bookshelf') : $r('sys.symbol.square_grid_2x2')),
-          themeButtonRole: this.viewMode === 0 ? ThemeButtonRole.ShelfViewList :
-            (this.viewMode === 1 ? ThemeButtonRole.ShelfViewCollection : ThemeButtonRole.ShelfViewGrid),
-          label: this.viewMode === 0 ? $r('app.string.shelf_view_list') :
-            (this.viewMode === 1 ? $r('app.string.shelf_view_collection') : $r('app.string.shelf_view_grid')),
-          onPress: (): void => this.toggleViewMode()
-        }).id('shelf-view-toggle').enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete)
+        this.buildViewChooser()
       }.alignItems(VerticalAlign.Center).translate({ y: -2 }).flexShrink(0)
     }
     .width('100%').height(MINI_TITLE_BAR_HEIGHT)

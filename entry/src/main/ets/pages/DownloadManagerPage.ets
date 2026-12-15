@@ -7,8 +7,7 @@ import { DownloadExportResult, DownloadExportService } from '../service/Download
 import { DownloadBookRecord, DownloadBookStatus } from '../service/DownloadStore';
 import { DownloadPolicy } from '../service/DownloadPolicy';
 import { AppCurve, AppFont, AppMotion, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
-import { CoverImage } from '../components/CoverImage';
-import { CoverDecoration } from '../components/CoverDecoration';
+import { PhysicalBookCover } from '../components/PhysicalBookCover';
 import { WindowUtils } from '../utils/WindowUtils';
 
 function formatBytes(bytes: number): string {
@@ -217,37 +216,8 @@ struct DownloadBookItem {
 
   @Builder
   buildCover(record: DownloadBookRecord) {
-    Stack() {
-      if (AppTheme.IllustratedPlaceholders) {
-        CoverImage({ title: record.title, author: record.author,
-          localPlaceholder: record.bookId.startsWith('import_'), imgWidth: 52, imgHeight: 68,
-          useFixedHeight: true, radius: AppRadius.Sm, themedDecoration: false })
-      }
-      if (record.cover && record.cover.startsWith('http')) {
-        Image(record.cover)
-          .width(52)
-          .height(68)
-          .objectFit(ImageFit.Cover)
-          .borderRadius(AppRadius.Sm)
-      } else if (record.cover && (record.cover.startsWith('/') || record.cover.startsWith('file://'))) {
-        Image('file://' + record.cover.replace(/^file:\/\//, ''))
-          .width(52)
-          .height(68)
-          .objectFit(ImageFit.Cover)
-          .borderRadius(AppRadius.Sm)
-      } else if (!AppTheme.IllustratedPlaceholders) {
-        Stack() {
-          SymbolGlyph($r('sys.symbol.arrow_down_circle'))
-            .fontSize(24)
-            .fontColor([AppTheme.TextTertiary])
-        }
-        .width(52)
-        .height(68)
-        .backgroundColor(SecondaryPageTheme.surface($r('sys.color.comp_background_tertiary')))
-        .borderRadius(AppRadius.Sm)
-      }
-      CoverDecoration({ radius: AppRadius.Sm })
-    }.width(52).height(68)
+    PhysicalBookCover({ url: record.cover, title: record.title, author: record.author,
+      localPlaceholder: record.bookId.startsWith('import_'), imgWidth: 52 })
   }
 
   @Builder

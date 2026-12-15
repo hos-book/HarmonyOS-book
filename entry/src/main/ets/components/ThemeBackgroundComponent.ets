@@ -42,7 +42,7 @@ export struct ThemeBackgroundComponent {
       if (AppTheme.pageBackground(this.sceneName(), this.themeBundleId).mode !== 'theme') {
         ThemeBackdropComponent({ backdrop: AppTheme.pageBackground(this.sceneName(), this.themeBundleId),
           night: AppAppearance.current.darkMode, eagerLoad: this.eagerLoad })
-      } else if (AppAppearance.current.useLegacyThemeOverrides && !AppTheme.resolve(this.themeBundleId).custom &&
+      } else if (AppAppearance.current.useLegacyThemeOverrides && !AppTheme.resolve(this.themeBundleId).packaged &&
         !this.preview && this.themeBundleId.length === 0 && this.appScene !== undefined) {
         AppBackgroundLayerComponent({ scene: this.appScene, eagerLoad: this.eagerLoad })
       }

@@ -6,10 +6,15 @@ import { AiModelPack, AiModelPackState, AiModelPackUsage, AI_MODEL_PACKS } from 
 import { AiModelPackService } from '../service/AiModelPackService';
 import { ComicColorizationService } from '../service/ComicColorizationService';
 import { AudioSubtitleService } from '../service/subtitle/AudioSubtitleService';
-import { AppColor, AppSpace, AppTheme } from '../theme/Theme';
+import { AppColor, AppTheme } from '../theme/Theme';
+
+export class AiModelPackController {
+  importFile?: (id: string, uri: string) => Promise<void>;
+}
 
 @ComponentV2
 export struct AiModelSettingsPage {
+  @Param controller: AiModelPackController = new AiModelPackController();
   @Param blocked: boolean = false;
   @Event onChanging: (changing: boolean) => void = () => {};
   @Local state: AiModelPackState = AiModelPackService.instance.state;
@@ -21,8 +26,17 @@ export struct AiModelSettingsPage {
   private alive: boolean = false;
   private service: AiModelPackService = AiModelPackService.instance;
 
-  aboutToAppear(): void { this.alive = true; this.load(); }
-  aboutToDisappear(): void { this.alive = false; this.service.cancel(); }
+  aboutToAppear(): void {
+    this.alive = true;
+    this.controller.importFile = (id: string, uri: string): Promise<void> => this.importPack(id, uri);
+    this.load();
+  }
+
+  aboutToDisappear(): void {
+    this.controller.importFile = undefined;
+    this.alive = false;
+    this.service.cancel();
+  }
 
   private async load(): Promise<void> {
     const context = this.getUIContext().getHostContext();
@@ -57,14 +71,16 @@ export struct AiModelSettingsPage {
     if (this.alive) this.getUIContext().getPromptAction().showToast({ message });
   }
 
-  private async importPack(id: string): Promise<void> {
+  private async importPack(id: string, uri: string = ''): Promise<void> {
     const context = this.getUIContext().getHostContext();
-    if (!context || this.state.busyId || this.picking || this.blocked) return;
+    if (!context || this.state.busyId || this.picking || (!uri && this.blocked)) return;
     this.picking = true; this.onChanging(true);
     try {
-      const imported = await this.service.pick(sendableContextManager.convertToUIAbilityContext(
-        sendableContextManager.convertFromContext(context)), id, (): boolean => this.alive,
-        (): Promise<void> => this.beforeMutation(id));
+      const active = (): boolean => this.alive;
+      const beforeChange = (): Promise<void> => this.beforeMutation(id);
+      const imported = uri ? await this.service.importFile(context, id, uri, active, beforeChange) :
+        await this.service.pick(sendableContextManager.convertToUIAbilityContext(
+          sendableContextManager.convertFromContext(context)), id, active, beforeChange);
       if (imported) this.toast($r('app.string.model_pack_imported'));
     } catch (error) {
       this.toast(AiModelPackService.errorMessage(error instanceof Error ? error.message : ''));
@@ -120,7 +136,7 @@ export struct AiModelSettingsPage {
       blocked: this.blocked || this.state.busyId.length > 0 || this.picking,
       removable: this.usage(pack.id).bytes > 0, processing: this.state.busyId === pack.id,
       cancellable: !this.state.removing, status: this.operationStatus(),
-      importLabel: this.usage(pack.id).installed ? $r('app.string.model_pack_replace') : $r('app.string.model_pack_import'),
+      importLabel: $r('app.string.model_pack_replace'),
       onInfo: (): void => this.showDescription(pack),
       onImport: (): void => { this.importPack(pack.id); },
       onRemove: (): void => this.confirmRemove(pack.id),
@@ -128,17 +144,18 @@ export struct AiModelSettingsPage {
   }
 
   build() {
-    Column({ space: AppSpace.Xs }) {
-      if (this.loading) {
-        InfinityLoadingIndicator({ indicatorSize: 32 })
-      } else if (this.failed) {
-        Text($r('app.string.model_pack_write')).fontColor(AppTheme.TextSecondary)
-        Button($r('app.string.common_retry')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
-          .onClick((): void => { this.load(); })
-      } else {
-        ForEach(AI_MODEL_PACKS, (pack: AiModelPack): void => { this.packCard(pack) },
-          (pack: AiModelPack): string => pack.id)
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start)
+    if (this.loading) {
+      InfinityLoadingIndicator({ indicatorSize: 32 })
+    } else if (this.failed) {
+      Text($r('app.string.model_pack_write')).fontColor(AppTheme.TextSecondary)
+      Button($r('app.string.common_retry')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+        .onClick((): void => { this.load(); })
+    } else {
+      ForEach(AI_MODEL_PACKS, (pack: AiModelPack): void => {
+        if (this.usage(pack.id).installed || this.state.busyId === pack.id) {
+          this.packCard(pack)
+        }
+      }, (pack: AiModelPack): string => pack.id)
+    }
   }
 }

@@ -9,6 +9,10 @@ import { ThemePageBackdrop } from '../model/ThemeDocument';
 
 /** 页面继续使用语义入口；显式 id 用于局部预览，空 id 始终读取响应式选择。 */
 export class AppTheme {
+  static sceneTop(scene: string, height: number, normalTop: number): number {
+    return Math.max(normalTop, height * AppTheme.pageBackground(scene).heroHeight / 100);
+  }
+
   static pageBackground(scene: string, themeBundleId: string = ''): ThemePageBackdrop {
     const configured = AppTheme.resolve(themeBundleId).visual.pages.get(scene);
     if (configured) return configured;
@@ -26,7 +30,7 @@ export class AppTheme {
   }
   static get colors(): AppThemeColors { return AppTheme.resolve().visual.colors; }
   static get usesRecommendedAccent(): boolean {
-    return AppTheme.resolve().custom || AppAppearance.current.accent === AppTheme.resolve().accent;
+    return AppTheme.resolve().packaged || AppAppearance.current.accent === AppTheme.resolve().accent;
   }
   static get Background(): ResourceStr { return AppTheme.colors.background; }
   static get Surface(): ResourceStr { return AppTheme.colors.surface; }
@@ -250,6 +254,23 @@ class CompatibleMaterialModifier implements AttributeModifier<CommonAttribute> {
         instance.shadow(this.fallbackShadow);
       }
     }
+  }
+}
+
+/** 书架分类栏的浮动光感、底色和外圈高光。 */
+export class ShelfFilterSurface extends CompatibleMaterialModifier {
+  private radius: number;
+
+  constructor(radius: number) {
+    super(AppMaterial.FloatingControl, $r('app.color.shelf_filter_background'), BlurStyle.COMPONENT_ULTRA_THIN);
+    this.radius = radius;
+  }
+
+  applyNormalAttribute(node: CommonAttribute): void {
+    super.applyNormalAttribute(node);
+    node.backgroundColor($r('app.color.shelf_filter_background'))
+      .borderRadius(this.radius)
+      .border({ width: 1, color: $r('app.color.shelf_filter_border'), radius: this.radius });
   }
 }
 

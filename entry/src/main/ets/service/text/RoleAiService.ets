@@ -5,6 +5,7 @@ import { JianjianAiConfig, JianjianAiError, JianjianAiErrorCode, JianjianAiMessa
 import { RoleAiState, RoleInferenceRequest, RoleModelAnswer, RoleSpeaker,
   RoleVoiceMatch, RoleVoiceOption, RoleVoiceRequest } from '../../model/RoleSpeech';
 import { JianjianAiService } from '../JianjianAiService';
+import { ReadingPluginService } from '../ReadingPluginService';
 import { RoleVoiceMetadata } from './RoleVoiceMetadata';
 import { RoleVoiceMatcher } from './RoleVoiceMatcher';
 
@@ -16,22 +17,10 @@ export class RoleAiService {
   private context: common.Context | null = null;
   private config: JianjianAiConfig = new JianjianAiConfig();
   private client: JianjianAiService = new JianjianAiService();
-  private readonly voicePrompt: string = 'voices 是已启用音色目录，id 是真实音色 ID，description 是名称、分组与已有性别资料，' +
-    'gender 是音色明确性别，ages 是适用听感年龄数组，pending 和空数组表示资料待确认。' +
-    '年龄统一为 child 儿童、teen 少年、young 青年、middle 中年、senior 老年、pending 待确认。' +
-    '人物年龄采用当前外貌与声音体现的听感年龄，仙侠寿命等设定单独放在 profile；先依据上下文明确证据，再沿用已有年龄。' +
-    'usedCount 是本书其他人物已使用该音色的数量，preferred 表示当前优先候选。先依据原文与人物 profile 确定性别、年龄和声线特点，' +
-    '再选匹配音色：明确性别优先，其次年龄、声线和语气，匹配程度相当时优先 preferred 音色并兼顾角色声音区分。' +
-    '音色只提供编号或姓名时，仅采用其明确资料；人物特征缺少依据时在 profile 中标记待确认。' +
-    'voiceId 只填写 voices 中的 id，目录为空或匹配依据欠缺时填空字符串，沿用默认对白声音。' +
-    '匹配程度相当时优先 usedCount 较少的声音，并在本批新增人物之间分配有区分的声音。' +
-    '人物 gender 只填 male、female、pending，按原文证据判断；证据待补充时填 pending。' +
-    'genderSource 为 manual 的人物沿用已保存 gender，并以该性别选声。' +
-    'ageSource 为 manual 的人物沿用已保存 age，并以该年龄选声。' +
-    '后文出现更明确的性别、年龄证据时补全人物资料，已有有效音色持续沿用；用户主动重新配音时依据当前资料选声。' +
-    'profile 用 60 字以内概括原文支持的性别、年龄和声线特征。';
 
   async initialize(context: common.Context): Promise<void> {
+    await ReadingPluginService.instance.initialize(context);
+    if (!ReadingPluginService.instance.roles.active) return;
     this.context = context;
     if (this.store === null) {
       this.store = await preferences.getPreferences(context, { name: 'role_speech_model' });
@@ -109,20 +98,8 @@ export class RoleAiService {
 
   async infer(request: RoleInferenceRequest, known: RoleSpeaker[], voices: RoleVoiceOption[],
     client: JianjianAiService = this.client): Promise<RoleModelAnswer[]> {
-    const prompt = '你是小说角色配音分析助手。用户提供的 context 是小说原文，lines 是待识别对白的编号、位置与 text 原文，' +
-      'known 是本书已有角色的姓名、人物特征与已保存音色。只分析这些素材，依据对白前后叙述、称呼和人物关系确定说话人。' +
-      '人物姓名优先沿用 known 中的 name，新增人物使用原文中出现的明确姓名或称呼；身份待确认时 speaker 填问号。' +
-      '位置采用 JavaScript UTF-16 字符串的 start（含）与 end（开区间）。' +
-      'voices 中每行为 [id, description, gender, ages, usedCount, preferred]。' + this.voicePrompt +
-      '已有角色的已保存 voiceId 位于 voices 时返回原 voiceId，保持整章和跨章声音稳定；' +
-      'voiceSource 为 manual 且原绑定为空时沿用默认对白声音，voiceId 填空字符串。' +
-      'voiceSource 为 ai 且原绑定为空时，结合本次明确的人物资料重新选声。' +
-      '已有角色原绑定的 voiceId 已移出 voices 时，结合原文、人物性别与 profile 重新匹配并返回新 voiceId；' +
-      'voiceSource 为 manual 的仍可用绑定由应用持续保留。' +
-      '同一人物在本次所有对白中使用同一 gender、age 和 voiceId；新人物按特征选声。' +
-      '只返回 JSON 数组，每个元素为 {"id":对白编号,"speaker":"人物名或?","gender":"male或female或pending",' +
-      '"age":"child或teen或young或middle或senior或pending","profile":"人物特征","voiceId":"音色ID或空字符串"}。' +
-      '每个对白编号恰好返回一次，保持原文完整，回复直接以 [ 开始、以 ] 结束。';
+    const prompts = ReadingPluginService.instance.rolePrompts;
+    const prompt = prompts.infer.replace('{voiceRules}', prompts.voiceRules);
     const payload = new RoleAiPayload();
     payload.context = request.context;
     payload.lines = request.lines;
@@ -137,12 +114,8 @@ export class RoleAiService {
   }
 
   async reassign(request: RoleVoiceRequest, client: JianjianAiService): Promise<RoleVoiceMatch> {
-    const prompt = '你是小说角色配音助手。为 speaker 指定的单个人物重新匹配音色。' +
-      'context 是该人物所在的正文片段，known 是本书已有角色资料。结合原文和已有 profile 判断人物特点。' +
-      this.voicePrompt + '本次用户主动要求重新选声，请依据人物特点重新评估 speaker 的现有音色。' +
-      'voices 中每行为 [id, description, gender, ages, usedCount, preferred]。' +
-      '只返回 {"gender":"male或female或pending","age":"child或teen或young或middle或senior或pending",' +
-      '"profile":"人物特征","voiceId":"音色ID或空字符串"}，回复直接以 { 开始、以 } 结束。';
+    const prompts = ReadingPluginService.instance.rolePrompts;
+    const prompt = prompts.reassign.replace('{voiceRules}', prompts.voiceRules);
     const payload = new RoleVoicePayload();
     payload.speaker = request.speaker; payload.context = request.context; payload.known = request.known;
     payload.voices = RoleAiService.voicePayload(request.voices, request.known, request.speaker.id);

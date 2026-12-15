@@ -56,7 +56,11 @@ export class AppIconService {
       new AppIconOption('waveorange', $r('app.string.app_icon_waveorange'), $r('app.media.app_icon_waveorange_legacy')),
       new AppIconOption('wavegraphite', $r('app.string.app_icon_wavegraphite'), $r('app.media.app_icon_wavegraphite_legacy')),
       new AppIconOption('wavepurple', $r('app.string.app_icon_wavepurple'), $r('app.media.app_icon_wavepurple_legacy')),
-      new AppIconOption('waveclear', $r('app.string.app_icon_waveclear'), $r('app.media.app_icon_waveclear_foreground'))
+      new AppIconOption('waveclear', $r('app.string.app_icon_waveclear'), $r('app.media.app_icon_waveclear_foreground')),
+      new AppIconOption('radiofivedark', $r('app.string.app_icon_radiofivedark'), $r('app.media.app_icon_radiofivedark_legacy')),
+      new AppIconOption('radiofivelight', $r('app.string.app_icon_radiofivelight'), $r('app.media.app_icon_radiofivelight_legacy')),
+      new AppIconOption('radiofourdark', $r('app.string.app_icon_radiofourdark'), $r('app.media.app_icon_radiofourdark_legacy')),
+      new AppIconOption('radiofourlight', $r('app.string.app_icon_radiofourlight'), $r('app.media.app_icon_radiofourlight_legacy'))
     ];
   }
 

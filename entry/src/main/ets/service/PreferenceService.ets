@@ -375,11 +375,6 @@ export class PreferenceService {
       (selected: boolean): void => { GeneralSettings.current.rankingScrollFeedback = selected; });
   }
 
-  static setAggregateHome(enabled: boolean): Promise<void> {
-    return PreferenceService.saveInteractionSwitch('aggregate_home', enabled, false,
-      (selected: boolean): void => { GeneralSettings.current.aggregateHome = selected; });
-  }
-
   static async setJianjianCompanionEnabled(enabled: boolean): Promise<void> {
     const store = await PreferenceService.ensureStore();
     const previous: boolean = store.getSync(KEY_JIANJIAN_COMPANION_ENABLED, false) === true;
@@ -791,7 +786,6 @@ export class PreferenceService {
         }
         GeneralSettings.current.adaptiveHandedness = s.getSync('adaptive_handedness', true) !== false;
         GeneralSettings.current.swipeSwitchTabs = s.getSync('swipe_switch_tabs', true) !== false;
-        GeneralSettings.current.aggregateHome = s.getSync('aggregate_home', false) === true;
         GeneralSettings.current.rankingScrollFeedback = s.getSync('ranking_scroll_feedback', true) !== false;
         const selectionMenu = s.getSync('reader_selection_menu', '');
         if (typeof selectionMenu === 'string') {
@@ -1457,8 +1451,6 @@ export class PreferenceService {
       selection.schemaVersion = 2;
       return selection;
     }, id !== ThemeBundles.DefaultId);
-    const bundle = ThemeBundles.resolve(id);
-    if (!bundle.custom) await PreferenceService.setVerticalBottomTabs(bundle.verticalBottomTabs);
   }
 
   static async resetThemeBundleOverrides(): Promise<void> {
@@ -1551,7 +1543,7 @@ export class PreferenceService {
   static async getShelfViewMode(): Promise<number> {
     const store = await PreferenceService.ensureStore();
     const value = await store.get('shelf_view_mode', 3);
-    return value === 0 || value === 1 || value === 3 ? value : 3;
+    return value === 0 || value === 1 || value === 3 || value === 4 ? value : 3;
   }
 
   static async getRecordEditLocked(): Promise<boolean> {
@@ -1598,7 +1590,7 @@ export class PreferenceService {
 
   static async setShelfViewMode(mode: number): Promise<void> {
     const store = await PreferenceService.ensureStore();
-    await store.put('shelf_view_mode', mode === 2 ? 3 : (mode === 1 || mode === 3 ? mode : 0));
+    await store.put('shelf_view_mode', mode === 2 ? 3 : (mode === 1 || mode === 3 || mode === 4 ? mode : 0));
     await store.flush();
   }
 

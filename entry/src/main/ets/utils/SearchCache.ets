@@ -8,12 +8,29 @@ const MAX_CACHE_SIZE = 80;
 const searchCache: Map<string, Book> = new Map();
 
 export class SearchCache {
+  static restoreAudioVariables(book: Book, catalog: Book): void {
+    const saved = catalog.variables;
+    if (!saved || !saved['__audioTocDefinition'] || book.sourceUrl !== catalog.sourceUrl) return;
+    const variables: Record<string, string> = {};
+    for (const key of Object.keys(saved)) {
+      if (key !== '__audioTocDefinition') variables[key] = saved[key];
+    }
+    const current = book.variables;
+    if (current) {
+      for (const key of Object.keys(current)) variables[key] = current[key];
+    }
+    // 仅共享整份目录时，才将整本书标为已按当前规则生成。
+    if (book.chapters === catalog.chapters) variables['__audioTocDefinition'] = saved['__audioTocDefinition'];
+    book.variables = variables;
+  }
+
   static put(book: Book): void {
     const id = book.id;
     const existing = searchCache.get(id);
     if (existing && existing.chapters.length > 0 && book.chapters.length === 0 && book.tocComplete !== false) {
       book.chapters = existing.chapters;
       book.tocComplete = existing.tocComplete;
+      SearchCache.restoreAudioVariables(book, existing);
       if (book.chapterCount < existing.chapters.length) {
         book.chapterCount = existing.chapters.length;
       }

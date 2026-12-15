@@ -9,6 +9,7 @@ export class AppThemeBundle {
   accent: string;
   visual: AppThemeVisual;
   custom: boolean = false;
+  packaged: boolean = false;
   materialStyle: number = AppAppearance.systemMaterial;
   verticalBottomTabs: boolean = false;
 

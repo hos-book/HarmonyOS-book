@@ -2,6 +2,7 @@ import { ReaderFloatingService } from '../service/text/ReaderFloatingService';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { AppLocale } from '../utils/AppLocale';
 import lazy { WearableRuntime } from '../service/wearable/WearableRuntime';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import lazy { MedalService } from '../service/MedalService';
 import { AVSessionService } from '../service/AVSessionService';
 import { HiCarService } from '../service/HiCarService';
@@ -95,6 +96,9 @@ export default class EntryAbility extends UIAbility {
     }
     // Must run before the first Web component initializes ArkWeb. Do not eagerly initialize the engine here.
     HiCarService.instance.initialize(this.context);
+    ReadingPluginService.instance.initialize(this.context).catch((error: Error): void => {
+      hilog.error(DOMAIN, TAG, 'Reading plugin load failed: %{public}s', error.message);
+    });
     ThemePackageService.initialize(this.context).catch((error: Error): void => {
       hilog.error(DOMAIN, TAG, 'Theme load failed: %{public}s', error.message);
     });

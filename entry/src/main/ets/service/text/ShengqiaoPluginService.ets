@@ -1,7 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
-import { fileIo, picker } from '@kit.CoreFileKit';
 import { asset } from '@kit.AssetStoreKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { CustomTtsConfig } from '../../model/CustomTtsConfig';
@@ -18,7 +17,6 @@ export class ShengqiaoPluginService {
   private huaweiGroup: string = '';
   private edgeGroup: string = '';
   private celiaGroup: string = '';
-  private pickerLabel: string = '';
 
   initialize(context: common.Context): Promise<void> {
     if (this.initialization === null) this.initialization = this.load(context);
@@ -29,7 +27,6 @@ export class ShengqiaoPluginService {
     this.huaweiGroup = context.resourceManager.getStringSync($r('app.string.shengqiao_group_huawei').id);
     this.edgeGroup = context.resourceManager.getStringSync($r('app.string.shengqiao_group_edge').id);
     this.celiaGroup = context.resourceManager.getStringSync($r('app.string.shengqiao_group_celia').id);
-    this.pickerLabel = context.resourceManager.getStringSync($r('app.string.shengqiao_title').id);
     this.store = await preferences.getPreferences(context, { name: 'shengqiao_plugin' });
     const raw = this.store.getSync('package', '');
     if (typeof raw === 'string' && raw) this.publish(JSON.parse(raw));
@@ -102,31 +99,9 @@ export class ShengqiaoPluginService {
     this.state.voiceCount = pack.voices.length;
   }
 
-  async pick(context: common.UIAbilityContext): Promise<boolean> {
-    await this.initialize(context);
+  async install(pack: ShengqiaoPackage): Promise<void> {
     this.state.busy = true;
     try {
-      const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = 1;
-      options.fileSuffixFilters = [`${this.pickerLabel}|.jtplugin`];
-      const uris = await new picker.DocumentViewPicker(context).select(options);
-      if (uris.length === 0) return false;
-      const file = await fileIo.open(uris[0], fileIo.OpenMode.READ_ONLY);
-      let raw = '';
-      try {
-        const bytes = new ArrayBuffer((await fileIo.stat(file.fd)).size);
-        let offset = 0;
-        while (offset < bytes.byteLength) {
-          const part = new ArrayBuffer(bytes.byteLength - offset);
-          const count = await fileIo.read(file.fd, part);
-          if (count === 0) throw new Error('shengqiao_package');
-          new Uint8Array(bytes).set(new Uint8Array(part, 0, count), offset);
-          offset += count;
-        }
-        raw = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(bytes));
-      }
-      finally { await fileIo.close(file); }
-      const pack: ShengqiaoPackage = JSON.parse(raw);
       if (pack.format !== 1 || pack.id !== 'shengqiao' || pack.abi !== 'shengqiao-tts-v1' ||
         !pack.version || !Array.isArray(pack.voices) || !Array.isArray(pack.secrets) ||
         (pack.secrets.length !== 5 && pack.secrets.length !== 7) ||
@@ -139,7 +114,6 @@ export class ShengqiaoPluginService {
       await this.store?.put('package', JSON.stringify(pack));
       await this.store?.flush();
       this.publish(pack);
-      return true;
     } finally { this.state.busy = false; }
   }
 

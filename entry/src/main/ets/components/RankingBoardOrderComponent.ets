@@ -1,7 +1,6 @@
 import { InfinityLoadingIndicator } from './InfinityLoadingIndicator';
 import { RankingBoard } from '../model/Ranking';
 import { RankingPreferences } from '../service/ranking/RankingPreferences';
-import { RankingService } from '../service/ranking/RankingService';
 import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSource';
 import { AppColor } from '../theme/Theme';
 
@@ -13,18 +12,12 @@ export struct RankingBoardOrderComponent {
   @Local loaded: boolean = false;
   @Local failed: boolean = false;
   private source: HomeRecommendationDataSource<RankingBoard> = new HomeRecommendationDataSource();
-  private defaults: RankingBoard[] = [];
+  @Require @Param defaults: RankingBoard[];
 
   aboutToAppear(): void { this.load(); }
 
   private async load(): Promise<void> {
     try {
-      const settings = await RankingPreferences.load();
-      const all = RankingService.boards();
-      this.defaults = [];
-      for (const platform of settings) {
-        this.defaults = this.defaults.concat(all.filter((board: RankingBoard): boolean => board.platformId === platform.id));
-      }
       this.boards = RankingPreferences.orderBoards(this.defaults, await RankingPreferences.loadBoardOrder());
       this.source.setItems(this.boards);
       this.loaded = true; this.failed = false;

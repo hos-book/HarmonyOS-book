@@ -1,0 +1,152 @@
+{
+  "string": [
+    {
+      "name": "shelf_mode_choose",
+      "value": "Shelf view"
+    },
+    {
+      "name": "shelf_mode_grid",
+      "value": "Grid"
+    },
+    {
+      "name": "shelf_mode_list",
+      "value": "List"
+    },
+    {
+      "name": "shelf_mode_collection",
+      "value": "Study"
+    },
+    {
+      "name": "shelf_mode_stellar",
+      "value": "Stellar"
+    },
+    {
+      "name": "stellar_atlas",
+      "value": "Atlas"
+    },
+    {
+      "name": "stellar_all",
+      "value": "All books"
+    },
+    {
+      "name": "stellar_groups",
+      "value": "Galaxies"
+    },
+    {
+      "name": "stellar_find",
+      "value": "Search books"
+    },
+    {
+      "name": "stellar_query",
+      "value": "Search by title or author"
+    },
+    {
+      "name": "stellar_none",
+      "value": "No matching books"
+    },
+    {
+      "name": "stellar_prev",
+      "value": "Previous book"
+    },
+    {
+      "name": "stellar_next",
+      "value": "Next book"
+    },
+    {
+      "name": "stellar_jump",
+      "value": "Shelf position"
+    },
+    {
+      "name": "stellar_read",
+      "value": "Read"
+    },
+    {
+      "name": "stellar_listened",
+      "value": "Played"
+    },
+    {
+      "name": "stellar_chapter",
+      "value": "Chapter {n}"
+    },
+    {
+      "name": "stellar_episode",
+      "value": "Episode {n}"
+    },
+    {
+      "name": "stellar_count",
+      "value": "{n} books"
+    },
+    {
+      "name": "stellar_close",
+      "value": "Close"
+    },
+    {
+      "name": "stellar_group_empty",
+      "value": "This galaxy is empty"
+    },
+    {
+      "name": "stellar_wish_0",
+      "value": "This page was waiting for you."
+    },
+    {
+      "name": "stellar_wish_1",
+      "value": "Time stood still while you were away."
+    },
+    {
+      "name": "stellar_wish_2",
+      "value": "Starlight falls on the spine of your story."
+    },
+    {
+      "name": "stellar_wish_3",
+      "value": "One more chapter for the night."
+    },
+    {
+      "name": "stellar_wish_4",
+      "value": "A sky of stars awaits on the next page."
+    },
+    {
+      "name": "stellar_wish_5",
+      "value": "Take a quiet moment with a book."
+    },
+    {
+      "name": "stellar_wish_6",
+      "value": "Tonight’s story begins with this star."
+    },
+    {
+      "name": "stellar_wish_7",
+      "value": "Your last line is still waiting."
+    },
+    {
+      "name": "stellar_morning_0",
+      "value": "Morning light turns the page."
+    },
+    {
+      "name": "stellar_morning_1",
+      "value": "A little sun, a little time to read."
+    },
+    {
+      "name": "stellar_morning_2",
+      "value": "Clouds pass, your story stays."
+    },
+    {
+      "name": "stellar_morning_3",
+      "value": "Step into a story in the sunshine."
+    },
+    {
+      "name": "stellar_morning_4",
+      "value": "Turn the page into daylight."
+    },
+    {
+      "name": "stellar_morning_5",
+      "value": "A quiet moment between the pages."
+    },
+    {
+      "name": "stellar_morning_6",
+      "value": "Today’s story begins with this star."
+    },
+    {
+      "name": "stellar_morning_7",
+      "value": "A sunbeam marks your place."
+    }
+  ]
+}

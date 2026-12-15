@@ -13,7 +13,7 @@ export class RankingCategorySetting {
   }
 }
 
-/** 顺序及开关存为一个偏好值；新增平台自动追加，旧配置中的未知平台忽略。 */
+/** 按作品类型保存分区顺序及显示开关。 */
 export class RankingPreferences {
   private static listeners: Set<() => void> = new Set<() => void>();
 

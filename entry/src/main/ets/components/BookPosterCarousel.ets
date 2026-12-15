@@ -1,3 +1,4 @@
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from './PhysicalBookCover';
 import { CoverImage } from './CoverImage';
 import { BookRatingBadge } from './BookRatingBadge';
 import { AppColor, AppRadius, AppTheme, AppCurve, AppMotion } from '../theme/Theme';
@@ -42,8 +43,8 @@ export struct BookPosterSkeleton {
           Row().width('90%').height(10).borderRadius(AppRadius.Xs).backgroundColor(AppColor.Divider)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Stack() {
-          Row().width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_COVER_WIDTH / 0.75)
-            .borderRadius(AppRadius.Sm).backgroundColor(AppColor.Divider)
+          Row().width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_COVER_WIDTH / PHYSICAL_BOOK_COVER_RATIO)
+            .borderRadius(PHYSICAL_BOOK_COVER_RADIUS).backgroundColor(AppColor.Divider)
         }.width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_DECK_HEIGHT)
       }.width('100%').layoutWeight(1).padding({ left: 24, right: 42, top: 8 })
       Row().height(16)
@@ -75,8 +76,8 @@ export struct BookPosterCarousel {
   @Local deckItems: BookPosterItem[] = [];
   @Param autoPlay: boolean = false;
   @Param openCover: boolean = false;
+  @Param physicalCover: boolean = false;
   @Param hiddenId: string = '';
-  @Param useOriginalCoverRatio: boolean = false;
   @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
   private nodePrefix: string = OneShotTransitionIds.nextSourceId('poster');
   @Event onChoose: (item: BookPosterItem, nodeId: string, radius: number) => void = () => {};
@@ -271,12 +272,18 @@ export struct BookPosterCarousel {
 
   private choose(): void {
     if (!this.turning && !this.dragging && Date.now() - this.lastSwipe > 350 && this.items[this.current] !== undefined) {
-      this.onChoose(this.items[this.current], this.coverNodeId(this.items[this.current]), AppRadius.Sm);
+      if (this.physicalCover) this.stopTimer();
+      this.onChoose(this.items[this.current], this.transitionNodeId(this.items[this.current]),
+        this.physicalCover ? PHYSICAL_BOOK_COVER_RADIUS : AppRadius.Sm);
     }
   }
 
 
   private coverNodeId(item: BookPosterItem): string { return this.nodePrefix + '-' + item.id; }
+
+  private transitionNodeId(item: BookPosterItem): string {
+    return this.coverNodeId(item) + (this.physicalCover ? '-surface' : '');
+  }
 
   @Monitor('hiddenId', 'current')
   private syncIntroVisibility(): void {
@@ -303,15 +310,18 @@ export struct BookPosterCarousel {
           ForEach(this.deckItems, (item: BookPosterItem, index: number) => {
             Column() {
               Stack({ alignContent: Alignment.BottomEnd }) {
-              CoverImage({ url: item.coverUrl, title: AppTheme.IllustratedPlaceholders ? item.title : '', author: item.author,
-                imgWidth: BOOK_POSTER_COVER_WIDTH,
-                aspectRatioValue: item.aspectRatio,
-                useOriginalRatio: this.useOriginalCoverRatio, maxOriginalHeight: 160,
-                radius: AppRadius.Sm, compositeEdges: true,
-                imageFit: ImageFit.Contain })
+                if (this.physicalCover) {
+                  PhysicalBookCover({ url: item.coverUrl, title: item.title, author: item.author,
+                    imgWidth: BOOK_POSTER_COVER_WIDTH })
+                } else {
+                  CoverImage({ url: item.coverUrl, title: AppTheme.IllustratedPlaceholders ? item.title : '', author: item.author,
+                    imgWidth: BOOK_POSTER_COVER_WIDTH, aspectRatioValue: item.aspectRatio,
+                    useOriginalRatio: false, maxOriginalHeight: 160,
+                    radius: AppRadius.Sm, compositeEdges: true, imageFit: ImageFit.Contain })
+                }
                 BookRatingBadge({ rating: item.rating, sizeScale: 0.85,
-                  coverWidth: this.useOriginalCoverRatio ? Math.min(BOOK_POSTER_COVER_WIDTH, 160 * item.aspectRatio) : BOOK_POSTER_COVER_WIDTH })
-              }
+                  coverWidth: BOOK_POSTER_COVER_WIDTH })
+              }.id(this.coverNodeId(item) + '-surface')
             }
             // 为离屏纹理留下透明采样边，避免旋转时纹理边界直接形成硬锯齿。
             // 封面本身尺寸不变，留白随卡片一起合成，不对合成层再次裁剪。
@@ -320,7 +330,7 @@ export struct BookPosterCarousel {
             .id(this.coverNodeId(item))
             .renderGroup(true)
             .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
-            .opacity(this.coverState.hiddenSourceId === this.coverNodeId(item) || item.id === this.hiddenId ||
+            .opacity(this.coverState.hiddenSourceId === this.transitionNodeId(item) || item.id === this.hiddenId ||
               this.coverNodeId(item) === this.hiddenId ? 0 : 1)
             .scale({ x: this.cardScale(index), y: this.cardScale(index) })
             .rotate({ angle: this.cardAngle(index),

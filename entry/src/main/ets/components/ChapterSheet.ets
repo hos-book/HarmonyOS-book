@@ -24,6 +24,8 @@ export struct ChapterSheet {
   /** 当前章 id，用于高亮与「回到当前章节」。 */
   @Param currentId: string = '';
   @Param headerTitle: ResourceStr = '';
+  @Param embedded: boolean = false;
+  @Param detailSummary: string = '';
   @Param loading: boolean = false;
   @Param failed: boolean = false;
   /** 当前章已播进度文案；为空则不显示。 */
@@ -228,13 +230,15 @@ export struct ChapterSheet {
           .backgroundColor(Color.Transparent)
           .onClick((): void => this.toggleLayout())
       }
-      SymbolGlyph($r('sys.symbol.xmark'))
-        .fontSize(20)
-        .fontColor([$r('sys.color.font_secondary')])
-        .onClick((): void => this.onClose())
+      if (!this.embedded) {
+        SymbolGlyph($r('sys.symbol.xmark'))
+          .fontSize(20)
+          .fontColor([$r('sys.color.font_secondary')])
+          .onClick((): void => this.onClose())
+      }
     }
     .width('100%')
-    .padding({ left: AppSpace.Lg, right: AppSpace.Lg, top: AppSpace.Md })
+    .padding({ left: AppSpace.Lg, right: AppSpace.Lg, top: this.embedded ? 0 : AppSpace.Md })
   }
 
   @Builder
@@ -265,6 +269,13 @@ export struct ChapterSheet {
     Stack({ alignContent: Alignment.BottomEnd }) {
       Column({ space: AppSpace.Sm }) {
         this.buildHeader()
+        if (this.embedded && this.detailSummary.length > 0) {
+          Text(this.detailSummary)
+            .fontSize(13)
+            .fontColor($r('sys.color.font_secondary'))
+            .width('100%')
+            .padding({ left: AppSpace.Lg, right: AppSpace.Lg })
+        }
 
         if (this.chapters().length > 0) {
           Search({ value: this.query, placeholder: this.isReadingBook() ? $r('app.string.reader_search_chapters') : AppLocale.text($r('app.string.localized_chapter_sheet_005')) })

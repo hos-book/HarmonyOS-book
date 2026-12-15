@@ -1,7 +1,6 @@
 import { FrameCallback } from '@kit.ArkUI';
 import { RankingBook } from '../model/Ranking';
 import { CoverImage } from './CoverImage';
-import { RankingCoverResolver } from '../service/ranking/RankingCoverResolver';
 import { RankingCardStyle, RankingCardClip } from './RankingCardStyle';
 import { AppCurve, AppMotion } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
@@ -23,8 +22,6 @@ const VELOCITY_WINDOW_MS: number = 80;
 /** 惯性逐卡动画：每张卡最短/最长停留，保证再快的甩动也能一张张过。 */
 const STEP_MIN_MS: number = 60;
 const STEP_MAX_MS: number = 300;
-/** 惯性途中补水封面的最小间隔，避免每帧都扫整个窗口。 */
-const HYDRATE_INTERVAL_MS: number = 80;
 /** 查看榜单：卡片集底边停在底部导航栏上方，留出与卡片页一致的 12vp 间距。 */
 const GATHER_BAR_GAP: number = 12;
 /** 聚拢时同步缩小 30%，后续抽牌直接复用这份几何。 */
@@ -98,14 +95,12 @@ struct RankingShelfCover {
   @Require @Param book: RankingBook;
   @Param cardWidth: number = CARD_BASE_W;
   @Param cardHeight: number = CARD_BASE_W / RankingCardStyle.COVER_ASPECT;
-  @Event onLoadError: () => void = () => {};
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       CoverImage({ url: this.book.coverUrl, title: this.book.title, author: this.book.author,
         imgWidth: this.cardWidth, aspectRatioValue: RankingCardStyle.COVER_ASPECT,
-        useOriginalRatio: false, radius: 0, imageFit: ImageFit.Cover, themedDecoration: true,
-        onLoadError: this.onLoadError })
+        useOriginalRatio: false, radius: 0, imageFit: ImageFit.Cover, themedDecoration: true })
         .width(this.cardWidth).height(this.cardHeight)
     }.width(this.cardWidth).height(this.cardHeight)
       .attributeModifier(new RankingCardClip())
@@ -167,13 +162,8 @@ export struct RankingShelf {
   private lastFocusIndex: number = -1;
   private feedbackGesture: boolean = false;
   private moveSamples: MoveSample[] = [];
-  private coverPending: Set<string> = new Set<string>();
-  private coverFailed: Set<string> = new Set<string>();
-  private hydrating: Set<string> = new Set<string>();
   /** 惯性动画代次：手指接管或新一次松手都会作废旧动画链。 */
   private gestureToken: number = 0;
-  private hydrateBase: number = -999999;
-  private hydrateAt: number = 0;
   /** 惯性期间冻结渲染窗口：起点窗口与目标窗口的并集，动画途中不再挂载新节点。 */
   @Local freezeActive: boolean = false;
   @Local freezeBase: number = 0;
@@ -195,7 +185,6 @@ export struct RankingShelf {
 
   aboutToAppear(): void {
     this.syncRenderWindow(true);
-    this.hydrateVisible();
   }
 
   aboutToDisappear(): void {
@@ -209,8 +198,6 @@ export struct RankingShelf {
     this.feedbackGesture = false;
     this.offsetReady = false;
     this.lastFocusIndex = -1;
-    this.coverFailed.clear();
-    this.hydrateBase = -999999;
     this.gestureToken++;
     this.flingActive = false;
     this.endFreeze();
@@ -271,9 +258,7 @@ export struct RankingShelf {
     this.bookOffset = -this.focusShift();
     this.offsetReady = true;
     this.lastFocusIndex = -1;
-    this.hydrateBase = -999999;
     this.emitFocus(0);
-    this.hydrateVisible();
   }
 
   /** 卡片宽度随货架实测宽度缓升；手机 120，平板约 158–168。 */
@@ -348,13 +333,12 @@ export struct RankingShelf {
     if (feedback) this.onFeedback();
   }
 
-  /** offset 每帧变化（拖动或惯性动画）都实时更新焦点标题，并按窗口推进补水封面。 */
+  /** 拖动和惯性滑动时随位置更新焦点标题。 */
   @Monitor('bookOffset')
   private onOffsetChanged(): void {
     this.syncRenderWindow();
     if (!this.offsetReady) return;
     this.emitFocus();
-    this.hydrateAlong();
   }
 
   private baseVirtual(): number { return Math.floor(this.bookOffset) - 2; }
@@ -393,46 +377,6 @@ export struct RankingShelf {
     return virtualIndex - this.windowBase();
   }
 
-  /** 补一本书的封面；同一本书只允许一个解析请求在飞。 */
-  private hydrateBook(book: RankingBook): void {
-    if (book.coverUrl.length > 0 || this.hydrating.has(book.id)) return;
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) return;
-    this.hydrating.add(book.id);
-    RankingCoverResolver.resolve(context, book, false).then((): void => {
-      this.hydrating.delete(book.id);
-    }).catch((): void => {
-      this.hydrating.delete(book.id);
-    });
-  }
-
-  /** 只补窗口内的封面，滑到哪补到哪；空封面走平台无关兜底。 */
-  private hydrateVisible(): void {
-    if (this.books.length === 0) return;
-    const base: number = this.baseVirtual();
-    const count: number = this.slotCount();
-    for (let slot = 0; slot < count; slot++) this.hydrateBook(this.books[this.modIndex(base + slot)]);
-  }
-
-  /** 惯性途中按窗口推进补水，节流到 80ms 一次；停稳后仍会再补一遍兜底。 */
-  private hydrateAlong(): void {
-    const base: number = this.baseVirtual();
-    if (base === this.hydrateBase) return;
-    const now: number = Date.now();
-    if (this.hydrateBase !== -999999 && now - this.hydrateAt < HYDRATE_INTERVAL_MS) return;
-    this.hydrateBase = base;
-    this.hydrateAt = now;
-    this.hydrateVisible();
-  }
-
-  /** 动画开始前先把目标窗口的封面排上队，避免停稳后中间还是 App logo。 */
-  private prefetchTarget(targetOffset: number): void {
-    if (this.books.length === 0) return;
-    const base: number = Math.floor(targetOffset) - 2;
-    const count: number = this.slotCount();
-    for (let slot = 0; slot < count; slot++) this.hydrateBook(this.books[this.modIndex(base + slot)]);
-  }
-
   /**
    * 冻结渲染窗口为"起点窗口 ∪ 目标窗口"。动画期间 offset 只在关键帧事件里跳到目标值，
    * 若此时窗口跟着跨整数，新挂载的卡会直接落在目标位置、脱离当前这段插值，表现为卡片提前入镜或叠在一起。
@@ -457,30 +401,6 @@ export struct RankingShelf {
       this.freezeActive = false;
       this.syncRenderWindow();
     }
-  }
-
-  /** 图片加载失败：强制换源一次；仍失败就让 CardImage 继续显示 App logo。 */
-  private refreshCover(book: RankingBook): void {
-    if (this.coverPending.has(book.id) || this.coverFailed.has(book.id)) return;
-    const context = this.getUIContext().getHostContext();
-    if (context === undefined) return;
-    this.coverPending.add(book.id);
-    RankingCoverResolver.resolve(context, book, true).then((cover: string): void => {
-      this.coverPending.delete(book.id);
-      if (!this.alive) return;
-      if (cover.length === 0) {
-        this.coverFailed.add(book.id);
-        return;
-      }
-      if (book.coverUrl !== cover) {
-        book.coverUrl = cover;
-      } else {
-        this.coverFailed.add(book.id);
-      }
-    }).catch((): void => {
-      this.coverPending.delete(book.id);
-      this.coverFailed.add(book.id);
-    });
   }
 
   /** 卡片中心相对容器中心的偏移，-1 为最左，1 为最右。 */
@@ -559,7 +479,6 @@ export struct RankingShelf {
           this.emitFocus();
           this.feedbackGesture = false;
           this.endFreeze();
-          this.hydrateVisible();
         } }, (): void => {
         if (this.alive && token === this.gestureToken) this.bookOffset = target;
       });
@@ -567,7 +486,6 @@ export struct RankingShelf {
     }
     // 逐帧状态就是当前可见位置，只保留当前窗口，避免长甩一次挂载整条路径。
     this.endFreeze();
-    this.prefetchTarget(target);
     const speed: number = Math.abs(cardsPerSecond);
     const targets: number[] = [];
     const durations: number[] = [];
@@ -606,7 +524,6 @@ export struct RankingShelf {
     const token: number = ++this.gestureToken;
     this.flingActive = false;
     this.endFreeze();
-    this.prefetchTarget(target);
     const targets: number[] = [];
     const durations: number[] = [];
     let durationSum: number = 0;
@@ -665,7 +582,6 @@ export struct RankingShelf {
         this.feedbackGesture = false;
         this.flingActive = false;
         this.endFreeze();
-        this.hydrateVisible();
         return;
       }
       this.bookOffset = this.offsetAt(elapsed);
@@ -903,8 +819,7 @@ export struct RankingShelf {
 
   @Builder
   private bookItem(virtualIndex: number) {
-    RankingShelfCover({ book: this.bookAt(virtualIndex), cardWidth: this.cardW(), cardHeight: this.cardH(),
-      onLoadError: (): void => { this.refreshCover(this.bookAt(virtualIndex)); } })
+    RankingShelfCover({ book: this.bookAt(virtualIndex), cardWidth: this.cardW(), cardHeight: this.cardH() })
     .width(this.cardW()).height(this.cardH())
     .position({ x: 0, y: 0 })
     .translate({ x: this.xOfVirtual(virtualIndex) + this.gatherDx(virtualIndex),

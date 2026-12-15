@@ -12,7 +12,7 @@ import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
 import { AppBackgroundLayerComponent } from './AppBackgroundLayerComponent';
-import { CoverImage } from './CoverImage';
+import { PhysicalBookCover } from './PhysicalBookCover';
 import { ImmersiveOptionTabs } from './ImmersiveOptionTabs';
 import { ThemeBackgroundComponent } from './ThemeBackgroundComponent';
 import { ThemeIconComponent } from './ThemeIconComponent';
@@ -392,7 +392,7 @@ export struct AppBackgroundSettingsComponent {
   @Builder
   private previewBook(useLocal: boolean = false) {
     Column({ space: 6 }) {
-      CoverImage({ imgWidth: 48, imgHeight: 70, useFixedHeight: true, radius: 4,
+      PhysicalBookCover({ imgWidth: 48, localPlaceholder: useLocal,
         themeBundleId: this.appearance.themeBundleId })
       Text(useLocal ? $r('app.string.theme_bundle_preview_local') : $r('app.string.theme_bundle_preview_book'))
         .fontSize(AppFont.Caption).fontColor(AppTheme.TextPrimary).maxLines(1)
@@ -423,7 +423,7 @@ export struct AppBackgroundSettingsComponent {
             .backgroundColor(AppTheme.Surface).borderRadius(20).clip(true)
         }.width('100%')
         Row({ space: AppSpace.Sm }) {
-          CoverImage({ imgWidth: 40, imgHeight: 56, useFixedHeight: true, radius: 4,
+          PhysicalBookCover({ imgWidth: 40,
             themeBundleId: this.appearance.themeBundleId })
           Column({ space: 4 }) {
             Text($r('app.string.theme_bundle_preview_book')).fontSize(AppFont.Body)
@@ -455,7 +455,7 @@ export struct AppBackgroundSettingsComponent {
         Text($r('app.string.theme_bundle_preview_title')).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
           .fontColor(AppTheme.TextPrimary).width('100%').maxLines(2)
         Row({ space: AppSpace.Sm }) {
-          CoverImage({ imgWidth: 44, imgHeight: 62, useFixedHeight: true, radius: 4,
+          PhysicalBookCover({ imgWidth: 44,
             themeBundleId: this.appearance.themeBundleId })
           Column({ space: 4 }) {
             Text($r('app.string.theme_bundle_preview_book')).fontSize(AppFont.Body)

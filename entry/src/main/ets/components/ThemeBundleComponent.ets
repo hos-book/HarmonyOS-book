@@ -10,8 +10,7 @@ import { PreferenceService } from '../service/PreferenceService';
 import { ThemePackageService } from '../service/ThemePackageService';
 import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
 import { ThemeBundles } from '../theme/ThemeBundles';
-import { CoverImage } from './CoverImage';
-import { LocalBookCover } from './LocalBookCover';
+import { PhysicalBookCover } from './PhysicalBookCover';
 import { MembershipState } from '../model/MembershipState';
 import { VipFeatureBadge } from './VipFeatureBadge';
 import { SettingsHintButton } from './SettingsHintButton';
@@ -139,12 +138,12 @@ export struct ThemeBundleComponent {
         }.width('100%').alignItems(HorizontalAlign.Start)
         Row({ space: 16 }) {
           Column({ space: 6 }) {
-            CoverImage({ imgWidth: 66, imgHeight: 92, useFixedHeight: true, radius: 4, themeBundleId: bundle.id })
+            PhysicalBookCover({ imgWidth: 66, themeBundleId: bundle.id })
             Text($r('app.string.theme_bundle_preview_book')).fontSize(10)
               .fontColor(bundle.visual.colors.textPrimary).maxLines(1)
           }
           Column({ space: 6 }) {
-            LocalBookCover({ imgWidth: 66, imgHeight: 92, useFixedHeight: true, radius: 4, themeBundleId: bundle.id })
+            PhysicalBookCover({ imgWidth: 66, localPlaceholder: true, themeBundleId: bundle.id })
             Text($r('app.string.theme_bundle_preview_local')).fontSize(10)
               .fontColor(bundle.visual.colors.textPrimary).maxLines(1)
           }
@@ -175,7 +174,7 @@ export struct ThemeBundleComponent {
       Column({ space: 8 }) {
         Stack() {
           ThemeBackgroundComponent({ themeBundleId: bundle.id, preview: true })
-          CoverImage({ imgWidth: 46, imgHeight: 64, useFixedHeight: true, radius: 4, themeBundleId: bundle.id })
+          PhysicalBookCover({ imgWidth: 46, themeBundleId: bundle.id })
         }.width('100%').height(112).borderRadius(AppRadius.Sm).clip(true)
         Text(bundle.name).fontSize(AppFont.Caption).fontWeight(FontWeight.Medium)
           .fontColor(AppTheme.TextPrimary).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -203,7 +202,7 @@ export struct ThemeBundleComponent {
   @Builder
   private previewCard(bundle: AppThemeBundle) {
     Column({ space: AppSpace.Sm }) {
-      if (bundle.custom) {
+      if (bundle.packaged) {
         ThemeEditorPreview({ bundle: bundle, scene: 'home', night: this.appearance.darkMode })
       } else {
         this.preview(bundle)

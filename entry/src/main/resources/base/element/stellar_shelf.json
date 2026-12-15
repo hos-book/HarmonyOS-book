@@ -1,0 +1,152 @@
+{
+  "string": [
+    {
+      "name": "shelf_mode_choose",
+      "value": "书架视图"
+    },
+    {
+      "name": "shelf_mode_grid",
+      "value": "网格"
+    },
+    {
+      "name": "shelf_mode_list",
+      "value": "列表"
+    },
+    {
+      "name": "shelf_mode_collection",
+      "value": "书房"
+    },
+    {
+      "name": "shelf_mode_stellar",
+      "value": "环宇星辰"
+    },
+    {
+      "name": "stellar_atlas",
+      "value": "星图"
+    },
+    {
+      "name": "stellar_all",
+      "value": "全部藏书"
+    },
+    {
+      "name": "stellar_groups",
+      "value": "星系总览"
+    },
+    {
+      "name": "stellar_find",
+      "value": "搜索藏书"
+    },
+    {
+      "name": "stellar_query",
+      "value": "搜索书名或作者"
+    },
+    {
+      "name": "stellar_none",
+      "value": "暂无匹配的藏书"
+    },
+    {
+      "name": "stellar_prev",
+      "value": "上一本"
+    },
+    {
+      "name": "stellar_next",
+      "value": "下一本"
+    },
+    {
+      "name": "stellar_jump",
+      "value": "书架位置"
+    },
+    {
+      "name": "stellar_read",
+      "value": "已读"
+    },
+    {
+      "name": "stellar_listened",
+      "value": "已听"
+    },
+    {
+      "name": "stellar_chapter",
+      "value": "第 {n} 章"
+    },
+    {
+      "name": "stellar_episode",
+      "value": "第 {n} 集"
+    },
+    {
+      "name": "stellar_count",
+      "value": "{n} 本"
+    },
+    {
+      "name": "stellar_close",
+      "value": "关闭"
+    },
+    {
+      "name": "stellar_group_empty",
+      "value": "这个星系还空着"
+    },
+    {
+      "name": "stellar_wish_0",
+      "value": "这一页，刚好留给今晚的你。"
+    },
+    {
+      "name": "stellar_wish_1",
+      "value": "书里的时间，停在你离开的那一刻。"
+    },
+    {
+      "name": "stellar_wish_2",
+      "value": "星光落在书脊上，故事刚好讲到这里。"
+    },
+    {
+      "name": "stellar_wish_3",
+      "value": "夜还很长，陪你再读一章。"
+    },
+    {
+      "name": "stellar_wish_4",
+      "value": "翻过这一页，还有整片星空。"
+    },
+    {
+      "name": "stellar_wish_5",
+      "value": "忙了一天，来书里坐一会儿。"
+    },
+    {
+      "name": "stellar_wish_6",
+      "value": "今夜的故事，从这颗星开始。"
+    },
+    {
+      "name": "stellar_wish_7",
+      "value": "上次的那行字，还在等你。"
+    },
+    {
+      "name": "stellar_morning_0",
+      "value": "晨光翻开书页，今天从这里开始。"
+    },
+    {
+      "name": "stellar_morning_1",
+      "value": "阳光刚好，读一会儿吧。"
+    },
+    {
+      "name": "stellar_morning_2",
+      "value": "云影掠过书脊，故事还在这里。"
+    },
+    {
+      "name": "stellar_morning_3",
+      "value": "借一段晴光，走进书里。"
+    },
+    {
+      "name": "stellar_morning_4",
+      "value": "翻过这一页，天光正好。"
+    },
+    {
+      "name": "stellar_morning_5",
+      "value": "在纸页间，留一刻清闲。"
+    },
+    {
+      "name": "stellar_morning_6",
+      "value": "今天的故事，从这颗星开始。"
+    },
+    {
+      "name": "stellar_morning_7",
+      "value": "上次读到的地方，落了一束光。"
+    }
+  ]
+}

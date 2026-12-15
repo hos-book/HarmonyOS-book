@@ -1,14 +1,15 @@
-/** 发现元数据，不能直接用于详情、目录或播放分发。 */
+import { SearchResult } from './BookSource';
+
+/** 保留发现结果，详情沿用原书源与作品地址。 */
 @ObservedV2
 export class RankingBook {
   id: string = '';
-  platformId: string = '';
+  result?: SearchResult;
   title: string = '';
   @Trace author: string = '';
   narrator: string = '';
   contentType: 'text' | 'audio' | 'comic' = 'text';
   @Trace coverUrl: string = '';
-  originalUrl: string = '';
   @Trace intro: string = '';
   rank: number = 0;
   @Trace rating: number = 0;
@@ -19,20 +20,15 @@ export class RankingBoard {
   id: string;
   platformId: string;
   platformName: Resource;
-  title: Resource;
-  endpoint: string;
+  title: string;
   @Trace books: RankingBook[] = [];
   @Trace fetchedAt: number = 0;
-  @Trace dataDate: string = '';
-  @Trace unavailable: boolean = false;
-  @Trace stale: boolean = false;
 
-  constructor(id: string, platformId: string, platformName: Resource, title: Resource, endpoint: string) {
+  constructor(id: string, platformId: string, platformName: Resource, title: string) {
     this.id = id;
     this.platformId = platformId;
     this.platformName = platformName;
     this.title = title;
-    this.endpoint = endpoint;
   }
 }
 

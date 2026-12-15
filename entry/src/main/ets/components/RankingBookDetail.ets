@@ -35,7 +35,7 @@ export struct RankingBookDetail {
   private chapterData: HomeRecommendationDataSource<Chapter> = new HomeRecommendationDataSource<Chapter>();
   /** 详情内的子视图：info / catalog / group。 */
   @Param view: string = 'info';
-  /** 卡片顶到屏幕最上沿后，内容整体下移状态栏高度，避开顶部按钮。 */
+  /** 内容区顶部额外留白，用于露出封面和避让顶部按钮。 */
   @Param topInset: number = 0;
   /** 横屏/矮卡片：压缩上下留白。 */
   @Param compact: boolean = false;

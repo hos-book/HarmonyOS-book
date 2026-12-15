@@ -15,6 +15,7 @@ import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppCurve, HomeThem
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from '../components/ThemeIconComponent';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
+import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
 import { AppBackgroundService } from '../service/AppBackgroundService';
 import { AppAppearance } from '../model/AppAppearance';
@@ -28,9 +29,8 @@ import { SearchCache } from '../utils/SearchCache';
 import { BookCard } from '../components/BookCard';
 import { BrowseBookRow } from '../components/BrowseBookRow';
 import { HomeBookRow, FEATURED_ROW_HEIGHT, FEATURED_COVER_WIDTH, FEATURED_COVER_HEIGHT } from '../components/HomeBookRow';
-import { BOOK_COVER_ASPECT_RATIO } from '../utils/CoverAspectRatio';
+import { PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
 import { OneShotCoverState, OneShotTransitionCoordinator } from '../utils/OneShotTransition';
-import { CoverImage } from '../components/CoverImage';
 import { RankingPosterBackground } from '../components/RankingPosterBackground';
 import { HomeCoverCarousel, homeCoverCarouselHeight } from '../components/HomeCoverCarousel';
 import { BookPosterSkeleton } from '../components/BookPosterCarousel';
@@ -50,8 +50,6 @@ import { LocalRuleSource } from '../model/LocalRuleSource';
 import { EVT_HOME_SOURCE_CHANGED, EVT_FAVORITES_CHANGED, PreferenceService } from '../service/PreferenceService';
 import { HomeSourceCategory, HomeSourceContent, HomeSourceService } from '../service/rulesource/HomeSourceService';
 import { RankingHomePage } from './RankingHomePage';
-import { AggregateHomePage } from './AggregateHomePage';
-import { RankingService } from '../service/ranking/RankingService';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
 
 class HomeFilterOptionItem {
@@ -154,8 +152,8 @@ struct HomeLoadingSkeleton {
     Column({ space: 6 }) {
       Row()
         .width('100%')
-        .aspectRatio(BOOK_COVER_ASPECT_RATIO)
-        .borderRadius(AppRadius.Sm)
+        .aspectRatio(PHYSICAL_BOOK_COVER_RATIO)
+        .borderRadius(PHYSICAL_BOOK_COVER_RADIUS)
         .backgroundColor(AppColor.Divider)
       Row()
         .width('78%')
@@ -179,7 +177,7 @@ struct HomeLoadingSkeleton {
         Row()
           .width(FEATURED_COVER_WIDTH)
           .height(FEATURED_COVER_HEIGHT)
-          .borderRadius(AppRadius.Sm)
+          .borderRadius(PHYSICAL_BOOK_COVER_RADIUS)
           .backgroundColor(AppColor.Divider)
         Column({ space: AppSpace.Xs }) {
           Row()
@@ -307,9 +305,7 @@ struct HomeLoadingSkeleton {
 export struct HomePage {
   @Param visible: boolean = true;
   @Param active: boolean = true;
-  @Local generalSettings: GeneralSettings = GeneralSettings.current;
-  @Event onRankTouch: (touching: boolean) => void = () => {};
-  @Event onAggregateBookTap: (id: string) => void = () => {};
+  @Event onImportLocal: () => void = () => {};
   private homeAlive: boolean = false;
   private sourceReloadPending: boolean = false;
   private pendingHomeContent: HomeSourceContent | undefined = undefined;
@@ -325,7 +321,7 @@ export struct HomePage {
   private rankingBackHandler: (() => boolean) | undefined = undefined;
   @Event onManageSources: (resume: () => void) => void = () => {};
   @Event onSourceSettings: (sourceUrl: string) => void = () => {};
-  @Event onRankingBookTap: (id: string, resume: () => void) => void = () => {};
+  @Local rankingRevision: number = 0;
   @Event onOpenReader: (book: Book, onReturn: () => void, resourceIndex?: number) => void = () => {};
   @Event onOpenHistory: (book: Book) => void = () => {};
   @Event onHistoryJump: (session: ReadingSession, location: SessionLocation) => void = () => {};
@@ -446,7 +442,6 @@ export struct HomePage {
     WindowUtils.addReaderColorListener(this.statusBarColorListener);
     WindowUtils.addSafeAreaListener(this.safeAreaChangeHandler);
     this.onBackHandlerChange((): boolean => {
-      if (this.generalSettings.aggregateHome) return false;
       if (this.rankingMode) return this.rankingBackHandler?.() ?? false;
       if (this.selectedCategoryIndex === -1) return false;
       this.switchCategory(-1);
@@ -578,7 +573,6 @@ export struct HomePage {
     this.homeSourceName = source.bookSourceName;
     this.savingHomeSource = true;
     try {
-      await PreferenceService.setAggregateHome(false);
       if (source.bookSourceUrl === this.currentSource?.bookSourceUrl) {
         this.onScrollerReady(this.headerScroller);
         return;
@@ -680,7 +674,7 @@ export struct HomePage {
       this.currentSource = source;
       this.homeSourceName = source?.bookSourceName ?? '';
       if (source === undefined) {
-        this.homeError = $r('app.string.home_source_no_audio');
+        this.rankingRevision = generation;
         return;
       }
       if (!HomeSourceService.hasHomeContent(source)) {
@@ -1082,7 +1076,7 @@ export struct HomePage {
 
   private openBook(book: Book): void {
     SearchCache.put(book);
-    OneShotTransitionCoordinator.getInstance().expandHomeDetail(book.id);
+    OneShotTransitionCoordinator.getInstance().expandBookCard(book);
     this.onBookTap(book.id);
   }
 
@@ -1210,8 +1204,18 @@ export struct HomePage {
   }
 
   @Computed
+  get homeSceneGap(): number {
+    if (AppTheme.pageBackground('home').mode === 'layered') {
+      return AppTheme.pageBackground('home').layerHeight(this.contentWidth, this.contentHeight);
+    }
+    const top: number = this.topSafeVp + SEARCH_FIELD_ROW_HEIGHT;
+    return AppTheme.sceneTop('home', this.contentHeight, top) - top;
+  }
+
+  @Computed
   get homeCategoryNavHeight(): number {
-    return CATEGORY_NAV_ROW_HEIGHT + ((this.homeFilters.length > 0 || this.homeChannels.length > 1) ? CATEGORY_NAV_ROW_HEIGHT : 0);
+    return this.homeSceneGap + CATEGORY_NAV_ROW_HEIGHT +
+      ((this.homeFilters.length > 0 || this.homeChannels.length > 1) ? CATEGORY_NAV_ROW_HEIGHT : 0);
   }
 
   @Computed
@@ -1322,7 +1326,7 @@ export struct HomePage {
   }
 
   private isHomeSourceSelected(source: LocalRuleSource): boolean {
-    return !this.generalSettings.aggregateHome && !this.rankingMode && source.bookSourceUrl === this.currentSource?.bookSourceUrl;
+    return !this.rankingMode && source.bookSourceUrl === this.currentSource?.bookSourceUrl;
   }
 
   private openHomeSourceSettings(sourceUrl: string): void {
@@ -1496,40 +1500,21 @@ export struct HomePage {
           Text($r('app.string.ranking_home')).fontSize(AppFont.Body)
             .fontColor($r('sys.color.font_primary')).layoutWeight(1)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.rankingMode && !this.generalSettings.aggregateHome) {
+          if (this.rankingMode) {
             SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([AppColor.Brand])
               .width(20).flexShrink(0)
           }
         }.layoutWeight(1).height(HOME_SOURCE_MENU_ITEM_HEIGHT).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
           .borderRadius(AppRadius.Xl - AppSpace.Xs)
           .backgroundColor($r('sys.color.comp_background_tertiary'))
-          .accessibilitySelected(this.rankingMode && !this.generalSettings.aggregateHome)
+          .accessibilitySelected(this.rankingMode)
           .onClick(async (): Promise<void> => {
             this.homeSourceMenuVisible = false;
             try {
-              await PreferenceService.setAggregateHome(false);
-              await PreferenceService.setHomeSourceUrl(RankingService.HOME_URL);
+              await PreferenceService.setHomeSourceUrl(HomeSourceService.RANKINGS_URL);
             } catch (_error) {
               this.showHomeSourceToast($r('app.string.rule_source_operation_failed'));
             }
-          })
-        Row({ space: AppSpace.Xxs }) {
-          Text($r('app.string.settings_aggregate_home')).fontSize(AppFont.Body)
-            .fontColor($r('sys.color.font_primary')).layoutWeight(1)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.generalSettings.aggregateHome) {
-            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([AppColor.Brand])
-              .width(20).flexShrink(0)
-          }
-        }.layoutWeight(1).height(HOME_SOURCE_MENU_ITEM_HEIGHT).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
-          .borderRadius(AppRadius.Xl - AppSpace.Xs)
-          .backgroundColor($r('sys.color.comp_background_tertiary'))
-          .accessibilitySelected(this.generalSettings.aggregateHome)
-          .onClick((): void => {
-            this.homeSourceMenuVisible = false;
-            PreferenceService.setAggregateHome(true).catch((): void => {
-              this.showHomeSourceToast($r('app.string.rule_source_operation_failed'));
-            });
           })
         Button({ type: ButtonType.Circle }) {
           ThemeIconComponent({ role: this.homeSourceMenuColumns === 1 ? ThemeIconRole.Grid : ThemeIconRole.List,
@@ -1628,8 +1613,7 @@ export struct HomePage {
     Row({ space: AppSpace.Sm }) {
       HomeSearchEntry({ onSearchTap: (): void => this.onSearchTap() }).layoutWeight(1)
 
-      Text(this.generalSettings.aggregateHome ? $r('app.string.settings_aggregate_home') :
-        this.rankingMode ? $r('app.string.ranking_home') : this.homeSourceName || $r('app.string.home_source_setting'))
+      Text(this.rankingMode ? $r('app.string.ranking_home') : this.homeSourceName || $r('app.string.home_source_setting'))
         .fontSize(13).fontWeight(FontWeight.Medium)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .fontColor(AppColor.Brand)
@@ -1657,9 +1641,9 @@ export struct HomePage {
     .backgroundColor(Color.Transparent)
     // 原生显隐只负责收起标题区域；自定义搜索内容同步移动，避免到阈值才原地消失。
     // 全网榜单由 RankingHomePage 的滚动容器统一控制搜索前景。
-    .translate({ y: this.rankingMode || this.generalSettings.aggregateHome ? 0 : -Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset) })
-    .opacity(this.rankingMode || this.generalSettings.aggregateHome ? 1 : Math.max(0, Math.min(1, (SEARCH_FIELD_ROW_HEIGHT - this.headerScrollOffset) / 24)))
-    .visibility(!this.generalSettings.aggregateHome && !this.rankingMode && this.headerScrollOffset >= SEARCH_FIELD_ROW_HEIGHT - 0.5
+    .translate({ y: this.rankingMode ? 0 : -Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset) })
+    .opacity(this.rankingMode ? 1 : Math.max(0, Math.min(1, (SEARCH_FIELD_ROW_HEIGHT - this.headerScrollOffset) / 24)))
+    .visibility(!this.rankingMode && this.headerScrollOffset >= SEARCH_FIELD_ROW_HEIGHT - 0.5
       ? Visibility.Hidden : Visibility.Visible)
   }
 
@@ -1695,7 +1679,7 @@ export struct HomePage {
   }
 
   private hasAppBackground(): boolean {
-    if (AppTheme.resolve().custom) return AppTheme.pageBackground('home').mode !== 'theme';
+    if (AppTheme.resolve().packaged) return AppTheme.pageBackground('home').mode !== 'theme';
     if (!AppAppearance.current.useLegacyThemeOverrides) return false;
     return this.appBackgrounds.revision >= 0 &&
       this.appBackgrounds.resolve(AppBackgroundScene.Home).preset !== 'theme';
@@ -1703,27 +1687,16 @@ export struct HomePage {
 
   build() {
     Stack() {
-      if (this.generalSettings.aggregateHome || !AppTheme.ShowCoverBackdrop || this.hasAppBackground()) {
+      if (!AppTheme.ShowCoverBackdrop || this.hasAppBackground()) {
         ThemeBackgroundComponent({ appScene: AppBackgroundScene.Home })
       }
-      if (this.generalSettings.aggregateHome) {
-        AggregateHomePage({
-          active: this.homeActive,
-          statusBarContentColor: this.statusBarContentColor,
-          bottomInset: this.bottomTabInset + (this.miniPlayerVisible ? 64 : 0),
-          headerBuilder: (): void => this.buildSearchTitleBar(),
-          onRankTouch: this.onRankTouch,
-          onSearchTap: this.onSearchTap,
-          onBookTap: this.onAggregateBookTap,
-          onScrollerReady: this.onScrollerReady,
-          onContentScroll: this.onContentScroll
-        })
-      } else if (!this.homeResolved) {
+      if (!this.homeResolved) {
         InfinityLoadingIndicator({ indicatorSize: 28 })
       } else if (this.rankingMode) {
         RankingHomePage({ visible: this.visible, active: this.homeActive, bottomTabInset: this.bottomTabInset,
           customBackground: this.hasAppBackground(),
-          headerBuilder: (): void => this.buildSearchTitleBar(), onBookTap: this.onRankingBookTap,
+          headerBuilder: (): void => this.buildSearchTitleBar(), sourceRevision: this.rankingRevision,
+          onImportLocal: this.onImportLocal,
           onOpenReader: this.onOpenReader, onOpenHistory: this.onOpenHistory, onHistoryJump: this.onHistoryJump,
           onSearchTap: this.onSearchTap, onManageSources: this.onManageSources,
           onScrollerReady: this.onScrollerReady, onContentScroll: this.onContentScroll,
@@ -1957,9 +1930,6 @@ export struct HomePage {
           BookCard({
             book: book,
             indexHint: index,
-            useOriginalCoverRatio: true,
-            coverImageFit: ImageFit.Contain,
-            coverRadius: AppRadius.Sm,
             showSourceBadge: false,
             showRating: true,
             onTap: () => this.openBook(book)
@@ -2282,9 +2252,6 @@ export struct HomePage {
         book: this.homeBookFromResult(r),
         cardWidth: HOME_COVER_CARD_SIZE,
         indexHint: indexHint,
-        useOriginalCoverRatio: true,
-        coverImageFit: ImageFit.Contain,
-        coverRadius: AppRadius.Sm,
         showSourceBadge: false,
         showRating: true,
         onTap: () => {
@@ -2299,12 +2266,18 @@ export struct HomePage {
   @LocalBuilder
   buildHomeNavigationBottom() {
     Column() {
+      if (AppTheme.pageBackground('home').mode === 'layered') {
+        ThemeSceneArtwork({ backdrop: AppTheme.pageBackground('home'), artHeight: this.homeSceneGap })
+          .translate({ y: (1 - this.carouselExpansion) * this.carouselFullHeight })
+      } else if (this.homeSceneGap > 0) {
+        Column().width('100%').height(this.homeSceneGap)
+      }
       if (this.homeFilters.length > 0 || this.homeChannels.length > 1) {
         Column() {
           this.buildChannelTags()
         }
         .width('100%')
-        .height(this.homeChannelHeight)
+        .height(this.homeChannelHeight - this.homeSceneGap)
         // 分类切换仅折叠轮播；抵消外层位移，让频道继续留在搜索栏下方。
         .translate({ y: (1 - this.carouselExpansion) * this.carouselFullHeight })
         .zIndex(1)

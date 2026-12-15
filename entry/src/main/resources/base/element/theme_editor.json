@@ -181,6 +181,14 @@
       "value": "记录摘录"
     },
     {
+      "name": "theme_field_button_record_chart",
+      "value": "记录统计 · 收起"
+    },
+    {
+      "name": "theme_field_button_record_chartActive",
+      "value": "记录统计 · 展开"
+    },
+    {
       "name": "theme_field_button_record_history",
       "value": "记录历史"
     },
@@ -421,6 +429,10 @@
       "value": "首页蒙层"
     },
     {
+      "name": "theme_field_background_home_heroHeight",
+      "value": "首页主景高度（%，0 为默认布局）"
+    },
+    {
       "name": "theme_field_background_home_blur",
       "value": "首页模糊"
     },
@@ -467,6 +479,10 @@
     {
       "name": "theme_field_background_shelf_veil",
       "value": "书架蒙层"
+    },
+    {
+      "name": "theme_field_background_shelf_heroHeight",
+      "value": "书架主景高度（%，0 为默认布局）"
     },
     {
       "name": "theme_field_background_shelf_blur",
@@ -517,6 +533,10 @@
       "value": "记录蒙层"
     },
     {
+      "name": "theme_field_background_record_heroHeight",
+      "value": "记录主景高度（%，0 为默认布局）"
+    },
+    {
       "name": "theme_field_background_record_blur",
       "value": "记录模糊"
     },
@@ -563,6 +583,10 @@
     {
       "name": "theme_field_background_profile_veil",
       "value": "我的蒙层"
+    },
+    {
+      "name": "theme_field_background_profile_heroHeight",
+      "value": "我的主景高度（%，0 为默认布局）"
     },
     {
       "name": "theme_field_background_profile_blur",
@@ -955,6 +979,54 @@
     {
       "name": "theme_editor_copy_mode",
       "value": "复制到另一模式"
+    },
+    {
+      "name": "theme_mode_layered",
+      "value": "分层装饰"
+    },
+    {
+      "name": "theme_field_background_home_layerLeft",
+      "value": "首页 · 左景"
+    },
+    {
+      "name": "theme_field_background_home_layerCenter",
+      "value": "首页 · 主景"
+    },
+    {
+      "name": "theme_field_background_home_layerRight",
+      "value": "首页 · 右景"
+    },
+    {
+      "name": "theme_field_background_shelf_layerCenter",
+      "value": "书架 · 主景"
+    },
+    {
+      "name": "theme_field_background_record_layerLeft",
+      "value": "记录 · 左景"
+    },
+    {
+      "name": "theme_field_background_record_layerCenter",
+      "value": "记录 · 主景"
+    },
+    {
+      "name": "theme_field_background_record_layerRight",
+      "value": "记录 · 右景"
+    },
+    {
+      "name": "theme_field_background_profile_layerFrame",
+      "value": "我的 · 头像框"
+    },
+    {
+      "name": "theme_field_background_profile_layerAvatar",
+      "value": "我的 · 头像挂饰"
+    },
+    {
+      "name": "theme_field_background_profile_layerAccount",
+      "value": "我的 · 账号右侧"
+    },
+    {
+      "name": "theme_field_background_profile_layerMember",
+      "value": "我的 · 会员装饰"
     }
   ]
 }

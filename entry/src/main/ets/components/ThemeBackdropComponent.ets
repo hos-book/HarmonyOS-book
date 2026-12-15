@@ -1,4 +1,5 @@
 import { ThemePageBackdrop } from '../model/ThemeDocument';
+import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
 export struct ThemeBackdropComponent {
@@ -10,23 +11,44 @@ export struct ThemeBackdropComponent {
   @Local sourceWidth: number = 1;
   @Local sourceHeight: number = 1;
 
+  private isBanner(): boolean {
+    return this.backdrop.heroHeight > 0 && this.sourceWidth >= 2 * this.sourceHeight;
+  }
+
+  private bannerTop(): number {
+    return Math.min(WindowUtils.getStatusBarHeightVp() + 56, this.viewportHeight * 0.16);
+  }
+
+  private bannerSpace(): number {
+    return Math.max(0, this.viewportHeight * this.backdrop.heroHeight / 100 - this.bannerTop());
+  }
+
+  private imageScale(): number {
+    const widthScale: number = (this.viewportWidth + this.backdrop.blur * 4) / this.sourceWidth;
+    if (this.isBanner()) return Math.min(this.viewportWidth / this.sourceWidth, this.bannerSpace() / this.sourceHeight);
+    const scale: number = this.backdrop.heroHeight > 0 ? widthScale :
+      Math.max(widthScale, (this.viewportHeight + this.backdrop.blur * 4) / this.sourceHeight);
+    return scale * this.backdrop.scale / 100;
+  }
+
   private imageWidth(): number {
-    return this.sourceWidth * Math.max((this.viewportWidth + this.backdrop.blur * 4) / this.sourceWidth,
-      (this.viewportHeight + this.backdrop.blur * 4) / this.sourceHeight) * this.backdrop.scale / 100;
+    return this.sourceWidth * this.imageScale();
   }
 
   private imageHeight(): number {
-    return this.sourceHeight * Math.max((this.viewportWidth + this.backdrop.blur * 4) / this.sourceWidth,
-      (this.viewportHeight + this.backdrop.blur * 4) / this.sourceHeight) * this.backdrop.scale / 100;
+    return this.sourceHeight * this.imageScale();
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (this.backdrop.mode === 'image' && this.backdrop.image.length > 0) {
+      if (this.backdrop.mode === 'layered' && this.backdrop.image.length > 0) {
+        Image(this.backdrop.image).width('100%').height('100%').objectFit(ImageFit.Fill)
+      } else if (this.backdrop.mode === 'image' && this.backdrop.image.length > 0) {
         Image(this.backdrop.image).width(this.imageWidth()).height(this.imageHeight()).objectFit(ImageFit.Fill)
           .syncLoad(this.eagerLoad)
-          .position({ x: (this.viewportWidth - this.imageWidth()) * this.backdrop.positionX / 100,
-            y: (this.viewportHeight - this.imageHeight()) * this.backdrop.positionY / 100 })
+          .position({ x: (this.viewportWidth - this.imageWidth()) * (this.isBanner() ? 0.5 : this.backdrop.positionX / 100),
+            y: this.isBanner() ? this.bannerTop() + (this.bannerSpace() - this.imageHeight()) / 2 :
+              Math.min(0, this.viewportHeight - this.imageHeight()) * this.backdrop.positionY / 100 })
           .blur(this.backdrop.blur)
           .onComplete((event): void => {
             if (event && event.width > 0 && event.height > 0) {
@@ -34,6 +56,16 @@ export struct ThemeBackdropComponent {
               this.sourceHeight = event.height;
             }
           })
+        if (this.isBanner()) {
+          Column().width(this.imageWidth()).height(this.imageHeight())
+            .position({ x: (this.viewportWidth - this.imageWidth()) / 2,
+              y: this.bannerTop() + (this.bannerSpace() - this.imageHeight()) / 2 })
+            .linearGradient({ angle: 180, colors: [[this.backdrop.color, 0], [Color.Transparent, 0.06],
+              [Color.Transparent, 0.9], [this.backdrop.color, 1]] })
+        } else if (this.backdrop.heroHeight > 0 && this.imageHeight() < this.viewportHeight) {
+          Column().width('100%').height(this.imageHeight())
+            .linearGradient({ angle: 180, colors: [[Color.Transparent, 0.76], [this.backdrop.color, 1]] })
+        }
       }
       Column().width('100%').height('100%').backgroundColor(this.night ? '#0D0D0D' : '#FFFFFF')
         .opacity(this.backdrop.veil / 100)

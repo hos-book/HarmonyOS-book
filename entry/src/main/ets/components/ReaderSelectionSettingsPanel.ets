@@ -1,3 +1,5 @@
+import { ReadingPlugin } from '../model/ReadingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { ComponentContent, promptAction, UIContext } from '@kit.ArkUI';
 import { GeneralSettings } from '../model/GeneralSettings';
 import { ReaderSelectionSettings } from '../model/ReaderSelectionSettings';
@@ -9,6 +11,7 @@ import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSou
 
 @ComponentV2
 export struct ReaderSelectionSettingsPanel {
+  @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
   @Local order: string[] = ReaderSelectionSettings.order(GeneralSettings.current.selectionMenuOrder);
   @Local hidden: string[] = ReaderSelectionSettings.hidden(GeneralSettings.current.selectionMenuHidden);
   @Local saving: boolean = false;
@@ -73,6 +76,7 @@ export struct ReaderSelectionSettingsPanel {
                 }).id('selection-enabled-' + key)
             }.width('100%').height(48)
             }.id('selection-row-' + key).borderRadius(8)
+              .visibility(key === 'summarize' && !this.jianjianPlugin.active ? Visibility.None : Visibility.Visible)
           }, (key: string): string => key)
             .onMove(this.saving ? undefined : this.moveHandler)
           ListItem() {

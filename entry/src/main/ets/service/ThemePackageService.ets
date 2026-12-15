@@ -56,6 +56,18 @@ export class ThemePackageService {
 
   private static async load(context: common.Context): Promise<void> {
     ThemePackageService.root = context.filesDir + '/themes';
+    const christmasDir: string = context.filesDir + '/builtin-christmas-merry';
+    if (!await fileIo.access(christmasDir)) {
+      const archive: string = context.cacheDir + '/christmas.zip';
+      const bytes: Uint8Array = await context.resourceManager.getRawFileContent('christmas.jttheme');
+      await ThemePackageService.write(archive, ThemePackageService.buffer(bytes));
+      await fileIo.mkdir(christmasDir, true);
+      await zlib.decompressFile(archive, christmasDir);
+      await fileIo.unlink(archive);
+    }
+    const christmas: ThemeDocument = JSON.parse(await fileIo.readText(christmasDir + '/theme.json'));
+    christmas.id = 'christmas';
+    ThemeBundles.register(ThemeDocument.copy(christmas), christmasDir, true);
     if (!await fileIo.access(ThemePackageService.root)) await fileIo.mkdir(ThemePackageService.root, true);
     for (const name of await fileIo.listFile(ThemePackageService.root)) {
       const directory: string = ThemePackageService.root + '/' + name;
@@ -79,6 +91,7 @@ export class ThemePackageService {
     const directory: string = context.cacheDir + '/theme-editor-' + util.generateRandomUUID(true);
     await fileIo.mkdir(directory + '/assets', true);
     if (saved) {
+      if (!ThemeBundles.resolve(themeId).custom) document.id = 'custom-' + util.generateRandomUUID(true);
       await ThemePackageService.copyAssets(saved.directory, directory, document);
     } else {
       const bundle: AppThemeBundle = ThemeBundles.fresh(themeId);

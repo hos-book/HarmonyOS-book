@@ -5,6 +5,7 @@ import { MedalService } from '../service/MedalService';
 import { HdsCompat } from '../utils/HdsCompat';
 import { AppColor, AppRadius, AppSpace, AppFont, AppTheme } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
+import { ThemeAvatarArtwork } from '../components/ThemeSceneArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
 import { AppBackgroundService } from '../service/AppBackgroundService';
 import { AppAppearance } from '../model/AppAppearance';
@@ -77,6 +78,7 @@ export struct ProfilePage {
   @Local membership: MembershipState = MembershipState.current;
   @Local showMembership: boolean = false;
   @Local compact: boolean = false;
+  @Local profileHeight: number = 0;
 
   private scrollScroller: Scroller = new Scroller();
   private alive: boolean = false;
@@ -104,7 +106,7 @@ export struct ProfilePage {
   }
 
   private hasAppBackground(): boolean {
-    if (AppTheme.resolve().custom) return AppTheme.pageBackground('profile').mode !== 'theme';
+    if (AppTheme.resolve().packaged) return AppTheme.pageBackground('profile').mode !== 'theme';
     if (!this.appearance.useLegacyThemeOverrides) return false;
     return this.appBackgrounds.revision >= 0 &&
       this.appBackgrounds.resolve(AppBackgroundScene.Profile).preset !== 'theme';
@@ -197,7 +199,8 @@ export struct ProfilePage {
           .padding({
             left: AppSpace.Md,
             right: AppSpace.Md,
-            top: WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT + AppSpace.Sm,
+            top: AppTheme.sceneTop('profile', this.profileHeight,
+              WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT + AppSpace.Sm),
             bottom: WindowUtils.getFloatingTabBottomVp()
           })
         }
@@ -206,6 +209,7 @@ export struct ProfilePage {
         .scrollBar(BarState.Off)
         .onSizeChange((_previous: SizeOptions, current: SizeOptions): void => {
           this.compact = AdaptiveLayout.isCompact(Number(current.width), Number(current.height));
+          this.profileHeight = Number(current.height);
         })
         .onDidScroll((_x: number, y: number, state: ScrollState): void => this.onContentScroll(y, state))
         .edgeEffect(EdgeEffect.Spring)
@@ -273,62 +277,76 @@ export struct ProfilePage {
   @Builder
   buildAccountCard() {
     Column() {
-      Row({ space: 14 }) {
-        AccountAvatar({ uri: this.auth.avatarUri, avatarSize: 56 })
-        Column({ space: 4 }) {
-          Row({ space: 6 }) {
-            Text(this.auth.isLoggedIn ? (this.auth.nickName || $r('app.string.hw_auth_account_title')) :
-              $r('app.string.hw_auth_login_title'))
-              .fontSize(20)
-              .fontWeight(FontWeight.Medium)
-              .fontColor(this.auth.isLoggedIn ? this.membership.nameColor : AppTheme.TextPrimary)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .flexShrink(1)
-            if (this.membership.displayActive) {
-              MembershipBadge({ productId: this.membership.displayProductId, badgeHeight: 24, compact: true,
-                showLabel: false }).flexShrink(0)
+      Stack({ alignContent: Alignment.End }) {
+        Row({ space: 14 }) {
+          if (AppTheme.pageBackground('profile').mode === 'layered') {
+            ThemeAvatarArtwork({ backdrop: AppTheme.pageBackground('profile') }) {
+              AccountAvatar({ uri: this.auth.avatarUri, avatarSize: 56 })
             }
-          }.width('100%').alignItems(VerticalAlign.Center)
-          if (this.membership.displayActive) {
-            Row({ space: 4 }) {
-              if (this.auth.isLoggedIn && this.medalService.ready && this.medalService.accountId === this.auth.openID) {
-                Text($r('app.string.profile_usage_level', this.medalService.usageLevel()))
-                  .fontSize(12)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor('#B88935')
-                  .maxLines(1)
-                  .flexShrink(0)
-                Text(this.medalService.usageLevelName())
-                  .fontSize(12)
-                  .fontColor('#B88935')
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                  .flexShrink(1)
-              }
-            }.alignItems(VerticalAlign.Center).constraintSize({ maxWidth: '100%' })
+          } else {
+            AccountAvatar({ uri: this.auth.avatarUri, avatarSize: 56 })
           }
-          if (!this.auth.isLoggedIn) {
-            Text($r('app.string.hw_auth_login_desc'))
-              .fontSize(AppFont.Caption)
-              .fontColor(AppTheme.TextTertiary)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
+          Column({ space: 4 }) {
+            Row({ space: 6 }) {
+              Text(this.auth.isLoggedIn ? (this.auth.nickName || $r('app.string.hw_auth_account_title')) :
+                $r('app.string.hw_auth_login_title'))
+                .fontSize(20)
+                .fontWeight(FontWeight.Medium)
+                .fontColor(this.auth.isLoggedIn ? this.membership.nameColor : AppTheme.TextPrimary)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+                .flexShrink(1)
+              if (this.membership.displayActive) {
+                MembershipBadge({ productId: this.membership.displayProductId, badgeHeight: 24, compact: true,
+                  showLabel: false }).flexShrink(0)
+              }
+            }.width('100%').alignItems(VerticalAlign.Center)
+            if (this.membership.displayActive) {
+              Row({ space: 4 }) {
+                if (this.auth.isLoggedIn && this.medalService.ready && this.medalService.accountId === this.auth.openID) {
+                  Text($r('app.string.profile_usage_level', this.medalService.usageLevel()))
+                    .fontSize(12)
+                    .fontWeight(FontWeight.Bold)
+                    .fontColor('#B88935')
+                    .maxLines(1)
+                    .flexShrink(0)
+                  Text(this.medalService.usageLevelName())
+                    .fontSize(12)
+                    .fontColor('#B88935')
+                    .maxLines(1)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .flexShrink(1)
+                }
+              }.alignItems(VerticalAlign.Center).constraintSize({ maxWidth: '100%' })
+            }
+            if (!this.auth.isLoggedIn) {
+              Text($r('app.string.hw_auth_login_desc'))
+                .fontSize(AppFont.Caption)
+                .fontColor(AppTheme.TextTertiary)
+                .maxLines(1)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+            }
+          }
+          .layoutWeight(1)
+          .constraintSize({ minHeight: 56 })
+          .justifyContent(FlexAlign.Center)
+          .alignItems(HorizontalAlign.Start)
+
+          if (AppTheme.pageBackground('profile').layerAccount) {
+            Image(AppTheme.pageBackground('profile').layerAccount).width('24%').height(78).objectFit(ImageFit.Contain)
+              .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
           }
         }
-        .layoutWeight(1)
-        .constraintSize({ minHeight: 56 })
-        .justifyContent(FlexAlign.Center)
-        .alignItems(HorizontalAlign.Start)
-
+        .width('100%')
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: AppSpace.Sm, right: ROW_INDENT, top: 20, bottom: 20 })
         if (this.auth.logging || this.auth.restoring) {
           InfinityLoadingIndicator({ indicatorSize: 24 })
+            .margin({ right: ROW_INDENT })
             .accessibilityText($r('app.string.hw_auth_processing'))
         }
       }
       .width('100%')
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: AppSpace.Sm, right: ROW_INDENT, top: 20, bottom: 20 })
       .enabled(!this.auth.logging && !this.auth.restoring)
       .onClick(() => {
         this.navStack.pushPathByName('account', '');
@@ -340,6 +358,10 @@ export struct ProfilePage {
         Row({ space: 12 }) {
         Text($r('app.string.membership_entry_desc')).fontSize(AppFont.Body)
           .fontColor(AppTheme.TextSecondary).layoutWeight(1).maxLines(2)
+        if (AppTheme.pageBackground('profile').layerMember) {
+          Image(AppTheme.pageBackground('profile').layerMember).width(24).height(24).objectFit(ImageFit.Contain)
+            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+        }
         Button($r('app.string.membership_subscription_title'))
           .height(32).fontSize(13).padding({ left: 14, right: 14 }).flexShrink(0).backgroundColor('#D5B887').fontColor('#55432C')
           .fontWeight(FontWeight.Medium).onClick((): void => { this.showMembership = true; })
@@ -348,7 +370,7 @@ export struct ProfilePage {
     }.width('100%')
     // 自选背景仅降低底色不透明度，前景内容与跟随主题时的卡片外观独立保留。
     .backgroundColor(this.hasAppBackground() ? $r('app.color.profile_background_surface') : AppTheme.Surface)
-    .backgroundImage(this.hasAppBackground() && !AppTheme.resolve().custom ? undefined :
+    .backgroundImage(this.hasAppBackground() && !AppTheme.resolve().packaged ? undefined :
       AppTheme.resolve(this.appearance.themeBundleId).visual.background.profileCardImage)
     .backgroundImageSize(ImageSize.Cover)
     .backgroundImagePosition(Alignment.Center)
@@ -371,7 +393,7 @@ export struct ProfilePage {
   }
 
   private featureIconColor(tint: ResourceColor): ResourceColor {
-    return AppTheme.BrandedProfileIcons || AppTheme.resolve().custom ? AppColor.Brand : tint;
+    return AppTheme.BrandedProfileIcons || AppTheme.resolve().packaged ? AppColor.Brand : tint;
   }
 
   private menuDivider(): ResourceColor {

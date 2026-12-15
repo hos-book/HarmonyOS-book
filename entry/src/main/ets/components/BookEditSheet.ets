@@ -3,7 +3,7 @@ import { Book } from '../model/Book';
 import { BookPresentation, BookPresentationEdit } from '../model/BookPresentation';
 import { PreferenceService } from '../service/PreferenceService';
 import { SourceSwitchSearch, SourceSwitchBookDataSource } from '../service/BookSourceSwitchService';
-import { CoverImage } from './CoverImage';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO } from './PhysicalBookCover';
 import { AppColor } from '../theme/Theme';
 import { picker, fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
@@ -216,19 +216,17 @@ export struct BookEditSheet {
         if (this.pendingCoverLink) {
           ForEach([this.coverLinkRequest], (request: number) => {
             Stack() {
-              Image(this.pendingCoverLink).width(66).height(88).objectFit(ImageFit.Cover)
-                .borderRadius(8).sourceSize({ width: 300, height: 400 }).draggable(false)
-                .onComplete((event) => {
-                  if (event?.loadingStatus === 1) this.finishCoverLink(request, true);
-                })
-                .onError((): void => { this.finishCoverLink(request, false); })
+              PhysicalBookCover({ url: this.pendingCoverLink, title: this.title, author: this.book.author,
+                imgWidth: 66, eagerLoad: true,
+                onImageReady: (): void => { this.finishCoverLink(request, true); },
+                onLoadError: (): void => { this.finishCoverLink(request, false); } })
               InfinityLoadingIndicator({ indicatorSize: 24 })
-            }.width(66).height(88)
+            }.width(66).aspectRatio(PHYSICAL_BOOK_COVER_RATIO)
           }, (request: number): string => request.toString())
         } else {
         ForEach([this.cover], (coverUrl: string) => {
-          CoverImage({ url: coverUrl, title: this.title, author: this.book.author,
-            localPlaceholder: this.book.id.startsWith('import_'), imgWidth: 66, imgHeight: 88, useFixedHeight: true })
+          PhysicalBookCover({ url: coverUrl, title: this.title, author: this.book.author,
+            localPlaceholder: this.book.id.startsWith('import_'), imgWidth: 66 })
         }, (coverUrl: string): string => coverUrl)
         }
         Column({ space: 8 }) {
@@ -299,7 +297,7 @@ export struct BookEditSheet {
         LazyForEach(this.covers, (candidate: Book) => {
           ListItem() {
             Row({ space: 12 }) {
-              CoverImage({ url: candidate.cover, imgWidth: 48, imgHeight: 64, useFixedHeight: true })
+              PhysicalBookCover({ url: candidate.cover, title: candidate.title, imgWidth: 48 })
               Text(candidate.narrator).layoutWeight(1).fontColor($r('sys.color.font_primary')).maxLines(2)
             }.width('100%').onClick((): void => {
               if (this.saving || this.pendingCoverLink) return;

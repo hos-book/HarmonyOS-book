@@ -26,6 +26,16 @@
 .cover-atmosphere { position: absolute; left: -10%; top: -120px; width: 120%; height: 480px; object-fit: cover; filter: blur(70px); opacity: .16; mask-image: linear-gradient(#000 15%, transparent); }
 .preview-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; padding: 104px 16px 172px; overscroll-behavior: contain; }
 .preview-scroll::-webkit-scrollbar { display: none; }
+.theme-scene-art { display:flex; align-items:flex-end; justify-content:space-between; margin:0 auto 8px; }
+.theme-scene-art img { object-fit:contain; }
+.layer-Left { width:23%; height:94%; }
+.layer-Center { flex:1; min-width:0; height:94%; align-self:center; }
+.layer-Right { width:23%; height:78%; }
+.profile-avatar { position:relative; }
+.layer-Frame { position:absolute; width:66px; height:66px; object-fit:contain; }
+.layer-Avatar { position:absolute; width:46px; height:32px; top:-11px; left:-4px; transform:rotate(-16deg); object-fit:contain; }
+.layer-Account { margin-left:auto; width:24%; height:78px; object-fit:contain; }
+.layer-Member { margin-left:auto; width:24px; height:24px; object-fit:contain; }
 .preview-header { position: absolute; left: 0; top: 0; width: 100%; z-index: 10; padding-bottom: 24px; pointer-events: none; }
 .preview-header::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, var(--statusScrim) 0%, color-mix(in srgb, var(--statusScrim) 85%, transparent) 58%, transparent 100%); backdrop-filter: blur(12px) saturate(1.2); mask-image: linear-gradient(#000 55%, transparent); }
 .preview-header > * { pointer-events: auto; }

@@ -32,7 +32,7 @@ export struct JianjianPromptSettingsPage {
       if (!context) throw new Error('Settings context unavailable');
       const prompts = await JianjianAiService.loadPrompts(context);
       if (!this.alive || generation !== this.generation) return;
-      this.defaults = JianjianAiService.defaultPrompts(context);
+      this.defaults = JianjianAiService.defaultPrompts();
       this.chatPrompt = prompts.chat;
       this.bookPrompt = prompts.book;
       this.ready = true;

@@ -64,6 +64,8 @@ function fieldVisible(field) {
   const parts = field.key.split('.');
   if (parts[0] !== 'background' || parts.length !== 3 || parts[2] === 'mode') return true;
   const backdropMode = value(`background.${parts[1]}.mode`);
+  if (parts[2].startsWith('layer')) return backdropMode === 'layered';
+  if (backdropMode === 'layered') return ['color', 'image', 'veil'].includes(parts[2]);
   if (backdropMode === 'image') return true;
   if (backdropMode === 'solid') return ['color', 'veil'].includes(parts[2]);
   if (backdropMode === 'cover') return ['color', 'blur', 'veil'].includes(parts[2]);

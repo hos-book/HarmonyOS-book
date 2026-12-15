@@ -7,7 +7,6 @@ import { PreferenceService } from '../PreferenceService';
 import { SourceDataService } from '../SourceDataService';
 import { LocalRulePanelService } from './LocalRulePanelService';
 import { LocalRuleSourceRepository } from './LocalRuleSourceRepository';
-import { RankingService } from '../ranking/RankingService';
 
 export class HomeSourceCategory {
   name: string;
@@ -51,6 +50,7 @@ class HomeSourceLoad {
 
 /** 首页使用用户选择的已启用小说或听书发现源，复用现有导入源发现链路。 */
 export class HomeSourceService {
+  static readonly RANKINGS_URL: string = 'home://rankings';
   private static readonly CACHE_TTL_MS: number = 5 * 60 * 1000;
   private static cache: Map<string, HomeSourceContent> = new Map();
   private static pending: Map<string, HomeSourceLoad> = new Map();
@@ -257,7 +257,7 @@ export class HomeSourceService {
 
   static async getSelectedSource(): Promise<LocalRuleSource | undefined> {
     const preferred = await PreferenceService.getHomeSourceUrl();
-    if (!preferred || preferred === RankingService.HOME_URL) return undefined;
+    if (!preferred || preferred === HomeSourceService.RANKINGS_URL) return undefined;
     const source = await SourceDataService.getSourceByUrl(preferred);
     return source instanceof LocalRuleSource && HomeSourceService.isEligible(source) ? source : undefined;
   }

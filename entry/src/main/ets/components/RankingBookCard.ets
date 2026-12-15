@@ -1,6 +1,7 @@
 import { InfinityLoadingIndicator } from './InfinityLoadingIndicator';
 import { curves, FrameCallback, ColorMetrics } from '@kit.ArkUI';
 import { RankingBook } from '../model/Ranking';
+import { HomeBookMapper } from '../utils/HomeBookMapper';
 import { Book, Chapter } from '../model/Book';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
 import { CoverImage } from './CoverImage';
@@ -24,6 +25,7 @@ import { OnlineTextPaginator } from '../service/text/OnlineTextPaginator';
 import { AudioService } from '../service/AudioService';
 
 const CARD_MAX_WIDTH: number = 400;
+const DETAIL_COVER_REVEAL: number = 140;
 
 class RankingCardReturnFrame extends FrameCallback {
   private action: () => void;
@@ -55,7 +57,6 @@ function argbWithAlpha(argb: number, alpha: number): string {
 @ComponentV2
 export struct RankingBookCard {
   @Require @Param book: RankingBook = new RankingBook();
-  @Param platformName: Resource = $r('app.string.ranking_home');
   /** 被点卡片在窗口中的位置与宽度（vp）。 */
   @Param origin: CardOrigin = new CardOrigin(0, 0, 88);
   /** 卡片容器在窗口中的中心（vp），由页面在点击时量好传入，保证首帧基准正确。 */
@@ -69,10 +70,7 @@ export struct RankingBookCard {
   @Event onExit: () => void = () => {};
   @Event onRestoreSource: () => void = () => {};
   @Local returnOrigin: CardOrigin | undefined = undefined;
-  @Event onStartRead: (book: RankingBook) => void = () => {};
-  /** 用户在面板里确认了某条书源。 */
-  @Event onConfirmMatch: (match: RankingMatch) => void = () => {};
-  /** 选中书源后先缓存/记住，不导航。 */
+  /** 手动换源时保存所选版本。 */
   @Event onPrepareMatch: (match: RankingMatch) => Promise<void> = async (): Promise<void> => {};
   /** 详情态确认打开阅读；resourceIndex 用于目录点章，返回时回调 onReturn 让卡片缩回。 */
   @Event onOpenReader: (book: Book, onReturn: () => void, resourceIndex?: number) => void = () => {};
@@ -83,7 +81,6 @@ export struct RankingBookCard {
   /** 把卡片内部的返回处理交给页面，供侧边手势/返回键使用。 */
   @Event onBackHandlerChange: (handler: (() => boolean) | undefined) => void = () => {};
   @Event onManageSources: () => void = () => {};
-  @Local expanded: boolean = false;
   @Local generalSettings: GeneralSettings = GeneralSettings.current;
   @Local holdingHandLeft: boolean = false;
   @Local primaryWidth: number = 0;
@@ -91,15 +88,8 @@ export struct RankingBookCard {
   @Local entered: boolean = false;
   @Local closing: boolean = false;
   @Local leaving: boolean = false;
-  @Local textShown: boolean = false;
   @Local maskShown: boolean = false;
-  /** 是否已切到书源匹配面板。 */
-  @Local matchMode: boolean = false;
-  /** 匹配模式的白底是否已经升满。 */
-  @Local surfaceUp: boolean = false;
-  /** 面板内容是否已淡入。 */
-  @Local panelShown: boolean = false;
-  @Local matchReady: boolean = false;
+  @Local contentShown: boolean = false;
   /** 选中的结果键（sourceUrl + bookUrl）。 */
   @Local selectedKey: string = '';
   @Local matchPreparing: boolean = false;
@@ -165,6 +155,7 @@ export struct RankingBookCard {
   aboutToAppear(): void {
     // 把返回逻辑交给页面，侧边手势与返回键都走这里，避免直接退出 App。
     this.alive = true;
+    if (this.book.result !== undefined) this.detailBook = HomeBookMapper.toCachedBook(this.book.result);
     this.holdingHand.onChange = (left: boolean): void => {
       if (!this.alive || !this.generalSettings.adaptiveHandedness) return;
       this.getUIContext().animateTo({ curve: curves.springMotion(0.4, 1) }, (): void => {
@@ -191,7 +182,8 @@ export struct RankingBookCard {
         this.maskShown = true;
       });
       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut, delay: 150 }, (): void => {
-        this.textShown = true;
+        this.contentShown = true;
+        this.detailMode = true;
       });
     }, 0);
   }
@@ -338,9 +330,7 @@ export struct RankingBookCard {
     if (this.closing || this.leaving || this.expanding) return;
     this.measureReturnOrigin();
     // 先把面板摘掉再收缩，否则卡片会带着匹配内容一路缩回书架。
-    this.matchMode = false;
-    this.panelShown = false;
-    this.surfaceUp = false;
+    this.contentShown = false;
     this.selectedKey = '';
     this.selectedMatch = undefined;
     this.getUIContext().animateTo({ duration: AppMotion.Base, curve: AppCurve.Accelerate,
@@ -354,34 +344,8 @@ export struct RankingBookCard {
         }));
       } }, (): void => {
       this.closing = true;
-      this.textShown = false;
       this.maskShown = false;
     });
-  }
-
-  /**
-   * 进入书源匹配：白底先升满整卡，内容随后淡入上浮。
-   * 三个阶段错开，同一帧只让一个东西在动。
-   */
-  private enterMatch(): void {
-    if (this.matchMode) return;
-    this.matchReady = false;
-    this.matchMode = true;
-    setTimeout((): void => {
-      if (!this.alive || this.closing || !this.matchMode) return;
-      this.getUIContext().animateTo({ duration: 300, curve: AppCurve.Decelerate }, (): void => {
-        this.surfaceUp = true;
-      });
-      this.getUIContext().animateTo({ duration: 120, curve: Curve.EaseOut }, (): void => {
-        this.textShown = false;
-      });
-      this.getUIContext().animateTo({ duration: 220, curve: Curve.EaseOut, delay: 240,
-        onFinish: (): void => {
-          if (this.alive && this.matchMode && this.panelShown) this.matchReady = true;
-        } }, (): void => {
-        this.panelShown = true;
-      });
-    }, 0);
   }
 
   private async pick(match: RankingMatch): Promise<void> {
@@ -398,25 +362,21 @@ export struct RankingBookCard {
     } finally {
       this.matchPreparing = false;
     }
-    if (!this.alive || this.selectedMatch !== match || !this.matchMode) return;
+    if (!this.alive || this.selectedMatch !== match || !this.contentShown) return;
     this.detailBook = match.book;
     this.detailView = 'info';
     this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, (): void => {
       this.detailMode = true;
-      this.panelShown = false;
     });
   }
 
-  /** 换源：从详情退回匹配面板。 */
-  private backToPanel(): void {
+  private showSourcePicker(): void {
     this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, (): void => {
       this.detailMode = false;
       this.detailView = 'info';
-      this.panelShown = true;
     });
   }
 
-  /** 返回一级：子视图 → 详情 → 匹配 → 封面 → 关闭。 */
   private handleBack(): boolean {
     // 预加载中返回只取消加载，卡片留在详情态。
     if (this.readerPreparing) {
@@ -433,35 +393,13 @@ export struct RankingBookCard {
       this.detailView = 'info';
       return true;
     }
-    if (this.detailMode) {
-      this.backToPanel();
-      return true;
-    }
-    if (this.matchMode) {
-      this.exitMatch();
+    if (this.contentShown && !this.detailMode) {
+      this.selectedMatch = undefined;
+      this.detailMode = true;
       return true;
     }
     this.close();
     return true;
-  }
-
-  /** 从匹配退回封面：白块落下、封面文字淡回，最后卸载面板。 */
-  private exitMatch(): void {
-    this.matchReady = false;
-    this.panelShown = false;
-    this.getUIContext().animateTo({ duration: 220, curve: AppCurve.Decelerate }, (): void => {
-      this.surfaceUp = false;
-    });
-    this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut, delay: 120 }, (): void => {
-      this.textShown = true;
-    });
-    setTimeout((): void => {
-      if (this.closing || this.leaving) return;
-      this.matchMode = false;
-      this.detailMode = false;
-      this.selectedKey = '';
-      this.selectedMatch = undefined;
-    }, 240);
   }
 
   /** 统一的白色展开：白底补满 → 整卡扩张 → 执行 action；等阅读页接管后复位。 */
@@ -787,17 +725,10 @@ export struct RankingBookCard {
     });
   }
 
-  /** 常驻胶囊：封面模式进匹配；详情态确认打开阅读。 */
   private onPrimary(): void {
-    if (!this.matchMode) {
-      this.enterMatch();
-      return;
-    }
     const book = this.detailBook;
     if (this.detailMode && book !== undefined) this.openReader(book);
   }
-
-  private primaryEnabled(): boolean { return !this.matchMode || this.detailMode; }
 
   private primaryLabel(): Resource {
     const contentType: string = this.detailMode ? this.detailBook?.contentType ?? this.book.contentType
@@ -815,7 +746,7 @@ export struct RankingBookCard {
 
   /** 目录/阅读记录页不需要“开始阅读”，把底部空间让给内容。 */
   private primaryPillShown(): boolean {
-    if (this.contentFade || !(this.textShown || this.matchMode)) return false;
+    if (this.contentFade || !this.contentShown || !this.detailMode) return false;
     return this.detailView !== 'catalog' && this.detailView !== 'history';
   }
 
@@ -842,11 +773,10 @@ export struct RankingBookCard {
           .linearGradient({ angle: 180, colors: this.veil })
           .opacity(this.maskShown ? 1 : 0)
 
-        // 匹配模式白块：占卡片 95%，顶边一小段渐变；用位移升起，避免每帧重绘渐变。
-        if (this.matchMode) {
-          Column().width('100%').height(this.cardHeight() * 0.95)
+        if (this.contentShown) {
+          Column().width('100%').height(this.cardHeight() * 0.95 -
+            (this.detailMode && this.detailView === 'info' ? DETAIL_COVER_REVEAL : 0))
             .linearGradient({ angle: 180, colors: this.matchVeil })
-            .translate({ y: this.surfaceUp ? 0 : this.cardHeight() * 0.95 })
         }
 
         // 阅读器转场：白底补满整卡（含顶部渐变和封面），随后整卡扩张成满屏纯色。
@@ -854,59 +784,23 @@ export struct RankingBookCard {
           .opacity(this.whiteFill)
           .hitTestBehavior(HitTestMode.None)
 
-        Column({ space: 7 }) {
-          Text(this.book.title).fontSize(22).fontWeight(FontWeight.Bold)
-            .fontColor(AppTheme.TextPrimary).maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-          Row({ space: 8 }) {
-            Text(this.book.author || this.book.narrator).fontSize(12)
-              .fontColor(AppTheme.TextSecondary).maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-            Text(this.platformName).fontSize(11).fontColor(AppTheme.TextTertiary).maxLines(1)
-          }.width('100%')
-          Row({ space: 10 }) {
-            if (this.book.rank > 0) {
-              Text(`#${this.book.rank}`).fontSize(11).fontWeight(FontWeight.Medium)
-                .fontColor(AppColor.Brand)
-                .padding({ left: 8, right: 8, top: 2, bottom: 2 })
-                .backgroundColor(AppColor.BrandSoft).borderRadius(AppRadius.Pill)
-            }
-            if (this.book.rating > 0) {
-              Text('★ ' + this.book.rating.toFixed(1))
-                .fontSize(12).fontColor(AppTheme.TextSecondary)
-            }
-          }.width('100%')
-          if (this.book.intro.length > 0) {
-            Column({ space: 7 }) {
-              Text(this.book.intro).fontSize(12.5).lineHeight(18).fontColor(AppTheme.TextSecondary)
-                .maxLines(this.expanded ? 6 : 2)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
-              Text(this.expanded ? $r('app.string.reader_tap_collapse') : $r('app.string.reader_tap_expand'))
-                .fontSize(11.5).fontColor(AppColor.Brand)
-            }.width('100%').alignItems(HorizontalAlign.Start)
-              .onClick((): void => { this.expanded = !this.expanded; })
-          }
-        }
-        .width('100%').padding({ left: 20, right: 20, bottom: 68 }).alignItems(HorizontalAlign.Start)
-        .opacity(this.contentFade ? 0 : (this.textShown ? 1 : 0))
-
-        if (this.matchMode && !this.detailMode) {
+        if (this.contentShown && !this.detailMode) {
           RankingMatchPanel({ book: this.book, selectedKey: this.selectedKey,
             refreshToken: this.refreshToken,
-            searchReady: this.matchReady,
+            searchReady: true,
             compact: this.cardHeight() < 520,
             onSelect: (match: RankingMatch): void => { this.pick(match); },
             onManageSources: (): void => this.onManageSources() })
             .width('100%').height(this.cardHeight() * 0.95)
-            .opacity(this.contentFade ? 0 : (this.panelShown ? 1 : 0))
-            .translate({ y: this.panelShown ? 0 : 12 })
+            .opacity(this.contentFade ? 0 : 1)
         }
 
-        if (this.matchMode && this.detailMode) {
+        if (this.contentShown && this.detailMode) {
           RankingBookDetail({ book: this.detailBook, intro: this.book.intro,
             view: this.detailView, compact: this.cardHeight() < 520,
+            topInset: this.detailView === 'info' ? DETAIL_COVER_REVEAL : 0,
             onViewChange: (view: string): void => { this.detailView = view; },
-            onSwitchSource: (): void => this.backToPanel(),
+            onSwitchSource: (): void => this.showSourcePicker(),
             onHistoryJump: (session: ReadingSession, location: SessionLocation): void => {
               this.jumpFromHistory(session, location);
             },
@@ -933,8 +827,7 @@ export struct RankingBookCard {
           .borderRadius(AppRadius.Pill)
           .linearGradient({ angle: 90, colors: [[AppColor.Brand, 0], [AppColor.BrandDark, 1]] })
           .shadow({ radius: 12, color: '#33FF6A00', offsetY: 5 })
-          .opacity(this.primaryEnabled() ? 1 : 0.45)
-          .enabled(this.primaryEnabled())
+          .enabled(this.primaryPillShown())
           .accessibilityText(this.primaryLabel())
           .translate({ x: this.holdingHandLeft ? -Math.max(0, this.cardWidth() - 40 - this.primaryWidth) : 0 })
           .onSizeChange((_old: SizeOptions, size: SizeOptions): void => { this.primaryWidth = Number(size.width); })
@@ -961,10 +854,9 @@ export struct RankingBookCard {
           useMaterial: true, iconColor: AppTheme.TextPrimary,
           onPress: (): void => this.close() })
         .position({ x: this.closeButtonX(), y: this.topControlsY() })
-        .opacity(this.contentFade ? 0 : (this.textShown || this.matchMode ? 1 : 0))
+        .opacity(this.contentFade ? 0 : (this.contentShown ? 1 : 0))
 
-        // 上一级：详情 → 匹配 → 封面；封面态没有上一级，隐藏
-        if (this.matchMode) {
+        if (this.contentShown && (!this.detailMode || this.detailView !== 'info')) {
           ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), diameter: 36, iconSize: 18,
             useMaterial: true, iconColor: AppTheme.TextPrimary,
             onPress: (): void => { this.handleBack(); } })

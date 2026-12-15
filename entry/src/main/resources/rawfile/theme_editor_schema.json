@@ -353,6 +353,28 @@
       "choices": []
     },
     {
+      "key": "button.record.chart",
+      "label": "theme_field_button_record_chart",
+      "section": "buttons",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "button.record.chartActive",
+      "label": "theme_field_button_record_chartActive",
+      "section": "buttons",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
       "key": "button.record.history",
       "label": "theme_field_button_record_history",
       "section": "buttons",
@@ -918,12 +940,49 @@
         {
           "value": "image",
           "label": "theme_field_background_home_mode_image"
+        },
+        {
+          "value": "layered",
+          "label": "theme_mode_layered"
         }
       ]
     },
     {
       "key": "background.home.image",
       "label": "theme_field_background_home_image",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.home.layerLeft",
+      "label": "theme_field_background_home_layerLeft",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.home.layerCenter",
+      "label": "theme_field_background_home_layerCenter",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.home.layerRight",
+      "label": "theme_field_background_home_layerRight",
       "section": "backgrounds",
       "type": "image",
       "light": "",
@@ -952,6 +1011,17 @@
       "dark": "0",
       "min": 0,
       "max": 90,
+      "choices": []
+    },
+    {
+      "key": "background.home.heroHeight",
+      "label": "theme_field_background_home_heroHeight",
+      "section": "backgrounds",
+      "type": "range",
+      "light": "0",
+      "dark": "0",
+      "min": 0,
+      "max": 40,
       "choices": []
     },
     {
@@ -1023,12 +1093,27 @@
         {
           "value": "image",
           "label": "theme_field_background_shelf_mode_image"
+        },
+        {
+          "value": "layered",
+          "label": "theme_mode_layered"
         }
       ]
     },
     {
       "key": "background.shelf.image",
       "label": "theme_field_background_shelf_image",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.shelf.layerCenter",
+      "label": "theme_field_background_shelf_layerCenter",
       "section": "backgrounds",
       "type": "image",
       "light": "",
@@ -1057,6 +1142,17 @@
       "dark": "0",
       "min": 0,
       "max": 90,
+      "choices": []
+    },
+    {
+      "key": "background.shelf.heroHeight",
+      "label": "theme_field_background_shelf_heroHeight",
+      "section": "backgrounds",
+      "type": "range",
+      "light": "0",
+      "dark": "0",
+      "min": 0,
+      "max": 40,
       "choices": []
     },
     {
@@ -1128,12 +1224,49 @@
         {
           "value": "image",
           "label": "theme_field_background_record_mode_image"
+        },
+        {
+          "value": "layered",
+          "label": "theme_mode_layered"
         }
       ]
     },
     {
       "key": "background.record.image",
       "label": "theme_field_background_record_image",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.record.layerLeft",
+      "label": "theme_field_background_record_layerLeft",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.record.layerCenter",
+      "label": "theme_field_background_record_layerCenter",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.record.layerRight",
+      "label": "theme_field_background_record_layerRight",
       "section": "backgrounds",
       "type": "image",
       "light": "",
@@ -1162,6 +1295,17 @@
       "dark": "0",
       "min": 0,
       "max": 90,
+      "choices": []
+    },
+    {
+      "key": "background.record.heroHeight",
+      "label": "theme_field_background_record_heroHeight",
+      "section": "backgrounds",
+      "type": "range",
+      "light": "0",
+      "dark": "0",
+      "min": 0,
+      "max": 40,
       "choices": []
     },
     {
@@ -1233,12 +1377,60 @@
         {
           "value": "image",
           "label": "theme_field_background_profile_mode_image"
+        },
+        {
+          "value": "layered",
+          "label": "theme_mode_layered"
         }
       ]
     },
     {
       "key": "background.profile.image",
       "label": "theme_field_background_profile_image",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.profile.layerFrame",
+      "label": "theme_field_background_profile_layerFrame",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.profile.layerAvatar",
+      "label": "theme_field_background_profile_layerAvatar",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.profile.layerAccount",
+      "label": "theme_field_background_profile_layerAccount",
+      "section": "backgrounds",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "background.profile.layerMember",
+      "label": "theme_field_background_profile_layerMember",
       "section": "backgrounds",
       "type": "image",
       "light": "",
@@ -1267,6 +1459,17 @@
       "dark": "0",
       "min": 0,
       "max": 90,
+      "choices": []
+    },
+    {
+      "key": "background.profile.heroHeight",
+      "label": "theme_field_background_profile_heroHeight",
+      "section": "backgrounds",
+      "type": "range",
+      "light": "0",
+      "dark": "0",
+      "min": 0,
+      "max": 40,
       "choices": []
     },
     {

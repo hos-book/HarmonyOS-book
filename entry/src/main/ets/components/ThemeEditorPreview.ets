@@ -3,6 +3,7 @@ import { AppAppearance } from '../model/AppAppearance';
 import { ThemeIconRole, ThemeButtonRole } from '../model/AppThemeVisual';
 import { ThemePageBackdrop } from '../model/ThemeDocument';
 import { ThemeBackdropComponent } from './ThemeBackdropComponent';
+import { ThemeSceneArtwork, ThemeAvatarArtwork } from './ThemeSceneArtwork';
 import { ReaderBackground } from './ReaderBackground';
 import { ReaderPalette, ReaderPattern, ReaderThemeId, resolvePalette } from '../model/ReaderTheme';
 import { TextReadingSettings } from '../model/TextReading';
@@ -11,6 +12,7 @@ import { BookPresentation } from '../model/BookPresentation';
 import { ShelfCollectionGroup } from '../model/ShelfCollection';
 import { ShelfCollectionFolder } from './ShelfCollectionFolder';
 import { PlayerProgressSlider } from './PlayerProgressSlider';
+import { PhysicalBookCover } from './PhysicalBookCover';
 
 @ComponentV2
 export struct ThemeEditorPreview {
@@ -71,6 +73,10 @@ export struct ThemeEditorPreview {
     const record: ThemeButtonRole[] = [this.previewRole(ThemeButtonRole.RecordFilter, [ThemeButtonRole.RecordFilterActive]),
       ThemeButtonRole.RecordExcerpt, ThemeButtonRole.RecordHistory,
       this.previewRole(ThemeButtonRole.RecordEdit, [ThemeButtonRole.RecordDone, ThemeButtonRole.RecordLocked])];
+    if (this.backdrop().heroHeight > 0 || this.buttonPreview === ThemeButtonRole.RecordChart ||
+      this.buttonPreview === ThemeButtonRole.RecordChartActive) {
+      record.unshift(this.previewRole(ThemeButtonRole.RecordChart, [ThemeButtonRole.RecordChartActive]));
+    }
     if (this.buttonPreview === ThemeButtonRole.RecordBack) record.unshift(ThemeButtonRole.RecordBack);
     return record;
   }
@@ -99,6 +105,8 @@ export struct ThemeEditorPreview {
       case ThemeButtonRole.RecordBack: return $r('sys.symbol.chevron_left');
       case ThemeButtonRole.RecordExcerpt: return $r('sys.symbol.bookmark');
       case ThemeButtonRole.RecordHistory: return $r('sys.symbol.clock');
+      case ThemeButtonRole.RecordChart: return $r('sys.symbol.histogram');
+      case ThemeButtonRole.RecordChartActive: return $r('sys.symbol.histogram_fill');
       case ThemeButtonRole.RecordDone: return $r('sys.symbol.checkmark');
       case ThemeButtonRole.RecordLocked: return $r('sys.symbol.lock');
       default: return $r('sys.symbol.square_and_pencil');
@@ -124,18 +132,33 @@ export struct ThemeEditorPreview {
     }
   }
 
-  @Builder
-  private cover() {
+  @LocalBuilder
+  private previewBookCover() {
     Stack({ alignContent: Alignment.BottomStart }) {
-      Image(this.scene === 'player' ? this.bundle.visual.cover.playerPlaceholder : this.bundle.visual.cover.placeholder)
-        .width('100%').height('100%').objectFit(ImageFit.Cover)
+      Image(this.bundle.visual.cover.placeholder).width('100%').height('100%').objectFit(ImageFit.Cover)
       if (this.bundle.visual.cover.illustratedPlaceholder) {
         Text($r('app.string.theme_editor_preview_book')).fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor(this.bundle.visual.cover.title).padding(12)
       }
-    }.width(this.scene === 'player' ? 148 : 90).height(this.scene === 'player' ? 148 : 122)
-      .borderRadius(8).clip(true).border({ width: this.bundle.visual.cover.decoration === 0 ? 0 : 2,
-        color: this.bundle.visual.cover.edge })
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  private cover() {
+    if (this.scene === 'player') {
+      Stack({ alignContent: Alignment.BottomStart }) {
+        Image(this.bundle.visual.cover.playerPlaceholder)
+          .width('100%').height('100%').objectFit(ImageFit.Cover)
+        if (this.bundle.visual.cover.illustratedPlaceholder) {
+          Text($r('app.string.theme_editor_preview_book')).fontSize(18).fontWeight(FontWeight.Bold)
+            .fontColor(this.bundle.visual.cover.title).padding(12)
+        }
+      }.width(148).height(148)
+        .borderRadius(8).clip(true).border({ width: this.bundle.visual.cover.decoration === 0 ? 0 : 2,
+          color: this.bundle.visual.cover.edge })
+    } else {
+      PhysicalBookCover({ imgWidth: 90, coverContent: this.previewBookCover })
+    }
   }
 
   @Builder
@@ -173,7 +196,7 @@ export struct ThemeEditorPreview {
       if (this.scene === 'reader') {
         ReaderBackground({ palette: this.readerPalette, pattern: ReaderPattern.Image,
           bgImagePath: this.bundle.visual.background.readerImage, overlayAlpha: TextReadingSettings.OVERLAY_DEFAULT })
-      } else if (this.backdrop().mode === 'image' || this.backdrop().mode === 'solid') {
+      } else if (this.backdrop().mode === 'image' || this.backdrop().mode === 'solid' || this.backdrop().mode === 'layered') {
         ThemeBackdropComponent({ backdrop: this.backdrop(), night: this.night || this.scene === 'player' })
       } else if (this.scene === 'player') {
         Image(this.bundle.visual.cover.playerPlaceholder).width('100%').height('100%').objectFit(ImageFit.Cover)
@@ -206,11 +229,18 @@ export struct ThemeEditorPreview {
               SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(20).fontColor([this.bundle.visual.colors.iconPrimary])
             }
           }.width('100%')
+          if (this.backdrop().mode === 'layered' && this.scene !== 'profile') {
+            ThemeSceneArtwork({ backdrop: this.backdrop(), artHeight: this.backdrop().layerHeight(280, 440) })
+          } else if (this.backdrop().heroHeight > 0) {
+            Column().height(Math.max(0, 440 * this.backdrop().heroHeight / 100 - 88))
+          }
           Text(this.bundle.name).fontSize(24).fontWeight(FontWeight.Bold).maxLines(1)
             .fontColor(this.scene === 'player' ? '#FFFFFF' : this.bundle.visual.colors.textPrimary).width('100%')
           Text($r('app.string.theme_editor_preview_hint')).fontSize(12).width('100%')
             .fontColor(this.scene === 'player' ? '#DDFFFFFF' : this.bundle.visual.colors.textSecondary)
-          if (this.scene === 'record') {
+          if (this.scene === 'record' && this.backdrop().mode === 'layered') {
+            Text($r('app.string.record_history_heading')).fontSize(16).fontColor(this.bundle.visual.colors.textPrimary)
+          } else if (this.scene === 'record') {
             Column({ space: 12 }) {
               Text($r('app.string.theme_editor_preview_record')).fontSize(14).fontColor(this.bundle.visual.colors.textSecondary)
               Text($r('app.string.theme_editor_preview_record_value')).fontSize(32).fontColor(this.bundle.visual.colors.brand)
@@ -228,7 +258,21 @@ export struct ThemeEditorPreview {
                 Image(this.bundle.visual.background.profileCardImage ?? '').width('100%').height(148).objectFit(ImageFit.Cover)
               }
               Column({ space: 16 }) {
-                SymbolGlyph($r('sys.symbol.person_fill')).fontSize(40).fontColor([this.bundle.visual.colors.brand])
+                if (this.backdrop().mode === 'layered') {
+                  Row({ space: 10 }) {
+                    ThemeAvatarArtwork({ backdrop: this.backdrop() }) {
+                      SymbolGlyph($r('sys.symbol.person_fill')).fontSize(40).fontColor([this.bundle.visual.colors.brand])
+                    }
+                    if (this.backdrop().layerAccount) {
+                      Image(this.backdrop().layerAccount).width(80).height(64).objectFit(ImageFit.Contain)
+                    }
+                    if (this.backdrop().layerMember) {
+                      Image(this.backdrop().layerMember).width(22).height(22).objectFit(ImageFit.Contain)
+                    }
+                  }
+                } else {
+                  SymbolGlyph($r('sys.symbol.person_fill')).fontSize(40).fontColor([this.bundle.visual.colors.brand])
+                }
                 Text($r('app.string.theme_editor_preview_author')).fontSize(18).fontColor(this.bundle.visual.colors.textPrimary)
               }.width('100%').height(148)
             }.width('100%').borderRadius(16).clip(true).backgroundColor(this.bundle.visual.colors.surface)
@@ -256,7 +300,7 @@ export struct ThemeEditorPreview {
           }
           Blank()
           if (this.scene !== 'player') {
-            if (this.bundle.custom ? this.appearance.verticalBottomTabs : this.bundle.verticalBottomTabs) {
+            if (this.appearance.verticalBottomTabs) {
               Row({ space: 10 }) {
                 SymbolGlyph($r('sys.symbol.play_fill')).fontSize(16).fontColor([this.bundle.visual.colors.brand])
                 Text($r('app.string.theme_editor_preview_book')).fontSize(12).fontColor(this.bundle.visual.colors.textPrimary)

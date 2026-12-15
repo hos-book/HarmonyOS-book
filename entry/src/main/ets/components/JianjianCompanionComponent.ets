@@ -1,3 +1,5 @@
+import { ReadingPlugin } from '../model/ReadingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { AppTheme, AppColor, AppMaterial } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
 import { curves, PathShape } from '@kit.ArkUI';
@@ -9,6 +11,7 @@ import { JianjianCompanionService } from '../service/JianjianCompanionService';
 /** 根导航上的单实例人物；空白区域透传，路由切换时保留位置。 */
 @ComponentV2
 export struct JianjianCompanionComponent {
+  @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
   @Param active: boolean = true;
   @Param carePulse: number = 0;
   @Event onOpen: () => void = (): void => {};
@@ -344,10 +347,12 @@ export struct JianjianCompanionComponent {
               }.width('100%')
             }
             Row() {
-              Button($r('app.string.jianjian_open_chat'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-                .fontSize(12).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
-                .height(36).padding({ left: 0, right: 8 }).backgroundColor(Color.Transparent)
-                .onClick((): void => this.openCompanion()).id('jianjian-open-chat')
+              if (this.jianjianPlugin.active) {
+                Button($r('app.string.jianjian_open_chat'), { buttonStyle: ButtonStyleMode.TEXTUAL })
+                  .fontSize(12).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
+                  .height(36).padding({ left: 0, right: 8 }).backgroundColor(Color.Transparent)
+                  .onClick((): void => this.openCompanion()).id('jianjian-open-chat')
+              }
               Blank()
               Button($r('app.string.jianjian_hide_session'), { buttonStyle: ButtonStyleMode.TEXTUAL })
                 .fontSize(12).fontColor(AppTheme.TextSecondary)

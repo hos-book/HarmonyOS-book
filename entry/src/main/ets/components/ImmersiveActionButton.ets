@@ -1,7 +1,8 @@
 import { HdsTabs } from '@kit.UIDesignKit';
-import { AppFont, AppColor } from '../theme/Theme';
+import { AppFont, AppColor, ShelfFilterSurface } from '../theme/Theme';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
+import { AppLocale } from '../utils/AppLocale';
 
 class ImmersiveActionClip implements AttributeModifier<CommonAttribute> {
   constructor(radius: number) { this.radius = radius; }
@@ -14,18 +15,36 @@ class ImmersiveActionClip implements AttributeModifier<CommonAttribute> {
   }
 }
 
-/** HDS 原生沉浸表面；触点光晕独立跟随应用主题色，避免组件级材质兼容差异。 */
+/** 支持书架分类栏与 HDS 浮动栏材质，触点光晕跟随应用主题色。 */
 @ComponentV2
 export struct ImmersiveActionButton {
-  @Param label: Resource = $r('app.string.appearance_apply');
+  @Param label: ResourceStr = $r('app.string.appearance_apply');
   @Param icon: Resource | null = null;
   @Param buttonHeight: number = 40;
+  @Param horizontalInset: number = 4;
+  @Param marqueeOnce: boolean = false;
+  @Param marqueeFadeout: boolean = false;
+  @Param useShelfFilterStyle: boolean = false;
   @Param textSize: number = AppFont.Caption;
   @Event onPress: () => void = () => {};
   @Local surfaceWidth: number = 72;
   @Local touching: boolean = false;
   @Local touchX: number = 36;
   @Local touchY: number = 20;
+
+  private accessibleLabel(): string {
+    return typeof this.label === 'string' ? this.label : AppLocale.text(this.label);
+  }
+
+  @Computed
+  private get titleBlurRadius(): number {
+    const ui = this.getUIContext();
+    const textWidth = ui.getMeasureUtils().measureText({ textContent: this.label,
+      fontSize: this.textSize, fontWeight: FontWeight.Medium });
+    const iconWidth = this.icon !== null ? ui.px2vp(ui.fp2px(18)) + 8 : 0;
+    const titleWidth = this.surfaceWidth - this.horizontalInset * 2 - iconWidth;
+    return ui.px2vp(textWidth) > titleWidth ? 8 : 0;
+  }
 
   private updateTouch(event: TouchEvent): void {
     if (event.type === TouchType.Up || event.type === TouchType.Cancel) {
@@ -48,18 +67,39 @@ export struct ImmersiveActionButton {
   buttonLabel() {
     Row({ space: 8 }) {
       if (this.icon !== null) {
-        SymbolGlyph(this.icon).fontSize(18).fontColor([$r('sys.color.font_primary')])
+        SymbolGlyph(this.icon).fontSize(18).fontColor([$r('sys.color.font_primary')]).flexShrink(0)
       }
-      Text(this.label).fontSize(this.textSize).fontWeight(FontWeight.Medium)
-        .fontColor($r('sys.color.font_primary')).maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (this.marqueeOnce) {
+        Stack({ alignContent: Alignment.Start }) {
+          Text(this.label).fontSize(this.textSize).fontWeight(FontWeight.Medium)
+            .fontColor($r('sys.color.font_primary')).maxLines(1).width('100%')
+            .textOverflow({ overflow: TextOverflow.MARQUEE })
+            .marqueeOptions({ start: true, step: 0.5, loop: 1, fadeout: this.marqueeFadeout }).clip(true)
+        }.layoutWeight(1).clip(true)
+          .linearGradientBlur(this.titleBlurRadius, {
+            fractionStops: [[1, 0], [0, 0.12], [0, 0.88], [1, 1]], direction: GradientDirection.Right
+          })
+      } else {
+        Text(this.label).fontSize(this.textSize).fontWeight(FontWeight.Medium)
+          .fontColor($r('sys.color.font_primary')).maxLines(1).flexShrink(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }
     }
+      .width(this.marqueeOnce ? '100%' : undefined)
       .hitTestBehavior(HitTestMode.None)
   }
 
   build() {
     Stack({ alignContent: Alignment.Center }) {
-      if (HdsCompat.materialSupported) {
+      if (this.useShelfFilterStyle) {
+        Button({ type: ButtonType.Capsule, stateEffect: false }) { this.buttonLabel() }
+          .width('100%').height(this.buttonHeight).borderRadius(this.buttonHeight / 2)
+          .padding({ left: this.horizontalInset, right: this.horizontalInset })
+          .backgroundColor(Color.Transparent)
+          .accessibilityText(this.accessibleLabel())
+          .onTouch((event: TouchEvent): void => this.updateTouch(event))
+          .onClick((): void => this.onPress())
+      } else if (HdsCompat.materialSupported) {
         HdsTabs({ barPosition: BarPosition.End, index: 0 }) {
           TabContent() { Column() }.height(this.buttonHeight).tabBar(this.materialContent())
         }
@@ -75,18 +115,21 @@ export struct ImmersiveActionButton {
         .scrollable(false).onContentWillChange((): boolean => false)
         .width('100%').height(this.buttonHeight)
         Button({ type: ButtonType.Capsule, stateEffect: false }) { this.buttonLabel() }
-          .width('100%').height(this.buttonHeight).padding({ left: 4, right: 4 }).backgroundColor(Color.Transparent)
+          .width('100%').height(this.buttonHeight)
+          .padding({ left: this.horizontalInset, right: this.horizontalInset })
+          .backgroundColor(Color.Transparent)
           .hitTestBehavior(HitTestMode.Transparent)
-          .accessibilityText(this.label)
+          .accessibilityText(this.accessibleLabel())
           .onTouch((event: TouchEvent): void => this.updateTouch(event))
           .onClick((): void => this.onPress())
       } else {
         Button({ type: ButtonType.Capsule }) { this.buttonLabel() }
-          .width('100%').height(this.buttonHeight).padding({ left: 4, right: 4 })
+          .width('100%').height(this.buttonHeight)
+          .padding({ left: this.horizontalInset, right: this.horizontalInset })
           .backgroundColor($r('sys.color.comp_background_primary'))
           .backgroundBlurStyle(BlurStyle.COMPONENT_THIN)
           .border({ width: 0.5, color: $r('sys.color.comp_divider') })
-          .accessibilityText(this.label)
+          .accessibilityText(this.accessibleLabel())
           .onTouch((event: TouchEvent): void => this.updateTouch(event))
           .onClick((): void => this.onPress())
       }
@@ -96,7 +139,9 @@ export struct ImmersiveActionButton {
         .opacity(this.touching ? 1 : 0)
         .hitTestBehavior(HitTestMode.None)
         .accessibilityLevel('no')
-    }.width('100%').height(this.buttonHeight).attributeModifier(new ImmersiveActionClip(this.buttonHeight / 2))
+    }.width('100%').height(this.buttonHeight)
+      .attributeModifier(this.useShelfFilterStyle ? new ShelfFilterSurface(this.buttonHeight / 2) :
+        new ImmersiveActionClip(this.buttonHeight / 2))
       .onSizeChange((_oldSize: SizeOptions, newSize: SizeOptions): void => {
         const width = Number(newSize.width);
         if (width > 0 && Math.abs(width - this.surfaceWidth) > 0.5) this.surfaceWidth = width;

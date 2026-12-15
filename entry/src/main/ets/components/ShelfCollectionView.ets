@@ -184,6 +184,17 @@ export struct ShelfCollectionView {
   @LocalBuilder
   private overview() {
     Column() {
+      if (AppTheme.pageBackground('shelf').mode !== 'layered') {
+        this.greetingRow()
+      }
+      if (this.showRecentSlot()) {
+        this.recentSection()
+      }
+    }.width('100%')
+  }
+
+  @LocalBuilder
+  private greetingRow() {
       Row({ space: 8 }) {
         Column({ space: 6 }) {
           Text(this.dateLine()).fontSize(11).fontColor(AppTheme.TextSecondary).letterSpacing(1)
@@ -201,7 +212,11 @@ export struct ShelfCollectionView {
             .fontSize(38).fontWeight(FontWeight.Lighter).fontColor([$r('app.color.collection_sun')])
         }.width(56).height(56).hitTestBehavior(HitTestMode.None)
       }.width('100%').margin({ bottom: 12 })
-      if (this.showRecentSlot()) {
+  }
+
+  @LocalBuilder
+  private recentSection() {
+    Column() {
         Row() {
           Text($r('app.string.collection_recent')).fontSize(16).fontWeight(FontWeight.Medium)
             .fontColor(AppTheme.TextPrimary).layoutWeight(1)
@@ -250,7 +265,6 @@ export struct ShelfCollectionView {
             }
           }.width('100%').height(5).justifyContent(FlexAlign.Center).margin({ top: 8 }).accessibilityLevel('no')
         }
-      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 

@@ -141,7 +141,7 @@ export struct MainPage {
   }
 
   private hasAppBackground(): boolean {
-    if (AppTheme.resolve().custom) return AppTheme.pageBackground(this.themeSceneName()).mode !== 'theme';
+    if (AppTheme.resolve().packaged) return AppTheme.pageBackground(this.themeSceneName()).mode !== 'theme';
     if (!this.appearance.useLegacyThemeOverrides) return false;
     return this.appBackgrounds.revision >= 0 &&
       this.appBackgrounds.resolve(this.appBackgroundScene()).preset !== 'theme';
@@ -659,11 +659,9 @@ export struct MainPage {
   }
 
   private shelfRecentGestureUntil: number = 0;
-  private aggregateRankTouching: boolean = false;
 
   private judgeTabSwipe(info: GestureInfo): GestureJudgeResult {
     return info.tag === 'main-tab-swipe' && (!this.generalSettings.swipeSwitchTabs ||
-      (this.currentTab === 0 && this.aggregateRankTouching) ||
       (this.currentTab === 1 && Date.now() < this.shelfRecentGestureUntil)) ?
       GestureJudgeResult.REJECT : GestureJudgeResult.CONTINUE;
   }
@@ -689,7 +687,7 @@ export struct MainPage {
 
   private buildTabBar(icon: Resource, label: string, role: ThemeIconRole): BottomTabBarStyle {
     // 标签及图标的收展交给原生 HdsTabs，避免样式回调中销毁/重建 Text 引起闪现。
-    const customIcon: string | undefined = this.appearance.useLegacyThemeOverrides && !AppTheme.resolve().custom ?
+    const customIcon: string | undefined = this.appearance.useLegacyThemeOverrides && !AppTheme.resolve().packaged ?
       this.bottomTabIcons.resolve(role) : undefined;
     const themeIcon: ResourceStr | undefined = customIcon === undefined ? ThemeIcons.resolve(role) : undefined;
     // HdsTabs 会复用符号节点，恢复默认时须显式清除自选图片及其尺寸。
@@ -713,7 +711,7 @@ export struct MainPage {
     }
     const normalColor: ResourceColor = AppTheme.resolve().visual.tabNormalColor ?? AppTheme.TextSecondary;
     const selectedColor: ResourceColor = AppTheme.resolve().visual.tabSelectedColor ?? AppColor.Brand;
-    if (AppTheme.resolve().custom) {
+    if (AppTheme.resolve().packaged) {
       const normal: ResourceStr | undefined = ThemeIcons.resolve(role);
       const selected: ResourceStr | undefined = AppTheme.resolve().visual.selectedIcons.get(role) ?? normal;
       symbol.normal = new SymbolGlyphModifier(icon).fontSize(24).width(28).height(28)
@@ -723,7 +721,7 @@ export struct MainPage {
         .fontColor([selected ? Color.Transparent : selectedColor]).backgroundImage(selected ?? '', ImageRepeat.NoRepeat)
         .backgroundImageSize(ImageSize.Contain).backgroundImagePosition(Alignment.Center);
     }
-    const tabBar: BottomTabBarStyle = new BottomTabBarStyle(AppTheme.resolve().custom ? symbol : themeIcon ?? symbol, label);
+    const tabBar: BottomTabBarStyle = new BottomTabBarStyle(AppTheme.resolve().packaged ? symbol : themeIcon ?? symbol, label);
     return tabBar
       .labelStyle({
         font: { size: 12, weight: FontWeight.Medium },
@@ -1023,8 +1021,7 @@ export struct MainPage {
     HomePage({
       visible: this.currentTab === 0,
       active: this.tabContentActive,
-      onRankTouch: (touching: boolean): void => { this.aggregateRankTouching = touching; },
-      onAggregateBookTap: (id: string): void => { this.navigateToBook(id, '', 0, true); },
+      onImportLocal: (): void => { this.navStack.pushPathByName('import', ''); },
       bottomTabInset: this.bottomTabInset(),
       miniPlayerVisible: this.miniPlayerVisible(),
       onOpenReader: (book: Book, onReturn: () => void, resourceIndex?: number): void => {
@@ -1042,11 +1039,6 @@ export struct MainPage {
       onManageSources: (resume: () => void): void => {
         this.pendingHomeResume = resume;
         this.navStack.pushPath({ name: 'ruleSources' });
-      },
-      onRankingBookTap: (id: string, resume: () => void): void => {
-        // 普通返回和侧滑返回不带 result，不能依赖 onPop 恢复匹配弹层。
-        this.pendingHomeResume = resume;
-        this.navStack.pushPath({ name: 'detail', param: id });
       },
       onBackHandlerChange: (handler: (() => boolean) | undefined): void => {
         this.homeBackHandler = handler;
@@ -1196,7 +1188,7 @@ export struct MainPage {
     Stack({ alignContent: Alignment.Bottom }) {
       // 为原生 TabContent 之外的安全区续上同一张底图，浮动底栏不再以套装底色截断图片。
       if (this.hasAppBackground()) {
-        if (AppTheme.resolve().custom) {
+        if (AppTheme.resolve().packaged) {
           ThemeBackdropComponent({ backdrop: AppTheme.pageBackground(this.themeSceneName()), night: this.appearance.darkMode })
         } else {
           AppBackgroundLayerComponent({ scene: this.appBackgroundScene() })
@@ -1233,7 +1225,7 @@ export struct MainPage {
       }
       // 榜单卡片：在 HdsTabs 之后（盖住底栏），但在 Navigation 目的地之前（阅读器会盖住它）。
       if (this.cardStore.visible) {
-        RankingBookCard({ book: this.cardStore.book, platformName: this.cardStore.platform,
+        RankingBookCard({ book: this.cardStore.book,
           refreshToken: this.cardStore.refreshToken,
           origin: this.cardStore.origin, baseCx: this.cardStore.baseCx, baseCy: this.cardStore.baseCy,
           bottomTabInset: this.cardBottomInset(), topBoundary: this.cardStore.topBoundary,

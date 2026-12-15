@@ -1,3 +1,5 @@
+import { ReadingPlugin } from '../model/ReadingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
@@ -8,6 +10,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
 export struct ReadingSettingsPage {
+  @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Param navStack: NavPathStack = new NavPathStack();
   @Local ready: boolean = false;
@@ -63,19 +66,21 @@ export struct ReadingSettingsPage {
                 .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
                 .onClick((): void => { this.navStack.pushPathByName('speechSynthesisSettings', ''); })
                 .id('reading-synthesis-settings')
-              Row({ space: 12 }) {
-                Column({ space: 2 }) {
-                  Row({ space: 6 }) {
-                    Text($r('app.string.role_speech_title')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
-                    Text($r('app.string.role_speech_experimental')).fontSize(AppFont.Caption)
-                      .fontColor(AppTheme.TextSecondary)
-                  }
-                  Text($r('app.string.role_speech_entry_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
-                }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-                SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
-              }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 64 }).borderRadius(14)
-                .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
-                .id('reading-role-speech').onClick((): void => { this.navStack.pushPathByName('roleSpeechSettings', ''); })
+              if (this.rolesPlugin.active) {
+                Row({ space: 12 }) {
+                  Column({ space: 2 }) {
+                    Row({ space: 6 }) {
+                      Text($r('app.string.role_speech_title')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
+                      Text($r('app.string.role_speech_experimental')).fontSize(AppFont.Caption)
+                        .fontColor(AppTheme.TextSecondary)
+                    }
+                    Text($r('app.string.role_speech_entry_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+                  }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
+                }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 64 }).borderRadius(14)
+                  .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
+                  .id('reading-role-speech').onClick((): void => { this.navStack.pushPathByName('roleSpeechSettings', ''); })
+              }
               Text($r('app.string.reading_display_settings')).fontSize(AppFont.Caption)
                 .fontColor(AppTheme.TextSecondary).width('100%').padding({ left: 4, top: 8 })
               Row({ space: 12 }) {

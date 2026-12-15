@@ -66,6 +66,20 @@ export class ThemeEditorRoute {
 }
 
 export class ThemePageBackdrop {
+  layerLeft: string = '';
+  layerCenter: string = '';
+  layerRight: string = '';
+  layerFrame: string = '';
+  layerAvatar: string = '';
+  layerAccount: string = '';
+  layerMember: string = '';
+
+  layerHeight(width: number, height: number): number {
+    if (this.mode !== 'layered' || !(this.layerLeft || this.layerCenter || this.layerRight)) return 0;
+    return Math.min(width * 0.34, height * 0.22, 184);
+  }
+
+  heroHeight: number = 0;
   mode: string = 'theme';
   image: string = '';
   color: string = '#F7F4EF';

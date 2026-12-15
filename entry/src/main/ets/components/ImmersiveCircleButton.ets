@@ -1,7 +1,7 @@
 import { HdsTabs } from '@kit.UIDesignKit';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
-import { AppColor, AppTheme } from '../theme/Theme';
+import { AppColor, AppTheme, ShelfFilterSurface } from '../theme/Theme';
 import { ThemeButtonRole } from '../model/AppThemeVisual';
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from './ThemeIconComponent';
@@ -29,7 +29,7 @@ class ImmersiveCircleClip implements AttributeModifier<CommonAttribute> {
   }
 }
 
-/** HDS 原生浮动栏承载圆形材质，与阅读底栏使用相同渲染路径。 */
+/** 圆形按钮默认使用 HDS 浮动栏材质，可选书架分类栏材质。 */
 @ComponentV2
 export struct ImmersiveCircleButton {
   @Param icon: Resource = $r('sys.symbol.arrow_clockwise');
@@ -40,6 +40,7 @@ export struct ImmersiveCircleButton {
   @Param iconSize: number = 24;
   /** 密集工具栏使用原生薄磨砂按钮，避免每个入口创建 HdsTabs 智感材质宿主。 */
   @Param useMaterial: boolean = true;
+  @Param useShelfFilterStyle: boolean = false;
   /** 图标色；已选态（如已加入书架）传品牌色。 */
   @Param iconColor: ResourceColor = $r('sys.color.font_primary');
   @Param longPressEnabled: boolean = false;
@@ -117,6 +118,15 @@ export struct ImmersiveCircleButton {
           .priorityGesture(LongPressGesture({ repeat: false, duration: 500 })
             .tag('immersive-circle-long-press').onAction((): void => this.handleLongPress()))
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeLongPress(info))
+      } else if (this.useShelfFilterStyle) {
+        Button({ type: ButtonType.Circle, stateEffect: false }) { this.iconContent() }
+          .width(this.diameter).height(this.diameter).padding(0).borderRadius(this.diameter / 2)
+          .backgroundColor(Color.Transparent)
+          .onTouch((event: TouchEvent): void => this.updateTouch(event))
+          .accessibilityText(this.label).onClick((): void => this.handlePress())
+          .priorityGesture(LongPressGesture({ repeat: false, duration: 500 })
+            .tag('immersive-circle-long-press').onAction((): void => this.handleLongPress()))
+          .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeLongPress(info))
       } else if (HdsCompat.materialSupported) {
         HdsTabs({ barPosition: BarPosition.End, index: 0 }) {
           TabContent() { Column() }.height(this.diameter).tabBar(this.materialContent())
@@ -151,12 +161,14 @@ export struct ImmersiveCircleButton {
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeLongPress(info))
       }
       if (this.buttonImage() === undefined) {
-        Row().width(this.diameter).height(this.diameter)
+        Row().width(this.diameter).height(this.diameter).borderRadius(this.diameter / 2)
           .radialGradient({ center: [this.touchX, this.touchY], radius: this.diameter,
             colors: [[AppColor.BrandSoft, 0], [Color.Transparent, 1]] })
           .opacity(this.touching ? 1 : 0).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
     }.width(this.diameter).height(this.diameter)
-      .attributeModifier(new ImmersiveCircleClip(this.diameter / 2, this.useMaterial, this.buttonImage() !== undefined))
+      .attributeModifier(this.useShelfFilterStyle && this.useMaterial && this.buttonImage() === undefined ?
+        new ShelfFilterSurface(this.diameter / 2) :
+        new ImmersiveCircleClip(this.diameter / 2, this.useMaterial, this.buttonImage() !== undefined))
   }
 }

@@ -76,15 +76,19 @@ export class MatchaModelService {
     return model;
   }
 
-  async pick(context: common.UIAbilityContext, beforeChange: () => Promise<void>, expectedId: string = ''): Promise<MatchaImportResult> {
+  async importFiles(context: common.UIAbilityContext, beforeChange: () => Promise<void>, expectedId: string = '',
+    selected: string[] = []): Promise<MatchaImportResult> {
     await this.initialize(context);
     const result = new MatchaImportResult();
     this.state.busy = true; this.state.current = 0; this.state.total = 0;
     try {
-      const options = new picker.DocumentSelectOptions();
-      options.maxSelectNumber = expectedId ? 1 : MATCHA_MODEL_IDS.length;
-      options.fileSuffixFilters = [`${this.group}|.zip`];
-      const uris = await new picker.DocumentViewPicker(context).select(options);
+      let uris = selected;
+      if (uris.length === 0) {
+        const options = new picker.DocumentSelectOptions();
+        options.maxSelectNumber = expectedId ? 1 : MATCHA_MODEL_IDS.length;
+        options.fileSuffixFilters = [`${this.group}|.zip`];
+        uris = await new picker.DocumentViewPicker(context).select(options);
+      }
       if (uris.length === 0) return result;
       await beforeChange();
       this.state.total = uris.length;

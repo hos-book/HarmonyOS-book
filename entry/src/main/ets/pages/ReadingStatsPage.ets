@@ -17,6 +17,7 @@ import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
 import { curves } from '@kit.ArkUI';
 import { AppColor, AppMaterial, AppFont, AppRadius, AppSpace, HomeTheme, AppTheme } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
+import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
 import { ThemeBackgroundScene, ThemeButtonRole } from '../model/AppThemeVisual';
 import { ThemeIconRole } from '../theme/ThemeIcons';
@@ -54,6 +55,7 @@ import {
 @ObservedV2
 class ListenRecordView {
   bookId: string = '';
+  detailBook: Book | null = null;
   aliasBookIds: string[] = [];
   @Trace title: string = '';
   @Trace author: string = '';
@@ -102,6 +104,7 @@ class ListeningRecordDataSource implements IDataSource {
     this.items = records.map((record: ListenRecordView): ListenRecordView => {
       const item = existing.get(record.bookId);
       if (!item) return record;
+      item.detailBook = record.detailBook;
       item.aliasBookIds = record.aliasBookIds;
       item.title = record.title;
       item.author = record.author;
@@ -158,6 +161,13 @@ export struct ReadingStatsPage {
   @Local journeySummary: ReadingJourneySummary = new ReadingJourneySummary();
   @Local journeySummaryVisible: boolean = false;
   @Local containerWidth: number = 0;
+  @Local containerHeight: number = 0;
+  @Local chartExpanded: boolean = false;
+
+  @Computed
+  get illustratedRecord(): boolean {
+    return !this.onlyUnfavorited && AppTheme.pageBackground('record').heroHeight > 0;
+  }
   @Local records: ListenRecordView[] = [];
   @Local contentFilter: number = 0;
   @Local contentFilterVisible: boolean = false;
@@ -616,6 +626,7 @@ export struct ReadingStatsPage {
       this.calculateBookProgress(book, chapterId, item.chapterTitle, chapterIndex, item.progressMs, item.durationMs);
     const view = new ListenRecordView();
     view.bookId = item.bookId;
+    view.detailBook = book;
     view.aliasBookIds = item.aliasBookIds;
     view.title = book?.title || item.title || AppLocale.text($r('app.string.localized_reading_stats_page_001'));
     view.author = book?.author || book?.narrator || item.author || AppLocale.text($r('app.string.localized_download_manager_page_008'));
@@ -855,6 +866,14 @@ export struct ReadingStatsPage {
         transition.discardPending();
         return;
       }
+      // 记录行提供展开首帧，详情页随后按原路径读取书籍和目录。
+      const card: Book = item.detailBook ?? {
+        id: bookId, title: item.title, author: item.author, narrator: '', cover: item.cover,
+        contentType: item.isComic ? 'comic' : item.isText ? 'text' : 'audio',
+        category: '', intro: '', totalDuration: 0, chapterCount: 0, rating: 0, tags: [], chapters: [],
+        bookUrl: '', sourceUrl: ''
+      };
+      transition.expandBookCard(card);
       this.navStack.pushPathByName('detail', bookId);
     } finally {
       this.openingDetail = false;
@@ -1008,6 +1027,17 @@ export struct ReadingStatsPage {
         .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
       // 与书架共用薄磨砂规格和标题的视觉对齐偏移。
       Row({ space: 4 }) {
+        if (this.illustratedRecord) {
+          ImmersiveCircleButton({ icon: this.chartExpanded ? $r('sys.symbol.histogram_fill') : $r('sys.symbol.histogram'),
+            themeButtonRole: this.chartExpanded ? ThemeButtonRole.RecordChartActive : ThemeButtonRole.RecordChart,
+            label: $r('app.string.record_chart_title'),
+            diameter: 36, iconSize: 22, useMaterial: false,
+            iconColor: this.chartExpanded ? AppColor.Brand : AppTheme.IconPrimary,
+            onPress: (): void => {
+              this.chartExpanded = !this.chartExpanded;
+              if (this.chartExpanded) this.scroller.scrollEdge(Edge.Top);
+            } })
+        }
         ImmersiveCircleButton({ icon: $r('sys.symbol.funnel'), themeIconRole: ThemeIconRole.Filter,
           themeButtonRole: this.contentFilter > 0 ? ThemeButtonRole.RecordFilterActive : ThemeButtonRole.RecordFilter,
           diameter: 36, iconSize: 22, useMaterial: false,
@@ -1064,10 +1094,30 @@ export struct ReadingStatsPage {
         Refresh({ refreshing: $$this.refreshing, builder: this.refreshIndicator() }) {
           // 间距由各条目 margin 保持；显式为 0，避免链式动效额外加入默认 20vp。
           List({ scroller: this.scroller, space: 0 }) {
-            if (!this.onlyUnfavorited) {
-              ListItem() { this.buildDailyQuoteCard() }.margin({ bottom: AppSpace.Sm })
+            if (!this.onlyUnfavorited && AppTheme.pageBackground('record').mode === 'layered') {
+              ListItem() {
+                ThemeSceneArtwork({ backdrop: AppTheme.pageBackground('record'),
+                  artHeight: AppTheme.pageBackground('record').layerHeight(this.containerWidth, this.containerHeight) })
+              }
+            } else if (!this.onlyUnfavorited) {
+              ListItem() {
+                if (this.illustratedRecord) {
+                  Column({ space: 6 }) {
+                    Text(this.dailyQuoteText).fontSize(16).lineHeight(25).textAlign(TextAlign.Center)
+                      .fontColor(AppTheme.TextPrimary)
+                    if (this.dailyQuoteSource.length > 0) {
+                      Text($r('app.string.daily_quote_attribution', this.dailyQuoteSource))
+                        .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+                    }
+                  }.width('100%').padding({ left: AppSpace.Md, right: AppSpace.Md, bottom: AppSpace.Sm })
+                } else {
+                  this.buildDailyQuoteCard()
+                }
+              }.margin({ bottom: AppSpace.Sm })
               ListItem() { this.buildSummaryCard() }
-              ListItem() { this.buildRecordOverview() }.margin({ bottom: 20 })
+              if (!this.illustratedRecord || this.chartExpanded) {
+                ListItem() { this.buildRecordOverview() }.margin({ bottom: 20 })
+              }
             }
             ListItem() { this.buildHistoryHeader() }.margin({ bottom: 2 })
             if (this.loading) {
@@ -1120,8 +1170,8 @@ export struct ReadingStatsPage {
             right: AppSpace.Md
           })
           // 首尾避让随列表滚动，避免 padding 将内容裁在悬浮底栏上方。
-          .contentStartOffset(WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT +
-            (this.onlyUnfavorited ? AppSpace.Sm : 0))
+          .contentStartOffset(this.onlyUnfavorited ? WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT + AppSpace.Sm :
+            AppTheme.sceneTop('record', this.containerHeight, WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT))
           .contentEndOffset(this.inTab ? WindowUtils.getFloatingTabBottomVp() :
             WindowUtils.getBottomSafeVp() + AppSpace.Xl)
         }
@@ -1183,7 +1233,10 @@ export struct ReadingStatsPage {
     }
     .width('100%')
     .height('100%')
-    .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => { this.containerWidth = Number(size.width); })
+    .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
+      this.containerWidth = Number(size.width);
+      this.containerHeight = Number(size.height);
+    })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onVisibleAreaChange([0, 0.99], (visible: boolean, ratio: number): void => {
       this.handleRecordVisibility(visible, ratio);

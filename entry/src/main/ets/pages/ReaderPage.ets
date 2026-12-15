@@ -55,6 +55,8 @@ import { TextChapterPreloader } from '../service/text/TextChapterPreloader';
 import { ReaderSpeechText } from '../components/ReaderSpeechText';
 import { ReaderDialogueRules } from '../model/ReaderDialogueRules';
 import { ReaderSpeechSheet } from '../components/ReaderSpeechSheet';
+import { ReadingPlugin } from '../model/ReadingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { RoleSpeechPanel } from '../components/RoleSpeechPanel';
 import { ImmersiveActionButton } from '../components/ImmersiveActionButton';
 import { ReadingTimeTracker } from '../service/text/ReadingTimeTracker';
@@ -149,6 +151,8 @@ class ReaderOnlineTextTurnPreview {
 
 @ComponentV2
 export struct ReaderPage {
+  @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
+  @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
   @Param bookId: string = '';
   @Param targetResourceIndex: number = -1;
@@ -967,18 +971,22 @@ export struct ReaderPage {
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text')) })
         .onClick((): void => this.openExcerpts()).id('reader-excerpts')
       if (this.isOnlineTextBook()) {
-        MenuItem({ content: $r('app.string.role_cast_title'),
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.person')) })
-          .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
-          .onClick((): void => { this.openRoleSpeech(); }).id('reader-role-speech')
-        MenuItem({ content: $r('app.string.jianjian_book_recap'),
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.book')) })
-          .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
-          .onClick((): void => { this.openJianjianBookChat(true); })
-        MenuItem({ content: $r('app.string.jianjian_book_ask'),
-          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.book')) })
-          .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
-          .onClick((): void => { this.openJianjianBookChat(false); })
+        if (this.rolesPlugin.active) {
+          MenuItem({ content: $r('app.string.role_cast_title'),
+            symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.person')) })
+            .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
+            .onClick((): void => { this.openRoleSpeech(); }).id('reader-role-speech')
+        }
+        if (this.jianjianPlugin.active) {
+          MenuItem({ content: $r('app.string.jianjian_book_recap'),
+            symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.book')) })
+            .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
+            .onClick((): void => { this.openJianjianBookChat(true); })
+          MenuItem({ content: $r('app.string.jianjian_book_ask'),
+            symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.book')) })
+            .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
+            .onClick((): void => { this.openJianjianBookChat(false); })
+        }
         MenuItem({ content: $r('app.string.reader_replace_rules'),
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.arrow_left_arrow_right')) })
           .enabled(!this.onlineTextLoading)
@@ -3878,7 +3886,11 @@ export struct ReaderPage {
               onPosition: (index: number, offset: number, content: string, persist: boolean): void =>
                 this.updateContinuousPosition(index, offset, content, persist),
               onCenterTap: (): void => this.toggleReaderBar(),
-              onScrollStart: (): void => this.beginContinuousSpeechTurn(),
+              onScrollStart: (): void => {
+                // 手动滚动后仅跟随新的朗读位置，避免停滚时重新应用旧目标。
+                this.speechFollowOffset = -1;
+                this.beginContinuousSpeechTurn();
+              },
               onPageTurn: (): void => this.playPageTurnHaptic(),
               onForwardEnd: (): void => this.stopAutoPage(),
               onAutoPageDelay: (): void => this.autoPage.restart()

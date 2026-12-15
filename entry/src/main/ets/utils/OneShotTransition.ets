@@ -1,5 +1,6 @@
 import { componentUtils, FrameCallback, UIContext } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
+import { Book } from '../model/Book';
 import { WindowUtils } from './WindowUtils';
 
 /** Window-relative component bounds used by the advanced Navigation transition. */
@@ -58,13 +59,13 @@ export class OneShotRect {
 
 export class BookOneShotPayload {
   bookId: string = '';
+  cardBook?: Book;
   sourceNodeId: string = '';
   sourceRect: OneShotRect = new OneShotRect();
   viewportRect: OneShotRect = new OneShotRect();
   snapshot: image.PixelMap | undefined = undefined;
   createdAt: number = 0;
   sourceRadius: number = 12;
-  expandDetailFromCover: boolean = false;
 
   static create(bookId: string, sourceNodeId: string, sourceRect: OneShotRect,
     viewportRect: OneShotRect, snapshot: image.PixelMap): BookOneShotPayload {
@@ -221,6 +222,10 @@ export class OneShotTransitionCoordinator {
     }
   }
 
+  expandBookCard(book: Book): void {
+    if (this.pending?.bookId === book.id) this.pending.cardBook = book;
+  }
+
   claim(bookId: string): BookOneShotPayload | undefined {
     const payload = this.pending;
     if (payload === undefined) return undefined;
@@ -230,13 +235,6 @@ export class OneShotTransitionCoordinator {
       return undefined;
     }
     return payload;
-  }
-
-  expandHomeDetail(bookId: string): void {
-    const payload = this.pending;
-    if (payload !== undefined && payload.bookId === bookId) {
-      payload.expandDetailFromCover = true;
-    }
   }
 
   discardPending(): void {

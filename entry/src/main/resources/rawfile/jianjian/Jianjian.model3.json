@@ -1,0 +1,7 @@
+{
+  "Version": 3,
+  "FileReferences": {
+    "Moc": "Jianjian.moc3",
+    "Textures": ["Jianjian.png"]
+  }
+}

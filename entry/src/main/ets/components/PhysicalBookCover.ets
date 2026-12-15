@@ -1,6 +1,6 @@
 import { CoverImage } from './CoverImage';
 
-/** 书架与阅听足迹共用固定长方形书体，原图片只作等比裁切。 */
+/** 书籍列表与详情共用固定长方形书体，原图片采用等比裁切。 */
 export const PHYSICAL_BOOK_COVER_RATIO: number = 0.7;
 export const PHYSICAL_BOOK_COVER_RADIUS: number = 1.2;
 const PAPER_EDGE_WIDTH: number = 2;
@@ -11,18 +11,28 @@ export struct PhysicalBookCover {
   @Param title: string = '';
   @Param author: string = '';
   @Param localPlaceholder: boolean = false;
+  @Param themeBundleId: string = '';
   @Param imgWidth: Length = '100%';
   @Param imgHeight: Length = 0;
   @Param useFixedHeight: boolean = false;
   @Param eagerLoad: boolean = false;
+  @Param highPriority: boolean = true;
+  @Event onLoadError: () => void = () => {};
+  @Event onImageReady: (url: string) => void = () => {};
   @Param fixedPlaceholderTextLayout: boolean = false;
   @Param antialiasEdges: boolean = false;
   @Param interpolationQuality: ImageInterpolation = ImageInterpolation.Medium;
   @Param showImage: boolean = true;
+  @BuilderParam coverContent: () => void = this.defaultCoverContent;
   @BuilderParam overlayContent: () => void = this.emptyContent;
 
   @Builder
   emptyContent(): void {}
+
+  @Builder
+  defaultCoverContent() {
+    this.imageContent()
+  }
 
   private imageUrl(): string {
     return this.url.startsWith('/') ? `file://${this.url}` : this.url;
@@ -37,11 +47,14 @@ export struct PhysicalBookCover {
     } else {
       CoverImage({ url: this.imageUrl(), title: this.title, author: this.author,
         localPlaceholder: this.localPlaceholder || this.url.length === 0,
+        themeBundleId: this.themeBundleId,
         imgWidth: '100%', imgHeight: '100%', useFixedHeight: true,
         radius: 0, themedDecoration: false, imageFit: ImageFit.Cover,
         placeholderTextWidth: this.fixedPlaceholderTextLayout && typeof this.imgWidth === 'number' ?
           this.imgWidth - PAPER_EDGE_WIDTH : undefined,
-        eagerLoad: this.eagerLoad, antialiasEdges: this.antialiasEdges,
+        eagerLoad: this.eagerLoad, highPriority: this.highPriority, onLoadError: this.onLoadError,
+        onImageReady: this.onImageReady,
+        antialiasEdges: this.antialiasEdges,
         interpolationQuality: this.interpolationQuality })
     }
   }
@@ -49,7 +62,7 @@ export struct PhysicalBookCover {
   build() {
     Row() {
       Stack({ alignContent: Alignment.TopStart }) {
-        if (this.showImage) this.imageContent()
+        if (this.showImage) this.coverContent()
         Row().width('14%').height('100%')
           .linearGradient({ direction: GradientDirection.Right,
             colors: [['#4D000000', 0], ['#17000000', 0.18], ['#30FFFFFF', 0.34],

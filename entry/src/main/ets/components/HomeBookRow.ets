@@ -1,14 +1,13 @@
 import { SearchResult } from '../model/BookSource';
 import { BookRatingBadge } from './BookRatingBadge';
 import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
-import { AppColor, AppRadius, AppSpace, AppFont, AppTheme } from '../theme/Theme';
-import { CoverImage } from './CoverImage';
-import { BOOK_COVER_ASPECT_RATIO, CoverAspectRatio } from '../utils/CoverAspectRatio';
+import { AppColor, AppSpace, AppFont } from '../theme/Theme';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from './PhysicalBookCover';
 import { OneShotCoverState, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
 
 export const FEATURED_ROW_HEIGHT: number = 84;
 export const FEATURED_COVER_HEIGHT: number = 72;
-export const FEATURED_COVER_WIDTH: number = FEATURED_COVER_HEIGHT * BOOK_COVER_ASPECT_RATIO;
+export const FEATURED_COVER_WIDTH: number = FEATURED_COVER_HEIGHT * PHYSICAL_BOOK_COVER_RATIO;
 
 /** 每个行组件独立持有封面节点，重复书籍也只从实际点击的这一行转场。 */
 @ComponentV2
@@ -25,31 +24,14 @@ export struct HomeBookRow {
   @Event onOpen: (result: SearchResult, nodeId: string, radius: number) => void = () => {};
   @Event onFavorite: (result: SearchResult) => void = () => {};
   @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
-  @Local coverRatio: number = BOOK_COVER_ASPECT_RATIO;
   private nodeId: string = OneShotTransitionIds.nextSourceId('home-row');
 
-  aboutToAppear(): void {
-    this.coverRatio = CoverAspectRatio.get(this.result.coverUrl, BOOK_COVER_ASPECT_RATIO);
-  }
-
-  @Monitor('result')
-  onResultChanged(): void {
-    this.coverRatio = CoverAspectRatio.get(this.result.coverUrl, BOOK_COVER_ASPECT_RATIO);
-  }
-
   private coverWidth(): number {
-    return CoverAspectRatio.fittedWidth(this.coverRatio, 72,
-      this.featured ? FEATURED_COVER_HEIGHT : 96);
+    return this.coverHeight() * PHYSICAL_BOOK_COVER_RATIO;
   }
 
   private coverHeight(): number {
-    return this.coverWidth() / this.coverRatio;
-  }
-
-  private rememberCoverSize(url: string, width: number, height: number): void {
-    if (url !== this.result.coverUrl) return;
-    CoverAspectRatio.remember(url, width, height);
-    this.coverRatio = CoverAspectRatio.get(url, BOOK_COVER_ASPECT_RATIO);
+    return this.featured ? FEATURED_COVER_HEIGHT : 96;
   }
 
   build() {
@@ -70,28 +52,8 @@ export struct HomeBookRow {
     Column() {
       Row({ space: AppSpace.Sm }) {
         Stack() {
-          if (r.coverUrl && r.coverUrl.startsWith('http')) {
-            CoverImage({
-              url: r.coverUrl,
-              imgWidth: this.coverWidth(),
-              imgHeight: this.coverHeight(),
-              useFixedHeight: true,
-              imageFit: ImageFit.Contain,
-              radius: AppRadius.Sm,
-              highPriority: true,
-              onImageSize: (url: string, width: number, height: number): void =>
-                this.rememberCoverSize(url, width, height)
-            })
-          } else {
-            CoverImage({
-              title: AppTheme.IllustratedPlaceholders ? r.name : '',
-              author: AppTheme.IllustratedPlaceholders ? r.author : '',
-              imgWidth: this.coverWidth(),
-              imgHeight: this.coverHeight(),
-              useFixedHeight: true,
-              radius: AppRadius.Sm
-            })
-          }
+          PhysicalBookCover({ url: r.coverUrl, title: r.name, author: r.author,
+            imgWidth: this.coverWidth(), highPriority: true })
         }
         .width(this.coverWidth()).height(this.coverHeight())
         .overlay(this.ratingBadge(r), { align: Alignment.BottomEnd })
@@ -139,7 +101,7 @@ export struct HomeBookRow {
       .alignItems(VerticalAlign.Center)
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.99 })
       .onClick(() => {
-        this.onOpen(r, this.nodeId, AppRadius.Sm);
+        this.onOpen(r, this.nodeId, PHYSICAL_BOOK_COVER_RADIUS);
       })
 
       if (showDivider) {
@@ -156,30 +118,8 @@ export struct HomeBookRow {
   buildListRow(r: SearchResult) {
     Row({ space: AppSpace.Md }) {
       Stack() {
-        if (r.coverUrl && r.coverUrl.startsWith('http')) {
-          CoverImage({
-            url: r.coverUrl,
-            imgWidth: this.coverWidth(),
-            imgHeight: this.coverHeight(),
-            useFixedHeight: true,
-            imageFit: ImageFit.Contain,
-            radius: AppRadius.Sm,
-            highPriority: true,
-            onImageSize: (url: string, width: number, height: number): void =>
-              this.rememberCoverSize(url, width, height)
-          })
-        } else if (AppTheme.IllustratedPlaceholders) {
-          CoverImage({ title: r.name, author: r.author,
-            imgWidth: this.coverWidth(), imgHeight: this.coverHeight(), useFixedHeight: true,
-            radius: AppRadius.Sm })
-        } else {
-          Stack() {
-            Column().width('100%').height('100%').backgroundColor($r('sys.color.brand'))
-            Text(r.name ? r.name.substring(0, 1) : '?')
-              .fontSize(24).fontColor($r('sys.color.font_on_primary')).fontWeight(FontWeight.Bold)
-          }
-          .width(this.coverWidth()).height(this.coverHeight()).borderRadius(AppRadius.Sm).clip(true)
-        }
+        PhysicalBookCover({ url: r.coverUrl, title: r.name, author: r.author,
+          imgWidth: this.coverWidth(), highPriority: true })
       }
       .width(this.coverWidth()).height(this.coverHeight())
       .overlay(this.ratingBadge(r), { align: Alignment.BottomEnd })
@@ -218,7 +158,7 @@ export struct HomeBookRow {
     .width('100%')
     .padding({ top: AppSpace.Xs, bottom: AppSpace.Xs })
     .onClick(() => {
-      this.onOpen(r, this.nodeId, AppRadius.Sm);
+      this.onOpen(r, this.nodeId, PHYSICAL_BOOK_COVER_RADIUS);
     })
   }
 

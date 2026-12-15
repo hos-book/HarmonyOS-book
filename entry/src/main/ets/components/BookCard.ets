@@ -2,9 +2,7 @@ import { Book } from '../model/Book';
 import { BookRatingBadge } from './BookRatingBadge';
 import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
 import { AppRadius, AppSpace, AppFont, AppMotion, AppCurve } from '../theme/Theme';
-import { CoverImage } from './CoverImage';
-import { CoverDecoration } from './CoverDecoration';
-import { CoverAspectRatio } from '../utils/CoverAspectRatio';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from './PhysicalBookCover';
 import {
   OneShotCoverState,
   OneShotTransitionCoordinator,
@@ -20,37 +18,15 @@ export struct BookCard {
   @Param book: Book = {} as Book;
   @Param cardWidth: number = 110;
   @Param indexHint: number = 0;
-  @Param coverAspectRatio: number = 1;
-  @Param useOriginalCoverRatio: boolean = false;
-  @Param coverImageFit: ImageFit = ImageFit.Cover;
-  @Param coverRadius: number = AppRadius.Md;
   @Param showSourceBadge: boolean = true;
   @Param showRating: boolean = false;
   @Param showLatestChapter: boolean = false;
   @Event onTap: (id: string) => void = () => {};
 
   @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
-  @Local imageLoadFailed: boolean = false;
   @Local appeared: boolean = false;
   @Local coverPressed: boolean = false;
   @Local ratingCoverWidth: number = 100;
-  @Local originalCoverRatio: number = 0.75;
-
-  private displayCoverRatio(): number {
-    return this.useOriginalCoverRatio ? this.originalCoverRatio : this.coverAspectRatio;
-  }
-
-  private rememberCoverSize(url: string, width: number, height: number): void {
-    if (url !== this.book.cover) return;
-    CoverAspectRatio.remember(url, width, height);
-    this.originalCoverRatio = CoverAspectRatio.get(url, 0.75);
-  }
-
-  @Monitor('book')
-  onBookChanged(): void {
-    this.originalCoverRatio = CoverAspectRatio.get(this.book.cover, 0.75);
-    this.imageLoadFailed = false;
-  }
 
   private static shownIds: Set<string> = new Set();
   private static transitionIdSeed: number = 0;
@@ -63,7 +39,6 @@ export struct BookCard {
 
   aboutToAppear(): void {
     this.disposed = false;
-    this.originalCoverRatio = CoverAspectRatio.get(this.book.cover, 0.75);
     if (this.transitionNodeId.length === 0) {
       BookCard.transitionIdSeed = BookCard.transitionIdSeed + 1;
       this.transitionNodeId = OneShotTransitionIds.sourceCover(this.book.id) + '-' +
@@ -96,10 +71,6 @@ export struct BookCard {
     return '';
   }
 
-  private isLocalFile(path: string): boolean {
-    return path.startsWith('/data/') || path.startsWith('file://');
-  }
-
   aboutToDisappear(): void {
     this.disposed = true;
     if (this.entranceTimer !== -1) clearTimeout(this.entranceTimer);
@@ -129,7 +100,7 @@ export struct BookCard {
     const bookId = this.book.id;
     try {
       await OneShotTransitionCoordinator.getInstance().captureAsync(
-        this.getUIContext(), bookId, this.transitionNodeId, this.coverRadius);
+        this.getUIContext(), bookId, this.transitionNodeId, PHYSICAL_BOOK_COVER_RADIUS);
       if (!this.disposed && this.book.id === bookId) {
         this.onTap(bookId);
       }
@@ -141,56 +112,8 @@ export struct BookCard {
   build() {
     Column({ space: AppSpace.Xs }) {
       Stack({ alignContent: Alignment.BottomStart }) {
-        if (this.book.cover && this.book.cover.startsWith('http')) {
-          CoverImage({
-            url: this.book.cover,
-            imgWidth: '100%',
-            aspectRatioValue: this.displayCoverRatio(),
-            imageFit: this.coverImageFit,
-            radius: this.coverRadius,
-            themedDecoration: false,
-            highPriority: this.indexHint < 24,
-            onImageSize: (url: string, width: number, height: number): void =>
-              this.rememberCoverSize(url, width, height)
-          })
-        } else if (this.book.cover && this.isLocalFile(this.book.cover) && !this.imageLoadFailed) {
-          Image('file://' + this.book.cover.replace(/^file:\/\//, ''))
-            .width('100%')
-            .aspectRatio(this.displayCoverRatio())
-            .borderRadius(this.coverRadius)
-            .objectFit(this.coverImageFit)
-            .autoResize(true)
-            .interpolation(ImageInterpolation.Medium)
-            .onComplete((event) => {
-              if (event?.loadingStatus === 0) this.rememberCoverSize(this.book.cover, event.width, event.height);
-            })
-            .onError(() => { this.imageLoadFailed = true; })
-        } else if (this.book.cover && !this.book.cover.startsWith('http') && !this.isLocalFile(this.book.cover) && !this.imageLoadFailed) {
-          Image($rawfile(this.book.cover))
-            .width('100%')
-            .aspectRatio(this.displayCoverRatio())
-            .borderRadius(this.coverRadius)
-            .objectFit(this.coverImageFit)
-            .autoResize(true)
-            .interpolation(ImageInterpolation.Medium)
-            .onComplete((event) => {
-              if (event?.loadingStatus === 0) this.rememberCoverSize(this.book.cover, event.width, event.height);
-            })
-            .onError(() => { this.imageLoadFailed = true; })
-        } else {
-          CoverImage({
-            title: this.book.title,
-            author: this.book.author,
-            localPlaceholder: this.book.id.startsWith('import_') && !this.book.cover,
-            imgWidth: '100%',
-            aspectRatioValue: this.displayCoverRatio(),
-            radius: this.coverRadius,
-            themedDecoration: false,
-            imageFit: this.coverImageFit
-          })
-        }
-
-        CoverDecoration({ radius: this.coverRadius })
+        PhysicalBookCover({ url: this.book.cover, title: this.book.title, author: this.book.author,
+          localPlaceholder: this.book.id.startsWith('import_'), highPriority: this.indexHint < 24 })
 
         Row().width('100%').height('100%').backgroundColor(Color.Black)
           .opacity(this.coverPressed ? 0.12 : 0)
@@ -205,7 +128,7 @@ export struct BookCard {
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .backgroundColor('#99000000')
-            .borderRadius({ topRight: AppRadius.Sm, bottomLeft: this.coverRadius })
+            .borderRadius({ topRight: AppRadius.Sm, bottomLeft: PHYSICAL_BOOK_COVER_RADIUS })
             .constraintSize({ maxWidth: this.showRating && BookMetadataPolicy.rating(this.book.rating, this.book.category) > 0 ? '65%' : '80%' })
         }
         if (this.showRating) {
@@ -217,14 +140,11 @@ export struct BookCard {
         }
       }
       .width('100%')
-      .aspectRatio(this.displayCoverRatio())
+      .aspectRatio(PHYSICAL_BOOK_COVER_RATIO)
       .onSizeChange((_oldSize: SizeOptions, newSize: SizeOptions): void => {
         const width = Number(newSize.width);
         if (width > 0) this.ratingCoverWidth = width;
       })
-      .borderRadius(this.coverRadius)
-      .clip(true)
-      .shadow({ radius: 12, color: '#33000000', offsetY: 4 })
       .id(this.transitionNodeId)
       .opacity(this.coverState.hiddenSourceId === this.transitionNodeId ? 0 : 1)
 

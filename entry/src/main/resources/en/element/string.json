@@ -1,46 +1,6 @@
 {
   "string": [
     {
-      "name": "settings_aggregate_home",
-      "value": "Combined home"
-    },
-    {
-      "name": "settings_aggregate_home_hint",
-      "value": "Show novels, audiobooks and comics from enabled sources together. Turn off to use the standard home page."
-    },
-    {
-      "name": "aggregate_home_title",
-      "value": "Jianting Discover"
-    },
-    {
-      "name": "aggregate_home_featured",
-      "value": "Featured"
-    },
-    {
-      "name": "aggregate_home_novels",
-      "value": "Novels"
-    },
-    {
-      "name": "aggregate_home_full_board",
-      "value": "Full chart"
-    },
-    {
-      "name": "aggregate_home_rank_title",
-      "value": "Featured picks"
-    },
-    {
-      "name": "aggregate_home_rank_count",
-      "value": "%d titles"
-    },
-    {
-      "name": "aggregate_home_rank_swipe",
-      "value": "Swipe to browse"
-    },
-    {
-      "name": "aggregate_home_empty",
-      "value": "This channel is empty. Pull to refresh or enable a source with discovery content in Sources."
-    },
-    {
       "name": "common_ok",
       "value": "OK"
     },
@@ -2414,7 +2374,7 @@
     },
     {
       "name": "about_compliance_body",
-      "value": "This project does not build, host or distribute novel text and audio resources. The homepage of the list on the entire network displays the list and cover metadata disclosed by each platform. Reading and listening are provided by book sources imported by users; no book source subscription service is provided, and the continued availability of third-party content is not guaranteed."
+      "value": "Rankings, covers, text and audio come from sources you import. Jianting provides local reading, listening and source management tools. Third-party services determine availability and access rights."
     },
     {
       "name": "about_usage_title",
@@ -2542,7 +2502,7 @@
     },
     {
       "name": "privacy_content_sources",
-      "value": "The list homepage of the entire network directly obtains the public lists, book titles, authors or anchors and covers of Qidian, Lanren Tingshu, Himalaya, Qimao Novel, and Jinjiang Literature, and caches them locally; the corresponding platform and image service will receive the IP address and request information required for normal network requests. Browsing the homepage does not require importing book sources; after clicking on a book, the book title keywords are sent to the imported book sources you have enabled to find the corresponding version. The text, table of contents, and audio of the novel are still provided by the book source you imported yourself, and the local books come from the file you selected. Jianting Reader does not guarantee that third-party content will continue to be available."
+      "value": "When you open or refresh Rankings, Jianting uses the discovery rules of enabled sources you imported to retrieve categories, titles, authors, descriptions and covers. Opening a book requests details and chapters from its source. Choosing Switch source sends title keywords to enabled search sources. These sites and image services receive your IP address and request information. Local books come from files you select."
     },
     {
       "name": "privacy_content_rights",
@@ -3282,7 +3242,7 @@
     },
     {
       "name": "guide_home_refresh_desc",
-      "value": "Pull down to refresh current recommendations and categories. The books in the entire network list need to match the version in the imported book source, and you can read or listen only after selecting the available results."
+      "value": "Pull down to refresh recommendations and categories. Tap a title to open its source details. Choose Switch source to find other editions."
     },
     {
       "name": "guide_home_top_action",
@@ -3638,7 +3598,7 @@
     },
     {
       "name": "guide_home_source_desc",
-      "value": "You can select the entire network list, or the e-book and audiobook sources that have been enabled and support content discovery, and browse the recommendations and categories of this source. If the book source does not appear here after importing it, check whether the discovery function is enabled and whether the book source provides discovery content."
+      "value": "Rankings combines e-books, audiobooks and comics from your enabled sources. Select a single source with discovery enabled to browse its recommendations and categories."
     },
     {
       "name": "guide_favorite_add_action",
@@ -5570,7 +5530,7 @@
     },
     {
       "name": "ranking_no_sources",
-      "value": "The list can be browsed directly. Once you import and enable searchable book sources, you can find reading or listening versions."
+      "value": "Enable a searchable source to find other editions."
     },
     {
       "name": "ranking_match_failed",
@@ -5598,7 +5558,7 @@
     },
     {
       "name": "ranking_footer",
-      "value": "Lists and covers come from the public pages of each platform \n. Reading and listening are provided by the book sources you imported."
+      "value": "Rankings and covers come from your enabled imported sources."
     },
     {
       "name": "ranking_open_failed",
@@ -6209,6 +6169,22 @@
       "value": "Chapters"
     },
     {
+      "name": "book_detail_intro_heading",
+      "value": "Description"
+    },
+    {
+      "name": "book_detail_album_heading",
+      "value": "About this audiobook"
+    },
+    {
+      "name": "book_detail_source_heading",
+      "value": "Source"
+    },
+    {
+      "name": "book_detail_updated_on",
+      "value": "Updated %s"
+    },
+    {
       "name": "book_detail_action_switch_source",
       "value": "Change source"
     },
@@ -6231,14 +6207,6 @@
     {
       "name": "book_detail_latest",
       "value": "Latest"
-    },
-    {
-      "name": "book_detail_progress_audio",
-      "value": "%d episodes · %d downloaded"
-    },
-    {
-      "name": "book_detail_progress_text",
-      "value": "%d chapters · %d downloaded"
     },
     {
       "name": "book_detail_total_audio",
@@ -6383,6 +6351,22 @@
     {
       "name": "app_icon_lifewhite",
       "value": "Nocturne·White"
+    },
+    {
+      "name": "app_icon_radiofivedark",
+      "value": "Five Waves · Dark"
+    },
+    {
+      "name": "app_icon_radiofivelight",
+      "value": "Five Waves · Light"
+    },
+    {
+      "name": "app_icon_radiofourdark",
+      "value": "Four Waves · Dark"
+    },
+    {
+      "name": "app_icon_radiofourlight",
+      "value": "Four Waves · Light"
     },
     {
       "name": "app_icon_invite_free",
@@ -6642,7 +6626,7 @@
     },
     {
       "name": "ranking_settings_desc",
-      "value": "The platform list will be hidden after closing; move up and down to adjust the homepage category and list display order."
+      "value": "Choose which types to show and move them up or down to reorder sections."
     },
     {
       "name": "ranking_settings_save_failed",
@@ -6714,7 +6698,11 @@
     },
     {
       "name": "ranking_categories_empty",
-      "value": "This is still empty, go to settings and open your favorite list category."
+      "value": "No titles here yet. Import local books to start reading or listening."
+    },
+    {
+      "name": "ranking_import_local",
+      "value": "Import local books"
     },
     {
       "name": "record_content_filter",
@@ -9206,7 +9194,7 @@
     },
     {
       "name": "model_pack_help",
-      "value": "For comic coloring, please choose the matching .jtmodel, and for Smart subtitles, please choose the matching ZIP; local TTS can directly import the corresponding official .tar.bz2, and Kokoro is also compatible with existing supporting ZIPs. The comic picture plug-in imports the corresponding .jtplugin here and turns on the switch. Smart multi-character reading reuses existing token configurations. Models are imported individually by users and can be used independently for normal reading and playback. Comic translation language packs are downloaded on demand upon first use."
+      "value": "Plugins use .jtplugin, comic coloring uses .jtmodel, and subtitles and expressive voices use their respective ZIP packages."
     },
     {
       "name": "model_pack_space",
@@ -9486,7 +9474,7 @@
     },
     {
       "name": "rule_source_notice_scope",
-      "value": "Book source management is used to import, test and manage the rules you provide yourself, and access third-party sites according to the rules. The app does not have built-in default book sources, online novel text or audio, and does not provide book source download recommendations, third-party accounts, content authorization or paid rights. The public list, book title, author and cover in the entire network list are independent display functions and do not constitute authorization of the corresponding text or audio. Content, logins and transactions are provided by corresponding third parties, whose terms of service and privacy policies apply separately."
+      "value": "Source management lets you import, test and manage rules that access third-party sites. Rankings, titles, authors, covers, text and audio come from sources you import. Third parties manage content rights, accounts, sign-in, transactions and paid access under their own terms and privacy policies."
     },
     {
       "name": "rule_source_notice_rights_title",
@@ -9938,7 +9926,7 @@
     },
     {
       "name": "comic_plugin_import_error",
-      "value": "Import failed, please select the corresponding .jtplugin file"
+      "value": "Import failed. Select a compatible .jtplugin, .jtmodel or .zip file."
     },
     {
       "name": "comic_plugin_operation_error",

@@ -9,6 +9,7 @@ export class ThemeDocumentResolver {
     bundle.name = document.name;
     bundle.description = document.description;
     bundle.custom = true;
+    bundle.packaged = true;
     for (const token of tokens) {
       if (token.key.startsWith('color.')) ThemeDocumentResolver.color(bundle.visual.colors, token.key.substring(6), token.value);
     }
@@ -81,6 +82,18 @@ export class ThemeDocumentResolver {
     result.mode = ThemeDocument.value(tokens, prefix + 'mode', scene === 'player' ? 'cover' : scene === 'common' ? 'theme' : 'common');
     if (result.mode === 'common') return ThemeDocumentResolver.backdrop(tokens, 'common', directory);
     result.image = ThemeDocumentResolver.asset(tokens, prefix + 'image', directory);
+    if (result.mode === 'layered') {
+      result.layerLeft = ThemeDocumentResolver.asset(tokens, prefix + 'layerLeft', directory);
+      result.layerCenter = ThemeDocumentResolver.asset(tokens, prefix + 'layerCenter', directory);
+      result.layerRight = ThemeDocumentResolver.asset(tokens, prefix + 'layerRight', directory);
+      result.layerFrame = ThemeDocumentResolver.asset(tokens, prefix + 'layerFrame', directory);
+      result.layerAvatar = ThemeDocumentResolver.asset(tokens, prefix + 'layerAvatar', directory);
+      result.layerAccount = ThemeDocumentResolver.asset(tokens, prefix + 'layerAccount', directory);
+      result.layerMember = ThemeDocumentResolver.asset(tokens, prefix + 'layerMember', directory);
+    }
+    if (result.mode === 'image' && result.image.length > 0) {
+      result.heroHeight = Number(ThemeDocument.value(tokens, prefix + 'heroHeight', '0'));
+    }
     result.color = ThemeDocument.value(tokens, prefix + 'color', scene === 'player' ? '#3B4650' : '#F7F4EF');
     result.veil = Number(ThemeDocument.value(tokens, prefix + 'veil', scene === 'player' ? '70' : '0'));
     result.blur = Number(ThemeDocument.value(tokens, prefix + 'blur', scene === 'player' ? '40' : '0'));

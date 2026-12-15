@@ -88,6 +88,22 @@ export class BookSourceService {
     const revision = BookSourceService.audioTocRevision.get(book.sourceUrl) ?? 0;
     if (book.variables?.['__audioTocDefinition'] === definition &&
       chapter.variables?.['__genericTocFallback'] !== 'true') return;
+    // 详情页已按当前规则生成目标章节时，直接使用该章的请求上下文。
+    const loading = BookSourceService.audioLoads.get(book.id);
+    let catalog = loading?.book ?? SearchCache.get(book.id);
+    if (loading && request === undefined && !loading.book.chapters[chapter.index - 1]) {
+      catalog = await loading.promise;
+    }
+    if (catalog && catalog.sourceUrl === book.sourceUrl && catalog.variables?.['__audioTocDefinition'] === definition) {
+      const current = catalog.chapters[chapter.index - 1];
+      if (current?.originSourceValue && current.title === chapter.title &&
+        current.variables?.['__genericTocFallback'] !== 'true') {
+        chapter.originSourceValue = current.originSourceValue;
+        chapter.variables = current.variables;
+        SearchCache.restoreAudioVariables(book, catalog);
+        return;
+      }
+    }
     const key = `${book.id}:${revision}:${definition}`;
     // 后台缓存独立持有可取消请求，不把前台目录任务随网络策略一起取消。
     let pending = request === undefined ? BookSourceService.audioTocRefreshes.get(key) : undefined;

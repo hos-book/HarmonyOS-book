@@ -2,6 +2,11 @@
   "string": [
     { "name": "ai_generated_text_badge", "value": "AI 生成" },
     { "name": "ai_generated_text_notice", "value": "内容由 AI 生成，仅供参考。" },
-    { "name": "ai_role_generation_notice", "value": "角色智能分析由 AI 生成。" }
+    { "name": "ai_role_generation_notice", "value": "角色分析由 AI 生成。" },
+    { "name": "reading_plugin_import", "value": "导入" },
+    { "name": "reading_plugin_assistant", "value": "简简" },
+    { "name": "reading_plugin_assistant_hint", "value": "简简聊天、书籍问答与回顾、AI 字典和章节总结。所选内容和问题会发送至词元配置中的 AI 服务。" },
+    { "name": "reading_plugin_roles_hint", "value": "角色识别、人物配音和多章预识别。正文与音色资料会发送至所配置的 AI 服务。朗读开关位于阅听设置中的智能多角色朗读。" },
+    { "name": "reading_plugin_version", "value": "已安装 · 版本 %d" }
   ]
 }

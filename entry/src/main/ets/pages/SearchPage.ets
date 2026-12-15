@@ -21,7 +21,6 @@ import { HomeSourceService } from '../service/rulesource/HomeSourceService';
 import { SearchCache } from '../utils/SearchCache';
 import { SearchOptions } from '../utils/SearchOptions';
 import { BookCard } from '../components/BookCard';
-import { CoverImage } from '../components/CoverImage';
 import { PhysicalBookCover } from '../components/PhysicalBookCover';
 import { BookDataSource } from '../utils/BookDataSource';
 import { BookIdentity } from '../utils/BookIdentity';
@@ -38,7 +37,6 @@ const TAG = 'SearchPage';
 const LOCAL_RULE_COVER_CONCURRENCY: number = 3;
 const LOCAL_RULE_COVER_LIMIT: number = 12;
 const LOCAL_RULE_COVER_PENDING_LIMIT: number = 96;
-const SEARCH_COVER_ASPECT_RATIO: number = 0.75;
 const SEARCH_TITLE_BAR_HEIGHT: number = 56;
 const SEARCH_MODE_ROW_HEIGHT: number = 36;
 const SEARCH_FULL_MODE_WIDTH: number = 19 * AppFont.Caption + 4 * (16 + AppSpace.Xxs) + 3 * AppSpace.Xs + 2 * AppSpace.Md;
@@ -1132,7 +1130,7 @@ export struct SearchPage {
         LazyForEach(this.groupedBooks, (book: Book) => {
           ListItem() {
             Row({ space: 12 }) {
-              CoverImage({ url: book.cover, imgWidth: 60, aspectRatioValue: 0.75, radius: 8 })
+              PhysicalBookCover({ url: book.cover, title: book.title, author: book.author, imgWidth: 60 })
               Column({ space: 6 }) {
                 Text(book.title).fontColor($r('sys.color.font_primary')).fontSize(16)
                   .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1368,7 +1366,6 @@ export struct SearchPage {
             book: book,
             indexHint: index,
             showLatestChapter: true,
-            coverAspectRatio: SEARCH_COVER_ASPECT_RATIO,
             onTap: () => this.openBook(book)
           })
           this.buildGroupBadge(book)
@@ -1404,25 +1401,8 @@ export struct SearchPage {
   buildListItem(book: Book, isRecommendation: boolean = false) {
     Row({ space: AppSpace.Md }) {
       Stack({ alignContent: Alignment.TopEnd }) {
-        if (isRecommendation) {
-          PhysicalBookCover({ url: book.cover, title: book.title, author: book.author,
-            localPlaceholder: book.id.startsWith('import_'), imgWidth: 92 })
-        } else if (book.cover && book.cover.startsWith('http')) {
-          CoverImage({
-            url: book.cover,
-            imgWidth: 92,
-            aspectRatioValue: SEARCH_COVER_ASPECT_RATIO,
-            radius: AppRadius.Md,
-            highPriority: false
-          })
-        } else if (AppTheme.IllustratedPlaceholders) {
-          CoverImage({ url: book.cover, title: book.title, author: book.author,
-            localPlaceholder: book.id.startsWith('import_'), imgWidth: 92,
-            aspectRatioValue: SEARCH_COVER_ASPECT_RATIO, radius: AppRadius.Md })
-        } else {
-          Image($r('app.media.app_icon_legacy')).width(92).aspectRatio(SEARCH_COVER_ASPECT_RATIO)
-            .borderRadius(AppRadius.Md).objectFit(ImageFit.Cover)
-        }
+        PhysicalBookCover({ url: book.cover, title: book.title, author: book.author,
+          localPlaceholder: book.id.startsWith('import_'), imgWidth: 92, highPriority: false })
         this.buildGroupBadge(book)
         if (!isRecommendation && book.narrator) {
           Text(book.narrator)

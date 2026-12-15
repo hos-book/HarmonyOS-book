@@ -1,0 +1,422 @@
+{
+  "format": 1,
+  "id": "shengqiao",
+  "abi": "shengqiao-tts-v1",
+  "version": "1.1.92",
+  "secrets": [
+    "aHzit573V52SRs6NZ8Z6pptIlNY6yXH8gVSFm3nXa+bbXoPHcNZj6uSmvrpCJliS7POythkqU82k6qr7BGFEhw==",
+    "NW6g89v1GtfRVt/aM5Qos94H1tY5myC6mFbOyC7JMLXZU9WNLI00tu6h4LQFc0PD4+X2thl7Edzms/+oBXQOw/io4qoLalrO1M0Yj2MY/eyMkw==",
+    "NW6g89v1GtfKQ9nPONohr8pDyp07kyq90RzU3iGQOLmTWdvOZ4A0rfGqvvQGJELU4qHhvQ==",
+    "bCvtu5H8AMmU",
+    "MnO/tfircZzoTOPjNZoZotpc6d1hmyDn3QvQ7S6BH7H+bdbkBaIPqfSt37ohdhz1wrvuhT9yUObkofGhA0U0geXx55BRehLSp9dZs1V92tKErDyqXki4tQ==",
+    "aSrgsO3+d77gGu6JEcF5hu4bkYseynH8jXT+6XOmG+U=",
+    "H1nlwZr2DMmRFu+CFc99gZhpl4QbzXL88wb9ngWhZOk="
+  ],
+  "voices": [
+    {
+      "key": "cl_14",
+      "name": "艺柠",
+      "channel": "celia",
+      "sid": "14",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_16",
+      "name": "艺萱",
+      "channel": "celia",
+      "sid": "16",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_24",
+      "name": "艺欢",
+      "channel": "celia",
+      "sid": "24",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_32",
+      "name": "星芒",
+      "channel": "celia",
+      "sid": "32",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_100",
+      "name": "可爱璇子",
+      "channel": "celia",
+      "sid": "100",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_101",
+      "name": "理性阿源",
+      "channel": "celia",
+      "sid": "101",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_102",
+      "name": "谦谦子轩",
+      "channel": "celia",
+      "sid": "102",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_103",
+      "name": "大气小玉",
+      "channel": "celia",
+      "sid": "103",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_104",
+      "name": "文静阿言",
+      "channel": "celia",
+      "sid": "104",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_105",
+      "name": "活泼小桃",
+      "channel": "celia",
+      "sid": "105",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_106",
+      "name": "邻家阿琪",
+      "channel": "celia",
+      "sid": "106",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_107",
+      "name": "理性慧慧",
+      "channel": "celia",
+      "sid": "107",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_108",
+      "name": "天真小欣",
+      "channel": "celia",
+      "sid": "108",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_110",
+      "name": "子津",
+      "channel": "celia",
+      "sid": "110",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cl_111",
+      "name": "子阳",
+      "channel": "celia",
+      "sid": "111",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "sg",
+      "name": "书馆先生",
+      "channel": "huawei",
+      "sid": "hwread-tts4-0000005",
+      "sampleRate": 24000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "by_f",
+      "name": "播音女声",
+      "channel": "huawei",
+      "sid": "1118100455335943808",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": true
+    },
+    {
+      "key": "by_m",
+      "name": "播音男声",
+      "channel": "huawei",
+      "sid": "1037610034101485568",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": true
+    },
+    {
+      "key": "csm",
+      "name": "成熟男士",
+      "channel": "huawei",
+      "sid": "b01c6b1a-126b-4879-8cc6-fd4dedc2687d",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "cxd",
+      "name": "磁性大叔",
+      "channel": "huawei",
+      "sid": "325cc781-4f37-4cc3-b92e-70fbb991e3f2",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "wrn",
+      "name": "温柔男生",
+      "channel": "huawei",
+      "sid": "999929595824177155",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "ygsn",
+      "name": "阳光少年",
+      "channel": "huawei",
+      "sid": "aa079c23-0d39-4f60-b735-ca376eb11052",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "zxn",
+      "name": "知性女士",
+      "channel": "huawei",
+      "sid": "11ad73b1-6d23-4baa-b695-52512efea9a2",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "zxyj",
+      "name": "率性御姐",
+      "channel": "huawei",
+      "sid": "999929595824177154",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "qcsn",
+      "name": "清纯少女",
+      "channel": "huawei",
+      "sid": "999929595824177152",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "ygns",
+      "name": "阳光女生",
+      "channel": "huawei",
+      "sid": "950b6dff-ac5b-4591-b325-fb71a9151900",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "rmzt",
+      "name": "软萌正太",
+      "channel": "huawei",
+      "sid": "999929595824177153",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "kena",
+      "name": "可爱男童",
+      "channel": "huawei",
+      "sid": "e8dadab7-e88c-4e64-b1f7-24b9e9fef516",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "kent",
+      "name": "可爱女童",
+      "channel": "huawei",
+      "sid": "49b550be-aa47-4b7e-86f2-3cffcf30b81c",
+      "sampleRate": 16000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_xx2",
+      "name": "晓晓2 · 温柔叙事",
+      "channel": "edge",
+      "sid": "zh-CN-Xiaoxiao2:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "story",
+      "vip": false
+    },
+    {
+      "key": "e_xx",
+      "name": "晓晓 · 明亮",
+      "channel": "edge",
+      "sid": "zh-CN-Xiaoxiao:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "cheerful",
+      "vip": false
+    },
+    {
+      "key": "e_xc",
+      "name": "晓辰 · 诵读",
+      "channel": "edge",
+      "sid": "zh-CN-Xiaochen:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "poetry-reading",
+      "vip": false
+    },
+    {
+      "key": "e_xy",
+      "name": "晓伊 · 治愈",
+      "channel": "edge",
+      "sid": "zh-CN-Xiaoyi:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "gentle",
+      "vip": false
+    },
+    {
+      "key": "e_xh",
+      "name": "晓涵 · 亲和",
+      "channel": "edge",
+      "sid": "zh-CN-Xiaohan:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "gentle",
+      "vip": false
+    },
+    {
+      "key": "e_you",
+      "name": "晓悠 · 故事",
+      "channel": "edge",
+      "sid": "zh-CN-Xiaoyou:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "story",
+      "vip": false
+    },
+    {
+      "key": "e_yx",
+      "name": "云希 · 温润",
+      "channel": "edge",
+      "sid": "zh-CN-Yunxi:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "chat",
+      "vip": false
+    },
+    {
+      "key": "e_yxia",
+      "name": "云夏 · 阳光",
+      "channel": "edge",
+      "sid": "zh-CN-Yunxia:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "cheerful",
+      "vip": false
+    },
+    {
+      "key": "e_yh",
+      "name": "云涵 · 低语",
+      "channel": "edge",
+      "sid": "zh-CN-Yunhan:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "whispering",
+      "vip": false
+    },
+    {
+      "key": "e_yf",
+      "name": "云帆 · 旁白",
+      "channel": "edge",
+      "sid": "zh-CN-Yunfan:DragonHDFlashLatestNeural",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_mai_bo",
+      "name": "MAI · 波",
+      "channel": "edge",
+      "sid": "zh-CN-Bo:MAI-Voice-2",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_mai_mei",
+      "name": "MAI · 梅",
+      "channel": "edge",
+      "sid": "zh-CN-Mei:MAI-Voice-2",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_mai_lan",
+      "name": "MAI · 岚",
+      "channel": "edge",
+      "sid": "zh-CN-Lan:MAI-Voice-2",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_mai_wei",
+      "name": "MAI · 卫",
+      "channel": "edge",
+      "sid": "zh-CN-Wei:MAI-Voice-2",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_mai_bo_f",
+      "name": "MAI · 波（快）",
+      "channel": "edge",
+      "sid": "zh-CN-Bo:MAI-Voice-2-Flash",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    },
+    {
+      "key": "e_mai_mei_f",
+      "name": "MAI · 梅（快）",
+      "channel": "edge",
+      "sid": "zh-CN-Mei:MAI-Voice-2-Flash",
+      "sampleRate": 48000,
+      "style": "",
+      "vip": false
+    }
+  ]
+}

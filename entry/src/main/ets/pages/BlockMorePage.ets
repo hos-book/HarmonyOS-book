@@ -425,9 +425,6 @@ export struct BlockMorePage {
           BookCard({
             book: book,
             indexHint: idx,
-            useOriginalCoverRatio: true,
-            coverImageFit: ImageFit.Contain,
-            coverRadius: AppRadius.Sm,
             showRating: true,
             onTap: () => this.handleBookTap(book.id)
           })

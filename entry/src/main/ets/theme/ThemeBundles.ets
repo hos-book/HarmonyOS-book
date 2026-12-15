@@ -32,12 +32,14 @@ export class ThemeBundles {
     return (factories.find((factory: () => AppThemeBundle): boolean => factory().id === id) ?? createDefaultTheme)();
   }
 
-  static register(document: ThemeDocument, directory: string): void {
+  static register(document: ThemeDocument, directory: string, builtIn: boolean = false): void {
     ThemeBundles.documents.set(document.id, new ThemeDraft(document, directory));
-    ThemeBundles.customLight.set(document.id, ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId),
-      document, directory, false));
-    ThemeBundles.customDark.set(document.id, ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId),
-      document, directory, true));
+    const light = ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId), document, directory, false);
+    const dark = ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId), document, directory, true);
+    light.custom = !builtIn;
+    dark.custom = !builtIn;
+    ThemeBundles.customLight.set(document.id, light);
+    ThemeBundles.customDark.set(document.id, dark);
     AppAppearance.current.themeRevision++;
   }
 

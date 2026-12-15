@@ -3,8 +3,8 @@
     "bundleName": "com.huan.listenbook",
     "cloudFileSyncEnabled": true,
     "vendor": "ylwang",
-    "versionCode": 1053001,
-    "versionName": "1.1.43",
+    "versionCode": 1055001,
+    "versionName": "1.1.45",
     "buildVersion": "1",
     "icon": "$media:app_icon",
     "alternateIcons": [
@@ -27,7 +27,11 @@
       { "name": "wavegraphite", "icon": "$media:app_icon_wavegraphite" },
       { "name": "wavepurple", "icon": "$media:app_icon_wavepurple" },
       { "name": "waveclear", "icon": "$media:app_icon_waveclear" },
-      { "name": "iridescent", "icon": "$media:app_icon_iridescent" }
+      { "name": "iridescent", "icon": "$media:app_icon_iridescent" },
+      { "name": "radiofivedark", "icon": "$media:app_icon_radiofivedark" },
+      { "name": "radiofivelight", "icon": "$media:app_icon_radiofivelight" },
+      { "name": "radiofourdark", "icon": "$media:app_icon_radiofourdark" },
+      { "name": "radiofourlight", "icon": "$media:app_icon_radiofourlight" }
     ],
     "label": "$string:app_name"
   }

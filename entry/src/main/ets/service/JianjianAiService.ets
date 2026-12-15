@@ -1,4 +1,6 @@
 import { common } from '@kit.AbilityKit';
+import { i18n } from '@kit.LocalizationKit';
+import { ReadingPluginService } from './ReadingPluginService';
 import { relationalStore } from '@kit.ArkData';
 import { util, url } from '@kit.ArkTS';
 import { rcp } from '@kit.RemoteCommunicationKit';
@@ -36,18 +38,20 @@ export class JianjianAiService {
     return store;
   }
 
-  static defaultPrompts(context: common.Context): JianjianAiPrompts {
+  static defaultPrompts(): JianjianAiPrompts {
+    const preset = ReadingPluginService.instance.assistantPrompts;
+    const english = i18n.System.getAppPreferredLanguage().startsWith('en');
     const prompts = new JianjianAiPrompts();
-    prompts.chat = context.resourceManager.getStringSync($r('app.string.jianjian_ai_system_prompt').id);
-    prompts.book = context.resourceManager.getStringSync($r('app.string.jianjian_book_system_prompt').id);
+    prompts.chat = english ? preset.chatEn : preset.chat;
+    prompts.book = english ? preset.bookEn : preset.book;
     return prompts;
   }
 
-  private static normalizePrompts(context: common.Context, prompts: JianjianAiPrompts): JianjianAiPrompts {
+  private static normalizePrompts(prompts: JianjianAiPrompts): JianjianAiPrompts {
     if (prompts.chat.length > JIANJIAN_PROMPT_MAX_LENGTH || prompts.book.length > JIANJIAN_PROMPT_MAX_LENGTH) {
       throw new JianjianAiError(JianjianAiErrorCode.PROMPT);
     }
-    const valid = JianjianAiService.defaultPrompts(context);
+    const valid = JianjianAiService.defaultPrompts();
     if (prompts.chat.trim()) valid.chat = prompts.chat.trim();
     if (prompts.book.trim()) valid.book = prompts.book.trim();
     return valid;
@@ -57,16 +61,16 @@ export class JianjianAiService {
     const store = await JianjianAiService.store(context);
     const rows = await store.querySql('SELECT chat_prompt, book_prompt FROM prompts WHERE id = 1');
     try {
-      if (!rows.goToFirstRow()) return JianjianAiService.defaultPrompts(context);
+      if (!rows.goToFirstRow()) return JianjianAiService.defaultPrompts();
       const prompts = new JianjianAiPrompts();
       prompts.chat = rows.getString(0);
       prompts.book = rows.getString(1);
-      return JianjianAiService.normalizePrompts(context, prompts);
+      return JianjianAiService.normalizePrompts(prompts);
     } finally { rows.close(); }
   }
 
   static async savePrompts(context: common.Context, prompts: JianjianAiPrompts): Promise<JianjianAiPrompts> {
-    const valid = JianjianAiService.normalizePrompts(context, prompts);
+    const valid = JianjianAiService.normalizePrompts(prompts);
     const store = await JianjianAiService.store(context);
     await store.executeSql('INSERT OR REPLACE INTO prompts (id, chat_prompt, book_prompt) VALUES (1, ?, ?)',
       [valid.chat, valid.book]);
@@ -77,8 +81,7 @@ export class JianjianAiService {
   static async conversationPrompt(context: common.Context, bookMode: boolean, evidence: string = ''): Promise<string> {
     const prompts = await JianjianAiService.loadPrompts(context);
     if (!bookMode) return prompts.chat;
-    return prompts.book + '\n\n' +
-      context.resourceManager.getStringSync($r('app.string.jianjian_prompt_evidence').id) + '\n' + evidence;
+    return prompts.book + '\n\n' + ReadingPluginService.instance.assistantPrompts.evidence + '\n' + evidence;
   }
 
   static async loadConfig(context: common.Context): Promise<JianjianAiConfig> {
@@ -242,9 +245,8 @@ export class JianjianAiService {
     this.checkGeneration(generation);
     if (settings.configs.length === 0) throw new JianjianAiError(JianjianAiErrorCode.CONFIG);
     const request = new ChatRequest();
-    request.messages = [new JianjianAiMessage('system', structured ? prompt : prompt + '\n\n' +
-      '回复使用纯文本，保留段落和引用编号；标题单独成行，要点使用普通编号或短横线。' +
-      '正文直接呈现段落、标题和引用，使用普通文字排版。')];
+    request.messages = [new JianjianAiMessage('system', structured ? prompt :
+      prompt + '\n\n' + ReadingPluginService.instance.assistantPrompts.formatting)];
     // Bound conversation independently of displayed history. Book mode supplies only its bounded, user-invoked evidence.
     let characters = 0;
     const recent: JianjianAiMessage[] = [];

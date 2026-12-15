@@ -9,6 +9,7 @@ import { RoleAnalysisWindow, RoleBookSettings, RoleChapterAnalysis, RoleDialogue
 import { DataService } from '../DataService';
 import { JianjianAiService } from '../JianjianAiService';
 import { RoleAiService } from './RoleAiService';
+import { ReadingPluginService } from '../ReadingPluginService';
 import { RoleSpeechPlanner } from './RoleSpeechPlanner';
 
 export const ROLE_SPEECH_UPDATED: string = 'app.role-speech.updated';
@@ -34,7 +35,9 @@ export class RoleSpeechService {
     return RoleSpeechService.instance;
   }
 
-  get enabled(): boolean { return RoleAiService.instance.state.enabled; }
+  get enabled(): boolean {
+    return ReadingPluginService.instance.roles.active && RoleAiService.instance.state.enabled;
+  }
 
   static async listBooks(context: common.Context): Promise<RoleSpeechBook[]> {
     const directory = `${context.filesDir}/role_speech`;
@@ -187,6 +190,7 @@ export class RoleSpeechService {
     this.content = ''; this.dialogues = []; this.windows = [];
     this.failed = false; this.state.error = '';
     await RoleAiService.instance.initialize(context);
+    if (!ReadingPluginService.instance.roles.active) return;
     await this.selectBook(context, bookId, title);
     if (ticket !== this.epoch || !this.enabled) return;
     this.activateChapter(chapter, content, quotes);

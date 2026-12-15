@@ -8,16 +8,26 @@ import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
 import { ModelManagementRow } from './ModelManagementRow';
 
+export class MatchaModelController {
+  importFiles?: (uris: string[]) => Promise<void>;
+}
+
 @ComponentV2
 export struct MatchaModelCard {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param controller: MatchaModelController = new MatchaModelController();
   @Param blocked: boolean = false;
   @Event onChanging: (changing: boolean) => void = () => {};
   @Local state: MatchaModelState = MatchaModelService.instance.state;
   @Local expanded: boolean = false;
   private service: MatchaModelService = MatchaModelService.instance;
 
-  aboutToAppear(): void { this.load(); }
+  aboutToAppear(): void {
+    this.controller.importFiles = (uris: string[]): Promise<void> => this.change('import', '', true, uris);
+    this.load();
+  }
+
+  aboutToDisappear(): void { this.controller.importFiles = undefined; }
 
   private async load(): Promise<void> {
     const context = this.getUIContext().getHostContext();
@@ -26,9 +36,9 @@ export struct MatchaModelCard {
     catch (_error) { this.state.result = $r('app.string.matcha_operation_failed'); }
   }
 
-  private async change(action: string, id: string = '', enabled: boolean = true): Promise<void> {
+  private async change(action: string, id: string = '', enabled: boolean = true, uris: string[] = []): Promise<void> {
     const context = this.getUIContext().getHostContext();
-    if (!context || this.blocked || this.state.busy) return;
+    if (!context || (this.blocked && uris.length === 0) || this.state.busy) return;
     this.onChanging(true);
     try {
       const ability = sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(context));
@@ -50,8 +60,9 @@ export struct MatchaModelCard {
           .map((model: MatchaInstalledModel): string => model.id) : [];
         await speech.refreshMatchaVoices(enabledIds);
       } else {
-        const result = await this.service.pick(ability, beforeChange, id);
+        const result = await this.service.importFiles(ability, beforeChange, id, uris);
         if (result.imported.length > 0) await speech.refreshMatchaVoices(result.imported);
+        else if (result.failed > 0) this.getUIContext().getPromptAction().showToast({ message: this.state.result });
       }
       this.expanded = true;
     } catch (_error) {
@@ -88,10 +99,20 @@ export struct MatchaModelCard {
   }
 
   build() {
+    if (this.state.models.length > 0) {
+      this.installedCard()
+    } else if (this.state.busy && this.state.total > 0) {
+      Text($r('app.string.matcha_importing', this.state.current, this.state.total))
+        .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+    }
+  }
+
+  @Builder
+  private installedCard() {
     Column() {
       ModelManagementRow({ itemId: 'matcha', label: $r('app.string.matcha_title'), grouped: true,
         blocked: this.blocked || !this.state.ready || this.state.busy, expandable: true, expanded: this.expanded,
-        removable: this.state.models.length > 0, showSwitch: true, switchEnabled: this.state.models.length > 0,
+        removable: true, showSwitch: true, switchEnabled: true,
         active: this.groupEnabled(),
         processing: this.state.busy,
         status: this.state.total > 0 ? $r('app.string.matcha_importing', this.state.current, this.state.total) : '',
@@ -102,8 +123,8 @@ export struct MatchaModelCard {
       if (this.expanded) {
         Column({ space: AppSpace.Xxs }) {
           Divider().strokeWidth(0.5).color(AppTheme.Divider)
-          Text(this.state.models.length > 0 ? $r('app.string.matcha_installed', this.state.models.length, this.installedSize()) :
-            $r('app.string.matcha_empty')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+          Text($r('app.string.matcha_installed', this.state.models.length, this.installedSize()))
+            .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
             .width('100%').padding({ top: AppSpace.Xxs, bottom: AppSpace.Xxs })
           ForEach(this.models(), (model: MatchaInstalledModel): void => {
             ModelManagementRow({ itemId: model.id, label: $r('app.string.matcha_model_name', model.name), grouped: true,
@@ -120,7 +141,7 @@ export struct MatchaModelCard {
           }
           Button($r('app.string.tts_voice_management'), { type: ButtonType.Normal })
             .fontSize(AppFont.Body).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
-            .width('100%').height(44).enabled(this.state.models.length > 0 && !this.state.busy && !this.blocked)
+            .width('100%').height(44).enabled(!this.state.busy && !this.blocked)
             .onClick((): void => { this.navStack.pushPathByName('voiceManagement', null); })
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: AppSpace.Sm, right: AppSpace.Sm, bottom: AppSpace.Xs })
       }

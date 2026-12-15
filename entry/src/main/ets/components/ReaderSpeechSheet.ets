@@ -107,7 +107,6 @@ export struct ReaderSpeechSheet {
             .fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
         }.width('100%')
         }
-
         if (this.showReadingMode) {
           Row({ space: 12 }) {
             Column({ space: 4 }) {

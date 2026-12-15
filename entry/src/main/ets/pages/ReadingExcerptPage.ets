@@ -1,7 +1,7 @@
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { common, sendableContextManager } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
-import { CoverImage } from '../components/CoverImage';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO } from '../components/PhysicalBookCover';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { ReadingExcerpt, ReadingExcerptBook } from '../model/ReadingExcerpt';
 import { ReadingExcerptRoute } from '../model/ReadingExcerptRoute';
@@ -153,11 +153,10 @@ export struct ReadingExcerptPage {
       Row({ space: 16 }) {
         // 封面与透明边距整体合成，保持旋转边缘清晰。
         Stack({ alignContent: Alignment.Center }) {
-          CoverImage({ url: book.cover, title: book.bookTitle, author: book.author,
-            localPlaceholder: true, imgWidth: 52, imgHeight: 72, useFixedHeight: true,
-            radius: 4, themedDecoration: false, compositeEdges: true,
+          PhysicalBookCover({ url: book.cover, title: book.bookTitle, author: book.author,
+            localPlaceholder: true, imgWidth: 52,
             interpolationQuality: ImageInterpolation.High })
-        }.width(56).height(76).renderGroup(true).rotate({ angle: this.coverAngle(book) })
+        }.width(56).height(52 / PHYSICAL_BOOK_COVER_RATIO + 4).renderGroup(true).rotate({ angle: this.coverAngle(book) })
           .margin({ left: 1 }).flexShrink(0)
         Column({ space: 4 }) {
           Row({ space: 8 }) {

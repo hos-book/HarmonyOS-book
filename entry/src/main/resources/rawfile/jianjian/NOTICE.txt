@@ -20,3 +20,12 @@ Package: https://registry.npmjs.org/@rive-app/canvas/-/canvas-2.55.1.tgz
 License: MIT. Full text: LICENSE.rive.txt.
 Bundled files: rive.js and rive.wasm.
 companion.js and index.html are the application's local ArkUI integration.
+
+Retained Live2D materials for future development:
+Artwork adapted from the original Jianting illustration, authored with PSD2Live 3.6.7.
+Jianjian.model3.json, Jianjian.moc3 and Jianjian.png are retained as source assets.
+Mochi2D 0.24.1 (MIT): https://github.com/WaifuCave/Mochi2D
+mochi.js bundles src/lib/view.ts as JianjianRuntime and fflate 0.8.3 (MIT).
+fflate source: https://github.com/101arrowz/fflate
+Full license text: LICENSE.mochi.txt and LICENSE.fflate.txt.
+The active companion uses the Rive Sleepy Cat integration described above.

@@ -1,12 +1,22 @@
 # 第三方软件声明
 
+## 环宇星辰书架
+
+书架星轨与星图沿用原稿的 Three.js CSS3DRenderer（MIT）及 Lucide 图标（ISC，含 Feather 的 MIT 授权部分）。完整版权及许可声明保留于 `entry/src/main/resources/rawfile/stellar_shelf/index.html`，Three.js 组件位于同目录的 `space.js`。
+
 ## 简简 Rive 陪伴角色
 
 - 深棕色小猫取自 metamom_mama 的 Sleepy Cat - Falling Asleep Loop，来源：https://rive.app/marketplace/25457-47508-sleepy-cat-falling-asleep-loop/ ，采用 CC BY 4.0。
 - 保留原作深棕毛色、黄绿眼睛、粉色鼻尖与浅色胡须，深浅主题共用此配色。
-- `cat.riv` 保留猫咪骨骼、动画与 `cat_controller`，将白色背景填充透明度调整为零，保留画板几何与交互区域；页面触摸与拖动连接 `is_hovering`，轻点和拖动开始连接 `tap_wake`。Canvas 为猫咪、尾巴和睡眠符号保留完整显示范围，聊天头像由同一猫咪导出、裁切和缩放。
+- `cat.riv` 保留猫咪骨骼、动画与 `cat_controller`，白色背景采用透明填充；页面触摸与拖动连接 `is_hovering`，轻点和拖动开始连接 `tap_wake`。聊天头像来自同一猫咪。
 - 动画运行时采用 Rive 的 `@rive-app/canvas` 2.55.1（MIT），`rive.js` 与 `rive.wasm` 随应用离线打包。
 - 署名、来源、素材许可和运行时许可随 HAP 保存在 `rawfile/jianjian/NOTICE.txt`、`LICENSE.cat.txt` 与 `LICENSE.rive.txt`。
+
+## 简简 Live2D 素材（暂存）
+
+- 角色采用简听红发原画，使用 PSD2Live 3.6.7 分层绑定并导出模型。
+- 随包的 `mochi.js` 由 [Mochi2D 0.24.1](https://github.com/WaifuCave/Mochi2D) 的 `src/lib/view.ts` 打包，包含 [fflate 0.8.3](https://github.com/101arrowz/fflate)，两者均采用 MIT 许可。
+- 模型及运行时保留供后续制作，当前陪伴与聊天头像使用上述小猫。来源及许可随 HAP 存放在 `rawfile/jianjian/NOTICE.txt`、`LICENSE.mochi.txt` 和 `LICENSE.fflate.txt`。
 
 ## Rust 标准库与 HTML 实体数据
 

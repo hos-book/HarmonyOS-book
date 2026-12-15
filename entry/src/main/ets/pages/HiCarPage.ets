@@ -2,6 +2,7 @@ import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator
 import { ColorMetrics, LengthMetrics } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { CoverImage } from '../components/CoverImage';
+import { PhysicalBookCover } from '../components/PhysicalBookCover';
 import { Book, Chapter } from '../model/Book';
 import { HiCarLibrary, HiCarState, HiCarTab } from '../model/HiCar';
 import { PlayerState } from '../model/PlayerState';
@@ -348,9 +349,8 @@ export struct HiCarPage {
             ListItem() {
               Button({ type: ButtonType.Normal }) {
                 Row({ space: 14 }) {
-                  CoverImage({ url: book.cover, title: book.title, author: book.author,
-                    localPlaceholder: !book.cover, imgWidth: 46, imgHeight: 62, useFixedHeight: true,
-                    radius: 8, themedDecoration: false })
+                  PhysicalBookCover({ url: book.cover, title: book.title, author: book.author,
+                    localPlaceholder: !book.cover, imgWidth: 46 })
                   Column({ space: 5 }) {
                     Text(book.title).fontSize(21).fontWeight(FontWeight.Medium).fontColor(CAR_TEXT)
                       .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })

@@ -2,7 +2,7 @@ import { AppLocale } from '../utils/AppLocale';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { LocalBookImportService, LocalImportFile, LocalBookPreview } from '../service/LocalBookImportService';
-import { LocalBookCover } from '../components/LocalBookCover';
+import { PhysicalBookCover } from '../components/PhysicalBookCover';
 import { BookGroupSheet } from '../components/BookGroupSheet';
 import { common } from '@kit.AbilityKit';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
@@ -11,7 +11,6 @@ import { zlib, emitter, BusinessError } from '@kit.BasicServicesKit';
 import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { media } from '@kit.MediaKit';
 import { AppColor, AppRadius, AppSpace, AppFont, AppTheme } from '../theme/Theme';
-import { CoverDecoration } from '../components/CoverDecoration';
 import { Book } from '../model/Book';
 import { DataService } from '../service/DataService';
 import { PreferenceService } from '../service/PreferenceService';
@@ -707,15 +706,9 @@ export struct ImportPage {
   @Builder
   buildBookPreview(file: PickedFile) {
     Row({ space: AppSpace.Sm }) {
-      Stack() {
-        LocalBookCover({ title: file.preview?.title || file.name, author: file.preview?.author || '',
-          imgWidth: 72, imgHeight: 100, useFixedHeight: true, radius: AppRadius.Sm, themedDecoration: false })
-        if (file.preview?.cover) {
-          Image('file://' + file.preview!.cover).width(72).height(100)
-            .objectFit(ImageFit.Cover).borderRadius(AppRadius.Sm).draggable(false)
-        }
-        CoverDecoration({ radius: AppRadius.Sm })
-      }.width(72).height(100)
+      PhysicalBookCover({ url: file.preview?.cover ?? '',
+        title: file.preview?.title || file.name, author: file.preview?.author || '',
+        localPlaceholder: true, imgWidth: 72 })
       Column({ space: 6 }) {
         Text(file.preview?.title || file.name).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
           .fontColor(AppTheme.TextPrimary).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -806,14 +799,9 @@ export struct ImportPage {
       Row({ space: AppSpace.Md }) {
         Column({ space: AppSpace.Sm }) {
           Stack() {
-            LocalBookCover({ title: this.bookTitle, author: this.bookAuthor,
-              imgWidth: 80, imgHeight: 112, useFixedHeight: true, radius: AppRadius.Sm, themedDecoration: false })
-            if (this.coverPath) {
-              Image('file://' + this.coverPath).width(80).height(112)
-                .borderRadius(AppRadius.Sm).objectFit(ImageFit.Cover).draggable(false)
-            }
-            CoverDecoration({ radius: AppRadius.Sm })
-          }.width(80).height(112).onClick((): void => { this.pickCover(); })
+            PhysicalBookCover({ url: this.coverPath, title: this.bookTitle, author: this.bookAuthor,
+              localPlaceholder: true, imgWidth: 80 })
+          }.width(80).onClick((): void => { this.pickCover(); })
           Text($r('app.string.import_edit_cover')).fontSize(AppFont.Caption).fontColor(AppTheme.TextPrimary)
             .onClick((): void => { this.pickCover(); })
         }

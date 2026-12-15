@@ -3,11 +3,11 @@ import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator
 import { BookCoverPolicy } from '../utils/BookCoverPolicy';
 import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
 import { common } from '@kit.AbilityKit';
-import { AppStorageV2, curves } from '@kit.ArkUI';
+import { AppStorageV2, curves, LengthMetrics } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppTheme } from '../theme/Theme';
-import { CoverDecoration } from '../components/CoverDecoration';
+import { AppColor, AppSpace, AppFont, AppMaterial, AppTheme } from '../theme/Theme';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeBackgroundScene } from '../model/AppThemeVisual';
 import { Book, Chapter } from '../model/Book';
@@ -30,12 +30,11 @@ import { ReaderHoldingHandService } from '../service/text/ReaderHoldingHandServi
 import { OneShotLayoutCallback, OneShotTransitionIds } from '../utils/OneShotTransition';
 import { PlayerDragState, PlayerDragTransition } from '../utils/PlayerDragTransition';
 import { CoverImage } from '../components/CoverImage';
-import { CoverAspectRatio } from '../utils/CoverAspectRatio';
 import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
-import { DetailActionItem } from '../components/DetailActionItem';
+import { ImmersiveActionButton } from '../components/ImmersiveActionButton';
+import { ImmersiveSummaryTag } from '../components/ImmersiveSummaryTag';
 import { BookGroupSheet } from '../components/BookGroupSheet';
 import { BookPresentation } from '../model/BookPresentation';
-import { HdsImmersiveTab } from '../components/HdsImmersiveTab';
 import { ChapterSheet } from '../components/ChapterSheet';
 import { BookSourceSwitchSheet } from '../components/BookSourceSwitchSheet';
 import { BookSourcePromptService } from '../service/BookSourcePromptService';
@@ -43,19 +42,15 @@ import { BookSourcePromptService } from '../service/BookSourcePromptService';
 const DETAIL_LOG_DOMAIN: number = 0x0000;
 const DETAIL_LOG_TAG: string = 'BookDetailPage';
 
-/**
- * 「标签 / 简介」前的图标要与后面首行文字中线对齐。
- * 做法：图标装进一个高度等于正文行高的容器并垂直居中，而不是让 Row 顶端对齐。
- */
-const META_ICON_SIZE: number = 16;
-const META_TAG_LINE_HEIGHT: number = 24;
 const META_INTRO_LINE_HEIGHT: number = 26;
+const DETAIL_ACTION_HEIGHT: number = 46;
 
 /**
  * HDS 迷你标题栏高度。详情页的顶栏按钮改由标题栏承载（见 DetailTitleBarActions），
  * 正文顶部要留出等高的占位，否则首屏标题会被标题栏压住。
  */
 const DETAIL_TITLE_BAR_HEIGHT: number = 56;
+const DETAIL_TOOL_ICON_SIZE: number = 20;
 
 /**
  * 详情页返回拦截：目录/换源弹层打开时，返回键先关弹层而不是退整页。
@@ -94,9 +89,14 @@ export class DetailBackInterceptor {
 export class DetailTitleBarState {
   @Trace refreshing: boolean = false;
   @Trace refreshBusy: boolean = true;
+  @Trace toolsVisible: boolean = false;
+  @Trace historyLabel: Resource | null = null;
   @Trace horizontalPadding: number = 16;
   onBack: () => void = () => {};
   onRefresh: () => void = () => {};
+  onSwitchSource: () => void = () => {};
+  onGroup: () => void = () => {};
+  onHistory: () => void = () => {};
   /**
    * 状态变化通知。标题栏内容是一次性渲染的独立子树，靠 @Trace 刷不动它，
    * 只能由 Index 收到通知后改自己的 @Local，重跑 titleBar 的 stackBuilder。
@@ -111,7 +111,7 @@ export class DetailTitleBarState {
 }
 
 /**
- * 详情页顶栏按钮（返回 + 刷新），由 Index.ets 塞进 HDS 标题栏。
+ * 详情页顶栏由 Index.ets 渲染，返回居左，书籍操作与刷新居右。
  *
  * 刷新状态必须由 Index.ets 以 @Param 下发，不能在这里读 DetailTitleBarState 的 @Trace：
  * 实测标题栏内容是被 HDS 一次性渲染进独立子树的，外部 @ObservedV2 的 @Trace 变化
@@ -122,6 +122,8 @@ export class DetailTitleBarState {
 export struct DetailTitleBarActions {
   @Param refreshing: boolean = false;
   @Param refreshBusy: boolean = true;
+  @Param toolsVisible: boolean = false;
+  @Param historyLabel: Resource | null = null;
   @Param horizontalPadding: number = 16;
 
   build() {
@@ -134,17 +136,38 @@ export struct DetailTitleBarActions {
         onPress: (): void => { DetailTitleBarState.get().onBack(); }
       })
       Blank()
+      if (this.toolsVisible) {
+        Row({ space: 8 }) {
+          ImmersiveCircleButton({
+            icon: $r('sys.symbol.arrow_left_arrow_right'), label: $r('app.string.book_detail_action_switch_source'),
+            diameter: 40, iconSize: DETAIL_TOOL_ICON_SIZE,
+            onPress: (): void => { DetailTitleBarState.get().onSwitchSource(); }
+          })
+          ImmersiveCircleButton({
+            icon: $r('sys.symbol.folder'), label: $r('app.string.book_group_action'),
+            diameter: 40, iconSize: DETAIL_TOOL_ICON_SIZE,
+            onPress: (): void => { DetailTitleBarState.get().onGroup(); }
+          })
+          if (this.historyLabel !== null) {
+            ImmersiveCircleButton({
+              icon: $r('sys.symbol.clock'), label: this.historyLabel,
+              diameter: 40, iconSize: DETAIL_TOOL_ICON_SIZE,
+              onPress: (): void => { DetailTitleBarState.get().onHistory(); }
+            })
+          }
+        }.margin({ right: 8 })
+      }
       Stack({ alignContent: Alignment.Center }) {
         ImmersiveCircleButton({
           icon: $r('sys.symbol.arrow_clockwise'),
           label: this.refreshing ? $r('app.string.book_detail_refreshing') : $r('app.string.book_detail_refresh'),
           diameter: 40,
-          iconSize: 22,
+          iconSize: DETAIL_TOOL_ICON_SIZE,
           iconColor: this.refreshing ? Color.Transparent : $r('sys.color.font_primary'),
           onPress: (): void => { DetailTitleBarState.get().onRefresh(); }
         })
         if (this.refreshing) {
-          InfinityLoadingIndicator({ indicatorSize: 22 })
+          InfinityLoadingIndicator({ indicatorSize: DETAIL_TOOL_ICON_SIZE })
             .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         }
       }.width(40).height(40).enabled(!this.refreshBusy)
@@ -173,19 +196,21 @@ export struct BookDetailPage {
    */
   @Param contentScroller: Scroller = new Scroller();
   @Param transitionCoverHidden: boolean = false;
+  @Param cardBook: Book | undefined = undefined;
+  @Param identityShiftX: number = 0;
+  @Param identityShiftY: number = 0;
+  @Param bodyShiftY: number = 0;
   @Param deferEntry: boolean = false;
   @Param coverExpansion: boolean = false;
   @Param backgroundReveal: number = 1;
   @Param heroReveal: number = 1;
   @Param infoReveal: number = 1;
   @Param bodyReveal: number = 1;
-  @Param actionReveal: number = 1;
-  @Event onCoverReady: (url: string) => void = () => {};
+  @Param introReveal: number = 1;
   private entryStarted: boolean = false;
   @Local entryMaterialStage: number = 0;
   @Local ambientOpacity: number = 0;
   @Local book: Book | null = null;
-  @Local coverRatio: number = 1;
   @Local loadingDetail: boolean = true;
   @Local resolvingBook: boolean = true;
   @Local refreshing: boolean = false;
@@ -198,7 +223,6 @@ export struct BookDetailPage {
   private detailVisible: boolean = false;
   private holdingHand: ReaderHoldingHandService = new ReaderHoldingHandService();
   @Local holdingHandLeft: boolean = false;
-  @Local primaryCtaWidth: number = 0;
   @Local playerState: PlayerState = AppStorageV2.connect(PlayerState, PLAYER_STATE_KEY, () => new PlayerState())!;
   @Local playerTransition: PlayerDragState = PlayerDragTransition.getInstance().state;
   private openingPrimaryAction: boolean = false;
@@ -223,14 +247,12 @@ export struct BookDetailPage {
   @Local showSourceSheet: boolean = false;
   @Local showGroupSheet: boolean = false;
   @Local savingGroup: boolean = false;
-  /** 书源展示名；标签行缺 tags 时兜底展示，避免来源整页丢失。 */
+  /** 书源名独立展示在简介下方。 */
   @Local sourceName: string = '';
   /** 弹层刚被关闭的时刻，用于返回键兜底（见 handleBack）。 */
   private sheetDismissedAt: number = 0;
   private static readonly SHEET_BACK_GUARD_MS: number = 600;
   private viewportUpdateTimerId: number = -1;
-  /** 顶部数据行的横向滚动控制器；沉浸胶囊自己接管拖动时用它驱动滚动。 */
-  private statsScroller: Scroller = new Scroller();
   private readingProgressHandler = (): void => {
     const book = this.book;
     if (!this.detailActive || !book || (book.contentType !== 'text' && book.contentType !== 'comic')) return;
@@ -251,7 +273,6 @@ export struct BookDetailPage {
     // 命中 SearchCache 时同步可拿到 book,首屏立刻有内容;
     // 首帧先展示缓存内容，再推迟数据加载到转场后。
     this.primeBookFromCache();
-    this.syncCoverRatio();
     this.downloadTick = this.downloadTick + 1;
     emitter.on(EVT_DOWNLOAD_UPDATED, this.downloadHandler);
     emitter.on(EVT_TEXT_READING_PROGRESS_CHANGED, this.readingProgressHandler);
@@ -260,8 +281,11 @@ export struct BookDetailPage {
     const titleBarState = DetailTitleBarState.get();
     titleBarState.onBack = (): void => this.handleTopBarBack();
     titleBarState.onRefresh = (): void => { this.refreshBook(); };
+    titleBarState.onSwitchSource = (): void => { this.showSourceSheet = true; };
+    titleBarState.onGroup = (): void => { this.showGroupSheet = true; };
+    titleBarState.onHistory = (): void => { this.openSessionHistory(); };
     this.syncTitleBarRefresh();
-    if (!this.coverExpansion) titleBarState.horizontalPadding = this.horizontalPadding();
+    titleBarState.horizontalPadding = this.horizontalPadding();
     titleBarState.onChanged();
     this.finishEntering();
   }
@@ -283,10 +307,15 @@ export struct BookDetailPage {
     });
   }
 
-  @Monitor('refreshing', 'resolvingBook', 'loadingDetail', 'loadingToc', 'deferEntry', 'book')
+  @Monitor('refreshing', 'resolvingBook', 'loadingDetail', 'loadingToc', 'deferEntry', 'book', 'loadFailed',
+    'generalSettings.historyEnabled')
   private syncTitleBarRefresh(): void {
     if (!this.detailActive) return;
     const titleBarState = DetailTitleBarState.get();
+    titleBarState.toolsVisible = this.book !== null && !this.loadingDetail && !this.loadFailed;
+    titleBarState.historyLabel = this.generalSettings.historyEnabled ?
+      (this.isReadingBook() ? $r('app.string.book_detail_action_read_record') :
+        $r('app.string.book_detail_action_listen_record')) : null;
     titleBarState.refreshing = this.refreshing;
     titleBarState.refreshBusy = this.refreshing || this.resolvingBook || this.loadingDetail ||
       this.loadingToc || this.deferEntry || this.book === null;
@@ -341,14 +370,14 @@ export struct BookDetailPage {
           this.ambientOpacity = 1;
         });
       }
-      if (this.entryMaterialStage < 6) this.restoreEntryMaterials();
+      if (this.entryMaterialStage < 2) this.restoreEntryMaterials();
     }));
   }
 
   /** 同步从 SearchCache 取 book,让首帧有内容,后续重活推迟 */
   private primeBookFromCache(): void {
     hilog.info(DETAIL_LOG_DOMAIN, DETAIL_LOG_TAG, 'primeBookFromCache: START');
-    const cached = SearchCache.get(this.bookId);
+    const cached = SearchCache.get(this.bookId) ?? this.cardBook;
     if (cached) {
       hilog.info(DETAIL_LOG_DOMAIN, DETAIL_LOG_TAG, 'primeBookFromCache: found cached book, title=%{public}s, cover=%{public}s',
         cached.title, cached.cover.substring(0, 60));
@@ -381,6 +410,11 @@ export struct BookDetailPage {
     const titleBarState = DetailTitleBarState.get();
     titleBarState.onBack = (): void => {};
     titleBarState.onRefresh = (): void => {};
+    titleBarState.onSwitchSource = (): void => {};
+    titleBarState.onGroup = (): void => {};
+    titleBarState.onHistory = (): void => {};
+    titleBarState.toolsVisible = false;
+    titleBarState.historyLabel = null;
     titleBarState.refreshing = false;
     titleBarState.refreshBusy = true;
     titleBarState.horizontalPadding = 16;
@@ -404,15 +438,28 @@ export struct BookDetailPage {
       this.viewportUpdateTimerId = -1;
       this.viewportWidth = width;
       this.viewportHeight = height;
+      if (this.inlineCatalog()) this.showChapterSheet = false;
       // 标题栏里的按钮也要跟着断点改左右边距。
       const titleBarState = DetailTitleBarState.get();
-      if (!this.coverExpansion) titleBarState.horizontalPadding = AdaptiveLayout.horizontalPadding(width, height);
+      titleBarState.horizontalPadding = AdaptiveLayout.horizontalPadding(width, height);
       titleBarState.onChanged();
     }, 0);
   }
 
-  private isCompactLayout(): boolean {
-    return AdaptiveLayout.isCompact(this.viewportWidth, this.viewportHeight);
+  private inlineCatalog(): boolean {
+    return this.viewportWidth >= AdaptiveLayout.MEDIUM_WIDTH;
+  }
+
+  private desktopLayout(): boolean {
+    return this.viewportWidth >= AdaptiveLayout.LARGE_WIDTH;
+  }
+
+  private catalogWidth(): number {
+    return this.desktopLayout() ? Math.min(460, this.viewportWidth * 0.33) : this.viewportWidth * 0.46;
+  }
+
+  private controlsWidth(): number {
+    return Math.max(196, Math.min(268, this.viewportWidth * 0.21));
   }
 
   private horizontalPadding(): number {
@@ -424,24 +471,8 @@ export struct BookDetailPage {
   }
 
   private detailCoverWidth(): number {
-    return CoverAspectRatio.fittedWidth(this.coverRatio,
-      AdaptiveLayout.detailCoverWidth(this.viewportWidth, this.viewportHeight),
-      AdaptiveLayout.detailCoverHeight(this.viewportWidth, this.viewportHeight));
-  }
-
-  private detailCoverHeight(): number {
-    return this.detailCoverWidth() / this.coverRatio;
-  }
-
-  @Monitor('book')
-  private syncCoverRatio(): void {
-    this.coverRatio = CoverAspectRatio.get(this.book?.cover ?? '');
-  }
-
-  private rememberCoverSize(url: string, width: number, height: number): void {
-    if (url !== this.book?.cover) return;
-    CoverAspectRatio.remember(url, width, height);
-    this.coverRatio = CoverAspectRatio.get(url);
+    return this.desktopLayout() ? this.controlsWidth() :
+      Math.min(124, this.viewportWidth * (this.inlineCatalog() ? 0.15 : 0.31));
   }
 
   private displayCategories(): string[] {
@@ -1003,7 +1034,7 @@ export struct BookDetailPage {
     if (!this.detailActive || paths[paths.length - 1] !== 'detail') return;
     const transition = PlayerDragTransition.getInstance();
     const origin = transition.captureCover(this.getUIContext(),
-      OneShotTransitionIds.detailCover(this.bookId), AppRadius.Sm);
+      OneShotTransitionIds.detailCover(this.bookId), PHYSICAL_BOOK_COVER_RADIUS);
     if (origin !== undefined) transition.beginTap(origin, 'detail');
     this.navStack.pushPathByName('player', new PlayerStartParams(this.bookId, chapter?.id ?? ''));
   }
@@ -1098,121 +1129,53 @@ export struct BookDetailPage {
 
   // ==================== 封面 + 书名 ====================
 
-  /**
-   * 标题区副标题只放作者。
-   * 来源名已经由页面底部「标签」行展示（书源入库时 tags[0] 就是来源名），
-   * 演播信息同理不必在这里再占一行，避免右侧三行文字把标题挤掉。
-   */
   private heroSubtitle(): string {
-    const author = (this.book?.author ?? '').trim();
-    if (author.length > 0) return author;
-    return (this.book?.narrator ?? '').trim();
+    return (this.book?.author ?? '').trim() || (this.book?.narrator ?? '').trim();
   }
 
   @Builder
-  buildHero() {
-    Row({ space: AppSpace.Lg }) {
-      // 封面（共享元素，飞向 PlayerPage / 飞回 BookCard）
-      Stack({ alignContent: Alignment.TopStart }) {
-        if (this.book!.cover && this.book!.cover.startsWith('http')) {
-          CoverImage({
-            url: this.book!.cover,
-            imgWidth: this.detailCoverWidth(),
-            imgHeight: this.detailCoverHeight(),
-            useFixedHeight: true,
-            radius: AppRadius.Sm,
-            themedDecoration: false,
-            imageFit: ImageFit.Contain,
-            highPriority: true,
-            onImageSize: (url: string, width: number, height: number): void =>
-              this.rememberCoverSize(url, width, height),
-            onImageReady: (url: string): void => this.onCoverReady(url)
-          })
-        } else if (this.book!.cover && (this.book!.cover.startsWith('/') || this.book!.cover.startsWith('file://'))) {
-          // 判断与 BookCard.isLocalFile 对齐:file:// 前缀不能掉进 $rawfile 分支
-          Image('file://' + this.book!.cover.replace(/^file:\/\//, ''))
-            .width(this.detailCoverWidth())
-            .height(this.detailCoverHeight())
-            .borderRadius(AppRadius.Sm)
-            .objectFit(ImageFit.Contain)
-            .onComplete((event) => {
-              if (event?.loadingStatus === 0) {
-                this.rememberCoverSize(this.book?.cover ?? '', event.width, event.height);
-                this.onCoverReady(this.book?.cover ?? '');
-              }
-            })
-            .shadow({ radius: 8, color: '#33000000', offsetY: 2 })
-        } else if (this.book!.cover) {
-          Image($rawfile(this.book!.cover))
-            .width(this.detailCoverWidth())
-            .height(this.detailCoverHeight())
-            .borderRadius(AppRadius.Sm)
-            .objectFit(ImageFit.Contain)
-            .onComplete((event) => {
-              if (event?.loadingStatus === 0) {
-                this.rememberCoverSize(this.book?.cover ?? '', event.width, event.height);
-                this.onCoverReady(this.book?.cover ?? '');
-              }
-            })
-            .shadow({ radius: 8, color: '#33000000', offsetY: 2 })
-        } else {
-          CoverImage({ title: this.book!.title, author: this.book!.author,
-            localPlaceholder: this.book!.id.startsWith('import_'), imgWidth: this.detailCoverWidth(),
-            imgHeight: this.detailCoverHeight(), useFixedHeight: true, radius: AppRadius.Sm,
-            themedDecoration: false })
-            .width(this.detailCoverWidth()).height(this.detailCoverHeight())
-            .borderRadius(AppRadius.Sm)
-            .shadow({ radius: 8, color: '#33000000', offsetY: 2 })
-        }
-        CoverDecoration({ radius: AppRadius.Sm })
-        // 封面上不再压来源角标：右侧标题区已展示来源名，重复且遮挡封面。
-      }
-      .width(this.detailCoverWidth())
-      .height(this.detailCoverHeight())
-      .borderRadius(AppRadius.Sm)
-      .clip(true)
+  private buildCover() {
+    PhysicalBookCover({ url: this.book!.cover, title: this.book!.title, author: this.book!.author,
+      localPlaceholder: this.book!.id.startsWith('import_'), imgWidth: this.detailCoverWidth() })
       .id(OneShotTransitionIds.detailCover(this.bookId))
       .opacity(this.transitionCoverHidden || (this.playerTransition.active &&
         this.playerTransition.sourceNodeId === OneShotTransitionIds.detailCover(this.bookId)) ? 0 : 1)
-      // 图片比例变化只调整图片本身，不把下方整页内容向下推。
-      .margin({
-        top: (AdaptiveLayout.detailCoverHeight(this.viewportWidth, this.viewportHeight) - this.detailCoverHeight()) / 2,
-        bottom: (AdaptiveLayout.detailCoverHeight(this.viewportWidth, this.viewportHeight) - this.detailCoverHeight()) / 2
-      })
+  }
 
-      Column({ space: AppSpace.Xs }) {
-        Text(this.book!.title)
-          .fontSize(24)
-          .fontColor($r('sys.color.font_primary'))
-          .fontWeight(FontWeight.Bold)
-          .maxLines(2)
-          .textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (this.heroSubtitle().length > 0) {
-          // 作者允许两行：长笔名 / 多作者不再被截成一行省略号。
-          Text(this.heroSubtitle())
-            .fontSize(AppFont.BodyL)
-            .fontColor($r('sys.color.font_secondary'))
-            .maxLines(2)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-        }
+  @Builder
+  private buildIdentity() {
+    Column({ space: 7 }) {
+      Text(this.book!.title)
+        .fontSize(this.desktopLayout() ? 30 : 23)
+        .fontColor($r('sys.color.font_primary'))
+        .fontWeight(FontWeight.Bold)
+        .maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+      if (this.heroSubtitle().length > 0) {
+        Text(this.heroSubtitle())
+          .fontSize(15)
+          .fontColor($r('sys.color.font_secondary'))
       }
-      .width(0)
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
-      .opacity(this.heroReveal)
-      .translate({ y: 12 * (1 - this.heroReveal) })
+      this.buildStatsRow()
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .opacity(this.heroReveal)
+    .translate({ x: this.identityShiftX, y: this.identityShiftY + 12 * (1 - this.heroReveal) })
+  }
+
+  @Builder
+  private buildHero() {
+    Row({ space: 16 }) {
+      this.buildCover()
+      Column() {
+        this.buildIdentity()
+      }.layoutWeight(1)
     }
     .width('100%')
     .alignItems(VerticalAlign.Center)
-    .padding({
-      left: this.horizontalPadding(),
-      right: this.horizontalPadding(),
-      top: this.isCompactLayout() ? 0 : AppSpace.Xs,
-      bottom: AppSpace.Lg
-    })
   }
-
-  // ==================== 数据 + 操作面板（沉浸光感表面） ====================
 
   private displayRating(): number {
     return BookMetadataPolicy.rating(this.book?.rating, this.book?.category ?? '');
@@ -1233,16 +1196,12 @@ export struct BookDetailPage {
     return datePart.length > 0 ? datePart : value;
   }
 
-  /** 体量：优先字数/播放量，其次总时长，最后章节数。 */
+  /** 集数和章节数统一归入目录。 */
   private displayScale(): string {
     const wordCount = BookMetadataPolicy.text(this.book?.wordCount);
     if (wordCount.length > 0) return wordCount;
     const total = this.book?.totalDuration ?? 0;
-    if (total > 0) return this.formatTotalDuration(total);
-    const count = Math.max(this.book?.chapterCount ?? 0, this.book?.chapters.length ?? 0);
-    if (count <= 0) return '';
-    return AppLocale.text((this.book?.contentType === 'text' || this.book?.contentType === 'comic')
-      ? $r('app.string.language_chapter_count') : $r('app.string.language_episode_count'), String(count));
+    return total > 0 ? this.formatTotalDuration(total) : '';
   }
 
   private formatTotalDuration(seconds: number): string {
@@ -1252,84 +1211,25 @@ export struct BookDetailPage {
     return AppLocale.text($r('app.string.localized_book_detail_page_007'), String(minutes > 0 ? minutes : 1));
   }
 
-  /** 只读信息使用原生 HDS 沉浸胶囊，横向滑动联动外层 Scroll。 */
   @Builder
-  buildStatsRow() {
-    Scroll(this.statsScroller) {
-      Row({ space: AppSpace.Sm }) {
-        ForEach(this.displayCategories(), (category: string) => {
-          HdsImmersiveTab({ label: category, scroller: this.statsScroller, materialEnabled: this.entryMaterialStage >= 2 })
-        }, (category: string): string => category)
+  private buildStatsRow() {
+    if (this.displayRating() > 0 || this.book?.completed !== undefined || this.displayScale().length > 0) {
+      Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center,
+        space: { main: LengthMetrics.vp(4), cross: LengthMetrics.vp(4) } }) {
         if (this.displayRating() > 0) {
-          HdsImmersiveTab({ label: this.scoreText(), scroller: this.statsScroller, materialEnabled: this.entryMaterialStage >= 2 })
+          ImmersiveSummaryTag({ compact: true, compactIcon: $r('sys.symbol.star_fill'), value: this.scoreText() })
         }
         if (this.book?.completed !== undefined) {
-          HdsImmersiveTab({ label: this.displayStatus(), scroller: this.statsScroller, materialEnabled: this.entryMaterialStage >= 3 })
-        }
-        if (this.displayUpdateShort().length > 0) {
-          HdsImmersiveTab({ label: this.displayUpdateShort(), scroller: this.statsScroller, materialEnabled: this.entryMaterialStage >= 4 })
+          ImmersiveSummaryTag({ compact: true, value: this.displayStatus() })
         }
         if (this.displayScale().length > 0) {
-          HdsImmersiveTab({ label: this.displayScale(), scroller: this.statsScroller, materialEnabled: this.entryMaterialStage >= 5 })
+          ImmersiveSummaryTag({ compact: true, value: this.displayScale() })
         }
-      }
-      .height(58)
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: this.horizontalPadding(), right: this.horizontalPadding() })
+      }.width('100%')
     }
-    .width('100%')
-    .height(58)
-    .scrollable(ScrollDirection.Horizontal)
-    .scrollBar(BarState.Off)
-    .edgeEffect(EdgeEffect.Spring)
   }
 
-  @Builder
-  buildActionRow() {
-    Row() {
-      // 未加入书架用不带对勾的书架图标，加入后才换成带对勾的版本并上主题色。
-      DetailActionItem({
-        icon: this.isFavorite
-          ? $r('sys.symbol.bookshelf_badge_checkmark_fill')
-          : $r('sys.symbol.bookshelf'),
-        label: this.isFavorite
-          ? $r('app.string.book_detail_action_in_shelf')
-          : $r('app.string.book_detail_action_add_shelf'),
-        active: this.isFavorite,
-        onTap: (): void => { this.toggleFavorite(); }
-      })
-      DetailActionItem({
-        icon: $r('sys.symbol.list_bullet'),
-        label: $r('app.string.book_detail_action_chapters'),
-        active: false,
-        onTap: (): void => { this.showChapterSheet = true; }
-      })
-      DetailActionItem({
-        icon: $r('sys.symbol.arrow_left_arrow_right'),
-        label: $r('app.string.book_detail_action_switch_source'),
-        active: false,
-        onTap: (): void => { this.showSourceSheet = true; }
-      })
-      DetailActionItem({
-        icon: $r('sys.symbol.folder'), label: $r('app.string.book_group_action'), active: false,
-        onTap: (): void => { this.showGroupSheet = true; }
-      })
-      if (this.generalSettings.historyEnabled) {
-      DetailActionItem({
-        icon: $r('sys.symbol.calendar_fill'),
-        label: (this.book?.contentType === 'text' || this.book?.contentType === 'comic')
-          ? $r('app.string.book_detail_action_read_record')
-          : $r('app.string.book_detail_action_listen_record'),
-        active: false,
-        onTap: (): void => { this.openSessionHistory(); }
-      })
-      }
-    }
-    .width('100%')
-    .padding({ top: AppSpace.Md, bottom: AppSpace.Md })
-  }
 
-  /** 信息胶囊与快捷操作直接布局在封面氛围背景上。 */
   @Builder
   buildGroupSheet() {
     BookGroupSheet({ initialGroup: BookPresentation.get(this.bookId)?.group ?? '',
@@ -1346,30 +1246,15 @@ export struct BookDetailPage {
       } })
   }
 
-  @Builder
-  buildInfoPanel() {
-    Column() {
-      if (this.displayCategories().length > 0 || this.displayRating() > 0 || this.book?.completed !== undefined
-        || this.displayUpdateShort().length > 0 || this.displayScale().length > 0) {
-        this.buildStatsRow()
-      }
-
-      Column() {
-        this.buildActionRow()
-      }
-      .width('100%')
-      // 快捷操作直接展示在页面背景上，不绘制分割线。
-    }
-    .width('100%')
+  private isReadingBook(): boolean {
+    return this.book?.contentType === 'text' || this.book?.contentType === 'comic';
   }
-
-  // ==================== 进度 / 标签 / 简介 ====================
 
   /** 保留书源已有编号，仅为无编号标题补充目录序号。 */
   private formatChapterLabel(index: number, rawTitle: string): string {
     const title = rawTitle.trim();
     const numbered = /^[【\[（(]?\s*(?:第\s*[0-9０-９零〇一二两三四五六七八九十百千万]+\s*[章集回节節話话期]|[0-9０-９]+\s*[章集回节節話话期]|[0-9０-９]+(?:\s|[、.．:：_\-]|$))/;
-    if (numbered.test(title)) return title;
+    if (numbered.test(title) || /第\s*[0-9０-９零〇一二两三四五六七八九十百千万]+\s*[章集回节節話话期]/.test(title)) return title;
     const unit = (this.book?.contentType === 'text' || this.book?.contentType === 'comic') ? AppLocale.text($r('app.string.player_sleep_chapter_unit')) : AppLocale.text($r('app.string.localized_chapter_sheet_003'));
     const prefix = AppLocale.text($r('app.string.localized_book_detail_page_008'), String(index + 1), String(unit));
     return title.length > 0 ? `${prefix} ${title}` : prefix;
@@ -1393,15 +1278,6 @@ export struct BookDetailPage {
     return idx >= 0 ? this.book.chapters[idx].title : (this.lastHistory.chapterTitle ?? '');
   }
 
-  /** 当前进度所在章：优先正在播放的章，其次阅读进度，最后历史记录。 */
-  private progressChapterLabel(): string {
-    const index = this.currentChapterIndex();
-    if (index < 0 || !this.book) return '';
-    const chapters = this.book.chapters;
-    if (index >= chapters.length) return '';
-    return this.formatChapterLabel(index, chapters[index].title || this.historyChapterTitle());
-  }
-
   private latestChapterLabel(): string {
     const latest = (this.book?.latestChapterTitle ?? '').trim();
     if (latest.length > 0) return latest;
@@ -1413,191 +1289,198 @@ export struct BookDetailPage {
 
   private countLine(): ResourceStr {
     if (!this.book) return '';
-    const unit = (this.book.contentType === 'text' || this.book.contentType === 'comic') ? AppLocale.text($r('app.string.player_sleep_chapter_unit')) : AppLocale.text($r('app.string.localized_chapter_sheet_003'));
     const total = Math.max(this.book.chapterCount, this.book.chapters.length);
     if (total <= 0) return '';
-    const record = this.downloadRecord();
-    if (record && record.downloadedCount > 0) {
-      return (this.book.contentType === 'text' || this.book.contentType === 'comic')
-        ? $r('app.string.book_detail_progress_text', total, record.downloadedCount)
-        : $r('app.string.book_detail_progress_audio', total, record.downloadedCount);
-    }
-    return (this.book.contentType === 'text' || this.book.contentType === 'comic')
-      ? $r('app.string.book_detail_total_text', total)
-      : $r('app.string.book_detail_total_audio', total);
+    return this.isReadingBook() ? $r('app.string.book_detail_total_text', total) :
+      $r('app.string.book_detail_total_audio', total);
+  }
+
+  private updateLabel(): string {
+    const date = this.displayUpdateShort();
+    return date ? AppLocale.text($r('app.string.book_detail_updated_on'), date) : '';
   }
 
   @Builder
-  buildBodyInfo() {
-    Column({ space: 6 }) {
-      // 当前进度回填时替换同一行，不能额外插入一行推动简介和标签。
-      Text() {
-        Span(this.progressChapterLabel().length > 0
-          ? ((this.book!.contentType === 'text' || this.book!.contentType === 'comic') ? $r('app.string.book_detail_reading_text')
-            : $r('app.string.book_detail_reading'))
-          : $r('app.string.book_detail_latest'))
-          .fontColor($r('sys.color.font_secondary'))
-        Span(' · ').fontColor($r('sys.color.font_tertiary'))
-        Span(this.progressChapterLabel() || this.latestChapterLabel() || '—')
-          .fontColor($r('sys.color.font_primary'))
+  private buildCatalogEntry() {
+    Column({ space: 8 }) {
+      Row({ space: 6 }) {
+        Text($r('app.string.book_detail_action_chapters'))
+          .fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+        Blank()
+        Text(this.countLine()).fontSize(13).fontColor($r('sys.color.font_secondary'))
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([$r('sys.color.font_tertiary')])
+      }.width('100%')
+      if (this.latestChapterLabel().length > 0 || this.displayUpdateShort().length > 0) {
+        Row({ space: 10 }) {
+          Text(this.latestChapterLabel()).fontSize(14).fontColor($r('sys.color.font_secondary'))
+            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.displayUpdateShort().length > 0) {
+            Text(this.updateLabel()).fontSize(12).fontColor($r('sys.color.font_secondary'))
+          }
+        }.width('100%')
       }
-      .fontSize(this.progressChapterLabel().length > 0 ? AppFont.Title : AppFont.BodyL)
-      .lineHeight(26)
-      .maxLines(1)
-      .textOverflow({ overflow: TextOverflow.Ellipsis })
-      .width('100%')
-
-      Text(this.countLine() || '—')
-        .fontSize(15)
-        .lineHeight(22)
-        .fontColor($r('sys.color.font_secondary'))
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
     }
     .width('100%')
-    .alignItems(HorizontalAlign.Start)
-    .padding({
-      left: this.horizontalPadding(),
-      right: this.horizontalPadding(),
-      top: AppSpace.Lg
-    })
+    .padding({ top: 18, bottom: 18 })
+    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.99 })
+    .onClick((): void => { this.showChapterSheet = true; })
   }
 
-  private displayTags(): string {
-    const tags = this.book?.tags ?? [];
-    return tags.filter((tag: string): boolean => tag.trim().length > 0).join(', ');
+  private sourceLabel(): string {
+    return this.sourceName.trim() || (this.book?.tags[0] ?? '').trim();
   }
 
-  /**
-   * 标签行的实际内容。
-   * 书源入库时 tags[0] 就是来源名（SearchPage / HomePage 都是 `tags: [sourceName]`），
-   * 所以这一行同时承担了「来源」的展示——顶部标题区因此不再重复放来源。
-   * 少数没有 tags 的书（本地导入 / 旧缓存）退回 sourceName，避免来源整页丢失。
-   */
-  private displayTagLine(): string {
-    const tags = this.displayTags();
-    return tags.length > 0 ? tags : this.sourceName.trim();
-  }
-
-  @Builder
-  buildTagsBlock() {
-    if (this.displayTagLine().length > 0) {
-      Text() {
-        SymbolSpan($r('sys.symbol.pin'))
-          .fontSize(META_ICON_SIZE)
-          .fontColor([$r('sys.color.font_tertiary')])
-        Span(' ')
-        Span($r('app.string.book_detail_tags_label'))
-          .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_secondary'))
-        Span(this.displayTagLine()).fontColor($r('sys.color.font_secondary'))
-      }
-      .fontSize(14)
-      .lineHeight(META_TAG_LINE_HEIGHT)
-      .width('100%')
-      .padding({
-        left: this.horizontalPadding(),
-        right: this.horizontalPadding(),
-        top: AppSpace.Md
-      })
+  @Computed
+  get detailTags(): string[] {
+    const source = this.sourceLabel();
+    const tags: string[] = [];
+    for (const raw of this.displayCategories().concat(this.book?.tags ?? [])) {
+      const tag = raw.trim();
+      if (tag.length > 0 && tag !== source && !tags.includes(tag)) tags.push(tag);
     }
+    return tags;
   }
 
   @Builder
-  buildIntroBlock() {
-    Column({ space: AppSpace.Xs }) {
-      // 图标参与同一行的字形排版；六行占位由外层承担，短简介也从顶部开始。
-      Column() {
-        Text() {
-          SymbolSpan($r('sys.symbol.doc_text'))
-            .fontSize(META_ICON_SIZE)
-            .fontColor([$r('sys.color.font_tertiary')])
-          Span(' ')
-          Span($r('app.string.book_detail_intro_label'))
-            .fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_secondary'))
-          Span(this.displayIntro.length > 0 ? this.displayIntro : AppLocale.text($r('app.string.home_book_intro_empty')))
-            .fontColor(this.displayIntro.length > 0
-              ? $r('sys.color.font_secondary')
-              : $r('sys.color.font_tertiary'))
-        }
-        .fontSize(15)
-        .lineHeight(META_INTRO_LINE_HEIGHT)
+  private buildIntroBlock() {
+    Column() {
+      Text(this.isReadingBook() ? $r('app.string.book_detail_intro_heading') : $r('app.string.book_detail_album_heading'))
+        .fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+      if (this.detailTags.length > 0) {
+        Flex({ wrap: FlexWrap.Wrap }) {
+          ForEach(this.detailTags, (tag: string) => {
+            Text(tag)
+              .fontSize(13).fontColor(AppColor.Brand)
+              .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+              .borderRadius(8)
+              .backgroundColor($r('sys.color.comp_background_tertiary'))
+              .margin({ right: 7, top: 7 })
+          }, (tag: string): string => tag)
+        }.width('100%').margin({ top: 5 })
+      }
+      Text(this.displayIntro || AppLocale.text($r('app.string.home_book_intro_empty')))
+        .fontColor($r('sys.color.font_secondary'))
+        .fontSize(15).lineHeight(META_INTRO_LINE_HEIGHT)
         .maxLines(this.introExpanded ? 100 : 6)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .width('100%')
-        .onClick(() => {
-          if (this.introExpanded) this.introExpanded = false;
-          else if (this.displayIntro.length > 60) this.introExpanded = true;
-        })
-      }
-      .width('100%')
-      .constraintSize({ minHeight: META_INTRO_LINE_HEIGHT * 6 })
-      .justifyContent(FlexAlign.Start)
+        .width('100%').margin({ top: 12 })
+        .onClick((): void => { if (this.displayIntro.length > 60) this.introExpanded = !this.introExpanded; })
       if (this.displayIntro.length > 60) {
-        Text(this.introExpanded ? AppLocale.text($r('app.string.tts_close')) : AppLocale.text($r('app.string.localized_book_detail_page_010')))
-          .fontSize(AppFont.Body)
-          .fontColor(AppColor.Brand)
-          .onClick(() => { this.introExpanded = !this.introExpanded; })
+        Text(this.introExpanded ? $r('app.string.tts_close') : $r('app.string.localized_book_detail_page_010'))
+          .fontSize(14).fontColor(AppColor.Brand).height(36)
+          .onClick((): void => { this.introExpanded = !this.introExpanded; })
+      }
+      if (this.sourceLabel().length > 0) {
+        Row({ space: 10 }) {
+          Text($r('app.string.book_detail_source_heading')).fontSize(13).fontColor($r('sys.color.font_secondary'))
+          Text(this.sourceLabel()).fontSize(13).fontColor($r('sys.color.font_primary')).layoutWeight(1)
+        }.width('100%').margin({ top: 16 })
       }
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
-    .padding({
-      left: this.horizontalPadding(),
-      right: this.horizontalPadding(),
-      top: AppSpace.Md
-    })
+    .padding({ top: 20 })
   }
 
-  // ==================== 主 CTA ====================
 
-  private primaryCtaLabel(): Resource {
-    if ((this.book?.contentType === 'text' || this.book?.contentType === 'comic')) {
-      return this.textReadingProgress
-        ? $r('app.string.book_detail_continue_read')
-        : $r('app.string.book_detail_start_read');
-    }
-    if (!this.lastHistory) return $r('app.string.book_detail_start_listen');
-    return $r('app.string.book_detail_continue_listen');
+  private primaryCtaLabel(): ResourceStr {
+    const index = this.currentChapterIndex();
+    const title = this.book?.chapters[index]?.title.trim() || this.historyChapterTitle().trim();
+    if (title.length > 0) return title;
+    return this.isReadingBook() ? $r('app.string.book_detail_start_read') : $r('app.string.book_detail_start_listen');
   }
 
   @Builder
-  buildPrimaryCta() {
-    Button({ type: ButtonType.Capsule }) {
-      Row({ space: AppSpace.Sm }) {
-        SymbolGlyph((this.book?.contentType === 'text' || this.book?.contentType === 'comic') ? $r('sys.symbol.book') : $r('sys.symbol.play_fill'))
-          .fontSize(18).fontColor([$r('sys.color.font_primary')])
-        Text(this.primaryCtaLabel())
-          .fontSize(AppFont.Title).fontWeight(FontWeight.Medium)
-          .fontColor($r('sys.color.font_primary')).maxLines(1)
-      }.hitTestBehavior(HitTestMode.None)
-    }
-    .height(48)
-    .padding({ left: 18, right: 18 })
-    .backgroundColor(Color.Transparent)
-    .backgroundEffect({ radius: 12, saturation: 1.08, brightness: 1,
-      color: $r('app.color.detail_action_glass_tint') })
-    .border({ width: 0.5, color: $r('sys.color.comp_divider') })
-    .shadow({ radius: 8, color: '#10000000', offsetY: 3 })
-    .accessibilityText(this.primaryCtaLabel())
-    .margin({
-      right: this.horizontalPadding(),
-      bottom: WindowUtils.getBottomSafeVp() + 12
+  private buildSaveButton() {
+    ImmersiveCircleButton({
+      icon: this.isFavorite ? $r('sys.symbol.bookshelf_badge_checkmark_fill') : $r('sys.symbol.bookshelf'),
+      label: this.isFavorite ? $r('app.string.book_detail_action_in_shelf') : $r('app.string.book_detail_action_add_shelf'),
+      diameter: DETAIL_ACTION_HEIGHT, iconSize: 20,
+      iconColor: this.isFavorite ? AppColor.Brand : $r('sys.color.font_primary'),
+      onPress: (): void => { this.toggleFavorite(); }
     })
-    // 固定右侧布局，仅平移按钮，避免切换对齐方式导致位置突跳。
-    .translate({ x: this.holdingHandLeft && this.primaryCtaWidth > 0
-      ? -Math.max(0, this.viewportWidth - this.horizontalPadding() * 2 - this.primaryCtaWidth) : 0,
-      y: 12 * (1 - this.actionReveal) })
-    .onSizeChange((_oldValue: SizeOptions, newValue: SizeOptions): void => {
-      if (typeof newValue.width === 'number') this.primaryCtaWidth = newValue.width;
-    })
-    .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
-    .enabled(this.book !== null)
-    .opacity((this.book === null ? 0.6 : 1) * this.actionReveal)
-    .onClick((): void => { this.openPrimaryAction(); })
   }
 
-  // ==================== 弹层 ====================
+  @Builder
+  private buildControls() {
+    Row({ space: 12 }) {
+      if (this.holdingHandLeft) {
+        this.buildSaveButton()
+      }
+      ImmersiveActionButton({
+        icon: this.isReadingBook() ? $r('sys.symbol.book') : $r('sys.symbol.play_fill'),
+        label: this.primaryCtaLabel(), buttonHeight: DETAIL_ACTION_HEIGHT, textSize: 16,
+        horizontalInset: 18, marqueeOnce: true, marqueeFadeout: !this.isReadingBook(),
+        onPress: (): void => { this.openPrimaryAction(); }
+      }).layoutWeight(1)
+      if (!this.holdingHandLeft) {
+        this.buildSaveButton()
+      }
+    }
+    .width('100%').margin({ top: 22 })
+    .opacity(this.infoReveal)
+    .translate({ y: this.bodyShiftY + 16 * (1 - this.infoReveal) })
+  }
+
+  @Builder
+  private buildDescription() {
+    Column() {
+      Column() {
+        Divider().color($r('sys.color.comp_divider'))
+        if (!this.inlineCatalog()) {
+          this.buildCatalogEntry()
+          Divider().color($r('sys.color.comp_divider'))
+        }
+      }.width('100%').opacity(this.bodyReveal)
+        .translate({ y: 18 * (1 - this.bodyReveal) })
+      Column() {
+        this.buildIntroBlock()
+      }.width('100%').opacity(this.introReveal)
+        .translate({ y: 20 * (1 - this.introReveal) })
+    }
+    .width('100%').margin({ top: 22 })
+    .translate({ y: this.bodyShiftY })
+  }
+
+  @Builder
+  private buildDetailContent() {
+    Row() {
+      Scroll(this.contentScroller) {
+        Column() {
+          if (this.desktopLayout()) {
+            Row({ space: 28 }) {
+              Column() {
+                this.buildCover()
+                this.buildControls()
+              }.width(this.controlsWidth())
+              Column() {
+                this.buildIdentity()
+                this.buildDescription()
+              }.layoutWeight(1)
+            }.width('100%').alignItems(VerticalAlign.Top)
+          } else {
+            this.buildHero()
+            this.buildControls()
+            this.buildDescription()
+          }
+        }
+        .width('100%')
+        .padding({ left: this.horizontalPadding(), right: this.horizontalPadding(),
+          top: DETAIL_TITLE_BAR_HEIGHT + 48, bottom: WindowUtils.getBottomSafeVp() + 28 })
+      }
+      .height('100%').layoutWeight(1).align(Alignment.Top)
+      .scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
+      if (this.inlineCatalog()) {
+        Divider().vertical(true).color($r('sys.color.comp_divider')).height('100%')
+        Column() {
+          this.buildChapterSheetContent()
+        }
+        .width(this.catalogWidth()).height('100%')
+        .padding({ top: DETAIL_TITLE_BAR_HEIGHT + 40, bottom: WindowUtils.getBottomSafeVp() })
+        .opacity(this.bodyReveal)
+      }
+    }.width('100%').height('100%')
+  }
 
   /** 目录弹层当前章 id。 */
   private currentChapterId(): string {
@@ -1621,7 +1504,9 @@ export struct BookDetailPage {
     ChapterSheet({
       book: this.book,
       currentId: this.currentChapterId(),
-      headerTitle: this.book?.title ?? '',
+      headerTitle: this.inlineCatalog() ? $r('app.string.book_detail_action_chapters') : (this.book?.title ?? ''),
+      embedded: this.inlineCatalog(),
+      detailSummary: this.inlineCatalog() ? this.updateLabel() : '',
       loading: this.loadingToc || this.deferEntry,
       failed: this.tocFailed,
       currentProgressText: this.currentChapterProgressText(),
@@ -1721,39 +1606,9 @@ export struct BookDetailPage {
           .layoutWeight(1)
           .justifyContent(FlexAlign.Center)
         } else if (this.book) {
-          Stack({ alignContent: Alignment.BottomEnd }) {
-            // 内容层：氛围背景 + 固定顶栏 + 可滚动正文
-            Stack({ alignContent: Alignment.TopStart }) {
-              // 顶栏不再占用布局：返回/收藏按钮已经交给 HDS 标题栏（Index.ets），
-              // 正文从页面顶端开始铺，滚动时才能钻进标题栏底下被画成沉浸渐变模糊。
-              // 使用内容内边距避让顶栏；空 Column 占位会在长正文布局中被压缩。
-              Scroll(this.contentScroller) {
-                Column() {
-                  this.buildHero()
-                  Column() {
-                    this.buildInfoPanel()
-                  }
-                  .width('100%')
-                  .opacity(this.infoReveal)
-                  .translate({ y: 16 * (1 - this.infoReveal) })
-                  Column() {
-                    this.buildBodyInfo()
-                    this.buildTagsBlock()
-                    this.buildIntroBlock()
-                  }
-                  .width('100%')
-                  .opacity(this.bodyReveal)
-                  .translate({ y: 20 * (1 - this.bodyReveal) })
-                  // 给悬浮 CTA 留出呼吸空间，避免最后一段文字被压住
-                  Column().width('100%').height(80 + WindowUtils.getBottomSafeVp()).flexShrink(0)
-                }
-                .width('100%')
-                .padding({ top: DETAIL_TITLE_BAR_HEIGHT + 48 })
-              }
-              .width('100%')
-              .height('100%')
-              .scrollBar(BarState.Off)
-              .edgeEffect(EdgeEffect.Spring)
+          Stack() {
+            Column() {
+              this.buildDetailContent()
             }
             .width('100%')
             .height('100%')
@@ -1771,11 +1626,10 @@ export struct BookDetailPage {
               }
             })
 
-            this.buildPrimaryCta()
           }
           .width('100%')
           .height('100%')
-          // 每个弹层使用独立宿主；同一节点连续 bindSheet 会覆盖前一个绑定。
+          // 换源面板与目录面板分别绑定到独立容器。
           .bindSheet($$this.showSourceSheet, this.buildSourceSheetContent(), {
             height: '82%',
             detents: ['82%', '45%', SheetSize.LARGE], dragBar: true, preferType: SheetType.BOTTOM,

@@ -1,6 +1,6 @@
 # 简听主题 AI 制作规范
 
-把这份文件与主题风格要求一起交给 AI，即可按当前协议制作简听主题。文档包含当前页面排版、完整的 153 个主题字段、浅深默认值、素材规则、文件结构和打包方法，可独立使用。
+把这份文件与主题风格要求一起交给 AI，即可按当前协议制作简听主题。文档包含当前页面排版、完整的 170 个主题字段、浅深默认值、素材规则、文件结构和打包方法，可独立使用。
 
 适用范围：App、网页及 Windows 主题制作器。套装包含配色、主页面背景、底部 Tab、书架与记录页的顶部按钮、功能图标、默认书封与装饰、播放器背景、播放进度条及阅读背景图片。材质强度与底栏样式沿用 App 当前偏好。阅读器的排版、纸张配色与个人图片继续独立保存，套装提供默认阅读图片；桌面应用图标由应用资源管理。App 保存和应用自制主题沿用现有会员权益。
 
@@ -8,9 +8,9 @@
 
 制作时按用途选择素材格式：复杂页面背景、播放器背景、插画和书封优先使用 PNG／WebP；简洁 Tab 与功能图标可使用 SVG。像素画风同样可以通过位图保留，素材性能同时取决于像素尺寸、图形复杂度和 App 渲染方式。
 
-四个 Tab 对应的首页、书架、记录、我的分别拥有独立背景。浅色与深色各制作四张，共八张页面背景成品；四页通过场景、主体和构图区分，整套主题保持统一画风与配色体系。
+首页、书架、记录、我的分别选择布局。整图主题按页绘制浅深背景，分层主题以环境底纹和各页透明素材组合画面。四页通过主体与构图区分，整套主题保持统一画风和配色。
 
-[AI 提示词](#直接复制给-ai-的提示词) · [阅读背景图片](#阅读背景图片) · [页面排版](#当前页面排版) · [背景构图与裁剪](#背景构图与裁剪) · [窗口适配与预览](#窗口适配与预览) · [完整字段表](#完整字段表153-项) · [打包方法](#打包方法)
+[AI 提示词](#直接复制给-ai-的提示词) · [阅读背景图片](#阅读背景图片) · [页面排版](#当前页面排版) · [背景构图与裁剪](#背景构图与裁剪) · [窗口适配与预览](#窗口适配与预览) · [完整字段表](#完整字段表170-项) · [打包方法](#打包方法)
 
 ## 直接复制给 AI 的提示词
 
@@ -40,17 +40,17 @@ Tab 图标：[例如：首页、书架、记录、我的，透明底简洁双态
 材质强度与底栏样式：沿用 App 当前设置。
 
 请完成以下交付：
-1. 设计浅色和深色两套配置，分别写入 light、dark。每种模式都为首页、书架、记录、我的创作四张独立背景，共交付八张背景成品。四页各自具有明确的主体、场景与空间布局，风格与配色协调；同一页的浅深版本保持场景连续性。
-2. 将 baseThemeId 设为 "default"，依据完整字段表填写每组 153 个字段，每个 key 出现一次。图片字段按实际使用的素材填写，采用内置效果时填空字符串。
+1. 设计浅色和深色两套配置，分别写入 light、dark。整图布局按页交付昼夜背景，分层布局交付底纹及独立透明前景。四页各自具有明确的主体、场景与空间布局，同一页的浅深版本保持场景连续性。
+2. 将 baseThemeId 设为 "default"，依据完整字段表填写每组 170 个字段，每个 key 出现一次。图片字段按实际使用的素材填写，采用内置效果时填空字符串。
 3. 所有主题字段的 value 使用字符串；顶层字段按下方协议填写。材质强度与底栏样式由 App 当前设置决定。
 4. 复杂背景、播放器插画和默认书封优先交付 PNG／WebP。像素画、密集纹理及由大量图形组成的插画，在制作端合成为位图后入包；已有 SVG 创作源稿在导出阶段栅格化。
 5. 四个 Tab 分别提供常态和选中图片，保持统一画布、视觉大小和对齐方式；图标保留原色。简洁图标可使用少量路径或基础图形组成的静态 SVG，细节丰富的图标使用透明 PNG／WebP。每张 SVG 的根节点必须同时声明明确的 width、height 和 viewBox，例如 width="48" height="48" viewBox="0 0 48 48"；修复已有 SVG 时，按 viewBox 的第三、第四项分别补齐缺少的宽、高属性。
 6. 按目标显示区域、裁剪和缩放需求选择素材像素尺寸。纯色背景直接使用主题字段；固定装饰、纹理和插画阴影合入素材。
-7. 图片路径统一使用 assets/文件名，素材直接放在 assets 目录中。light、dark 两组都将 background.home.mode、background.shelf.mode、background.record.mode、background.profile.mode 设为 "image"，各自的 .image 填写对应页面与模式的独立素材路径，并按画面配置 .color、.veil、.blur、.positionX、.positionY、.scale。采用 background-home-light.png 等按页面与模式命名的文件；theme.json 引用实际导出的图片格式。图标、按钮等素材可按实际外观在浅深模式间共享。
+7. 图片路径统一使用 assets/文件名，素材直接放在 assets 目录中。light、dark 两组各自设置四页背景模式。整图布局用 image，分层装饰用 layered。分层模式下 .image 放底纹，各 layer 字段引用独立透明前景。theme.json 引用实际导出的图片格式。图标、按钮、透明装饰可在浅深模式间共享。
 8. 按本文协议生成 manifest.json、theme.json 和引用的所有素材，打包为 主题名称.jttheme。
 9. 书架和记录页顶部按钮使用 button.shelf.*、button.record.* 独立字段。每张透明 PNG／WebP 包含完整图标和底板。浅深模式及搜索展开、书房概览展开／收起、已选分组、视图切换、编辑／完成／锁定等状态按字段表分别制作。相同外观的状态可引用同一素材。
 10. 提供可下载的 .jttheme 文件、设计说明和手机导入步骤。设计说明逐页列出场景、构图、浅深素材路径与背景参数，说明四个 Tab 各自的视觉特点。
-11. 按本文“当前页面排版”安排素材留白，保留 App 的标题、书籍、卡片、统计和播控区域。字号、行高、间距、圆角、列数与页面结构沿用当前 App；主题 JSON 使用完整字段表中的现有键。页面文字与交互控件由 App 绘制，背景图片负责场景、纹理和装饰。
+11. 整图模式的 heroHeight 为 0 时使用默认布局，正值开启插画布局。分层装饰由页面组件安排占位。按本文“当前页面排版”安排素材留白。主题 JSON 使用完整字段表中的现有键，页面文字与交互控件由 App 绘制。
 12. 背景采用等比铺满与裁剪，分别考虑窄窗、宽窗和横向窗口的可见区域。头图风格在成品素材内完成向下渐变至纯色，背景底色与渐变终点配合。播放器采用白色前景，浅深两套背景都为标题和播控保留清晰区域。
 13. 阅读图片使用 background.reader.image，浅深素材分别写入 light、dark；需要保留现有纸张时填写空字符串。图片按阅读器实际配色选择，居中等比铺满，叠加已有阅读蒙层。阅读正文、字号和配色由阅读设置管理，个人阅读图片优先。设计时为连续正文、章节标题和页眉页脚留出清晰区域。
 14. 书房文件夹通过 folder.* 的 11 个字段配置背板、前盖和配色。分层素材分别填入 backImage、frontImage，字母与箭头由 App 叠加；图片留空沿用组件造型，颜色留空沿用分组配色与套装文字色。
@@ -73,7 +73,7 @@ Tab 图标：[例如：首页、书架、记录、我的，透明底简洁双态
 | 记录 `record` | 山间步道／星夜山路；石阶引导视线，统计与足迹区域使用平缓纹理 | `assets/background-record-light.png` | `assets/background-record-dark.png` |
 | 我的 `profile` | 静谧庭院／夜色庭院；树影与长椅环绕，账号与功能区域保持简洁 | `assets/background-profile-light.png` | `assets/background-profile-dark.png` |
 
-在 `light` 和 `dark` 中分别填写四页完整的 `background.页面.*` 参数，四页的 `mode` 均使用 `"image"`。每个 `.image` 引用该页、该模式的专属成品；`.color`、`.veil`、`.blur`、`.positionX`、`.positionY`、`.scale` 依据对应画面设置。八张成品随主题包一并交付。
+在 `light` 和 `dark` 中分别填写四页的 `background.页面.*` 参数。整图模式使用 `"image"`，每个 `.image` 引用对应成品，按画面设置颜色、蒙层、模糊、位置和缩放。分层模式使用 `"layered"`，参见下文的分层装饰布局。
 
 `background.common.*` 保留通用背景配置；四页独立效果由各自的 `background.home.*`、`background.shelf.*`、`background.record.*`、`background.profile.*` 决定。播放器继续使用 `background.player.*` 单独配置。
 
@@ -90,6 +90,31 @@ Tab 图标：[例如：首页、书架、记录、我的，透明底简洁双态
 三端在“页面背景 → 阅读”选择浅深图片，并通过“阅读”预览查看连续正文上的效果。预览采用浅色羊皮纸／深色夜间配色与 35% 蒙层，实际阅读采用用户当前设置。素材宜使用低对比纸纹或轻量边缘装饰，为章节标题、连续正文和页眉页脚保留平缓区域，并考虑横向窗口的居中裁剪。
 
 ## 当前页面排版
+
+### 分层装饰布局
+
+四个主页面各自选择 `layered`。`image` 放置低对比全屏底纹或边角装饰，画布按窗口宽高铺开。`color` 提供底色，`veil` 只覆盖环境背景。前景采用透明 WebP 或 PNG，贴近主体裁边，浅深两组可共用同一素材。横幅素材继续选 `image` 模式。
+
+首页和记录页分别提供 `layerLeft`、`layerCenter`、`layerRight`。两侧各占 23% 宽度，中央使用剩余宽度。书架提供 `layerCenter`。主景随内容滚动，高度取窗口宽度的 34%、高度的 22% 和 184vp 中的最小值，三处素材全部留空时高度为零。记录页由主景直接进入阅听足迹，隐藏简听一语、累计和连续阅听、近七日阅听及图表按钮。书房隐藏日期、问候和天气图案，保留最近阅听与分组。
+
+我的页面将 `layerFrame` 头像框、`layerAvatar` 头像挂饰、`layerAccount` 账号右侧插画、`layerMember` 会员入口装饰放在账号卡内。头像框使用中心透明的正方形图，挂饰推荐 3∶2，账号插画推荐 4∶3，会员装饰推荐 1∶1。头像与插画一起滚动。
+
+### 默认布局与插画布局
+
+四个主页面分别设置 `background.<页面>.heroHeight`，浅深模式各自填写整数字符串 `"0"` 至 `"40"`。字段沿用版本 1。默认值 `"0"`、旧包省略字段、纯色与通用背景均使用默认排版，记录页直接显示统计图。下文常规排版尺寸按默认布局描述。
+
+独立图片模式 `image` 配合正值开启插画布局。数值表示从窗口顶部量到首个内容区的高度百分比，已包含状态栏和标题栏。实际起点取默认位置与目标位置中的较大值。以 880vp 高的窗口为例，书架填 `"34"`，分类栏起点约为 299vp，书籍接在分类栏下方。
+
+| 页面 | 横幅示例 | 主景下方的内容 |
+| --- | --- | --- |
+| `home` | `"28"` | 推荐页频道、轮播和分类随页头上移 |
+| `shelf` | `"34"` | 分类栏随列表上移，到标题下方吸顶。书房从主景下方开始 |
+| `record` | `"32"` | 每日一言居中，保留统计胶囊。右上角柱状图按钮展开或收起近七日图表 |
+| `profile` | `"34"` | 账号卡和菜单随页面上移 |
+
+宽高比达到 2∶1 的横图采用横幅布局。推荐 3∶1，参考尺寸 2048 × 683。标题栏和搜索区由 App 预留，横幅在标题栏下方和内容起点之间等比居中，四周使用页面底色，顶部 6% 和底部 10% 渐隐。将艺术字与主体放在中间区域，浅深色分别制作。横幅使用自动取景，缩放及焦点参数用于常规图片。分层版圣诞首页将 Merry Christmas 艺术字作为独立主景。
+
+其余插画按窗口宽度等比缩放，建议 `scale` 取 `"100"`、`blur` 和 `positionY` 取 `"0"`。图高小于窗口时，图片靠顶，最后 24% 渐变到该页 `color`。图高超过窗口时，`positionY` 调整取景。把视觉焦点放在标题按钮与内容起点之间，底部使用接近页面底色的纹理。宽窗请同时考虑纵向裁剪。
 
 书房文件夹使用 `folder.backImage` 和 `folder.frontImage` 两层图片。建议背板画布为 1000×740，前盖画布为 1000×422；透明 PNG／WebP 的轮廓与留白由素材表达。背板位于书封下方，前盖位于书封上方，前盖从主体高度的 43% 开始，占主体高度的 57%，随原展开动效旋转。素材按各自区域铺满，组件继续绘制字母与箭头；需要融入素材时可将 `folder.inkColor` 设为透明色。名称、数量、摘要保留在主体下方。
 
@@ -183,7 +208,7 @@ Tab 图标：[例如：首页、书架、记录、我的，透明底简洁双态
 
 ## 背景构图与裁剪
 
-### 图片怎样进入页面
+### 默认布局的图片怎样进入页面
 
 `ThemeBackdropComponent` 先按视口等比铺满图片，再叠加缩放、位置、模糊与蒙层。设视口为 `W × H`，图片原始尺寸为 `Iw × Ih`，模糊参数为 `b`，缩放百分比为 `s`，水平及垂直位置为 `px`、`py`，当前实现为：
 
@@ -305,7 +330,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
 | `light` | 数组 | 浅色字段，元素为 `{"key":"字段名","value":"字段值"}` |
 | `dark` | 数组 | 深色字段，格式与 `light` 相同 |
 
-`light` 与 `dark` 分别读取各自的字段。生成完整主题时，按后文 153 项表格分别填写两组，使用表中浅色值与深色值作为创作起点。每组内每个键保留一条，图片可按实际设计填入路径或空字符串。
+`light` 与 `dark` 分别读取各自的字段。生成完整主题时，按后文 170 项表格分别填写两组，使用表中浅色值与深色值作为创作起点。每组内每个键保留一条，图片可按实际设计填入路径或空字符串。
 
 所有字段项的 `value` 都是字符串，例如 `"40"`、`"true"`、`"0"`。顶层的 `schemaVersion` 使用数字。材质强度与底栏样式由 App 当前偏好管理；旧包携带的 `materialStyle`、`verticalBottomTabs` 在导入时忽略，再次导出时移除。
 
@@ -334,6 +359,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.home.image", "value": "assets/background-home-light.png" },
     { "key": "background.home.color", "value": "#F3F1E6" },
     { "key": "background.home.veil", "value": "20" },
+    { "key": "background.home.heroHeight", "value": "0" },
     { "key": "background.home.blur", "value": "0" },
     { "key": "background.home.positionX", "value": "50" },
     { "key": "background.home.positionY", "value": "40" },
@@ -342,6 +368,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.shelf.image", "value": "assets/background-shelf-light.png" },
     { "key": "background.shelf.color", "value": "#F0E8DA" },
     { "key": "background.shelf.veil", "value": "25" },
+    { "key": "background.shelf.heroHeight", "value": "0" },
     { "key": "background.shelf.blur", "value": "0" },
     { "key": "background.shelf.positionX", "value": "50" },
     { "key": "background.shelf.positionY", "value": "50" },
@@ -350,6 +377,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.record.image", "value": "assets/background-record-light.png" },
     { "key": "background.record.color", "value": "#EAF0E4" },
     { "key": "background.record.veil", "value": "25" },
+    { "key": "background.record.heroHeight", "value": "0" },
     { "key": "background.record.blur", "value": "0" },
     { "key": "background.record.positionX", "value": "50" },
     { "key": "background.record.positionY", "value": "55" },
@@ -358,6 +386,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.profile.image", "value": "assets/background-profile-light.png" },
     { "key": "background.profile.color", "value": "#F4EEDC" },
     { "key": "background.profile.veil", "value": "20" },
+    { "key": "background.profile.heroHeight", "value": "0" },
     { "key": "background.profile.blur", "value": "0" },
     { "key": "background.profile.positionX", "value": "50" },
     { "key": "background.profile.positionY", "value": "45" },
@@ -391,6 +420,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.home.image", "value": "assets/background-home-dark.png" },
     { "key": "background.home.color", "value": "#17231B" },
     { "key": "background.home.veil", "value": "25" },
+    { "key": "background.home.heroHeight", "value": "0" },
     { "key": "background.home.blur", "value": "0" },
     { "key": "background.home.positionX", "value": "50" },
     { "key": "background.home.positionY", "value": "40" },
@@ -399,6 +429,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.shelf.image", "value": "assets/background-shelf-dark.png" },
     { "key": "background.shelf.color", "value": "#282219" },
     { "key": "background.shelf.veil", "value": "30" },
+    { "key": "background.shelf.heroHeight", "value": "0" },
     { "key": "background.shelf.blur", "value": "0" },
     { "key": "background.shelf.positionX", "value": "50" },
     { "key": "background.shelf.positionY", "value": "50" },
@@ -407,6 +438,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.record.image", "value": "assets/background-record-dark.png" },
     { "key": "background.record.color", "value": "#192623" },
     { "key": "background.record.veil", "value": "30" },
+    { "key": "background.record.heroHeight", "value": "0" },
     { "key": "background.record.blur", "value": "0" },
     { "key": "background.record.positionX", "value": "50" },
     { "key": "background.record.positionY", "value": "55" },
@@ -415,6 +447,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
     { "key": "background.profile.image", "value": "assets/background-profile-dark.png" },
     { "key": "background.profile.color", "value": "#25251C" },
     { "key": "background.profile.veil", "value": "25" },
+    { "key": "background.profile.heroHeight", "value": "0" },
     { "key": "background.profile.blur", "value": "0" },
     { "key": "background.profile.positionX", "value": "50" },
     { "key": "background.profile.positionY", "value": "45" },
@@ -449,7 +482,7 @@ App 的 `ThemeEditorPreview` 使用简化缩略组件；网页与 Windows 使用
 - 包内所有 SVG 的根节点必须显式声明 `width`、`height` 和 `viewBox`。该要求覆盖浅深模式、常态与选中态的 Tab 图标及功能图标；宽高使用明确的正数，已有素材按下方尺寸修复示例补齐。
 - 图片格式转换通过实际渲染或编码完成，再同步修改字段引用和文件名。例如将首页浅色 SVG 插画栅格化为 PNG 后，字段填写 `assets/background-home-light.png`。
 - 图片字段为空字符串时使用基础套装或对应控件原有表现。选择图片背景时，同时填写对应的 `.image` 素材路径。
-- 四个主页面背景按页面与浅深模式分别提供，共八张独立成品。图标、顶部按钮等素材可根据实际外观在浅深模式间共享，分享包内放入两组字段实际引用的全部文件。
+- 四个主页面按页面与浅深模式分别配置，分层主题可共享底纹与前景。分享包内放入两组字段实际引用的全部文件。
 - 素材尺寸属于设计选择：Tab 和功能图标建议方形透明画布；页面背景重点考虑窗口裁剪；在线及本地默认书封建议竖版，播放器默认书封建议方形。主体位置可通过背景参数调整。
 
 ## 素材格式与绘制成本
@@ -502,12 +535,12 @@ HarmonyOS ImageKit 的 SVG 解码要求根节点显式设置 `width` 和 `height
 | 场景 | 可用模式 | 作用 |
 | --- | --- | --- |
 | 通用 | `theme` / `solid` / `image` | 采用基础套装背景、纯色或图片 |
-| 四个主页面 | `common` / `theme` / `solid` / `image` | 跟随通用，或单独采用基础套装、纯色、图片 |
+| 四个主页面 | `common` / `theme` / `solid` / `image` / `layered` | 跟随通用，或单独采用基础套装、纯色、图片、分层装饰 |
 | 播放器 | `cover` / `solid` / `image` | 跟随当前书封、纯色或自选图片 |
 
 页面选择 `common` 时，整组背景参数取自 `background.common.*`。页面的独立参数在选择 `solid` 或 `image` 时使用。`theme` 使用基础套装背景，并由其已接入的 `color.*` 字段参与配色。
 
-后文完整字段表保留编辑器的实际默认值，四个主页面的默认模式为 `"common"`。按本规范生成 AI 主题时，将浅深两组中的四个页面模式填写为 `"image"`，引用各页独立素材，并填写对应参数，以实现四页各异的背景。
+完整字段表保留编辑器的实际默认值，四个主页面的默认模式为 `"common"`。独立整图选 `"image"`，分层装饰选 `"layered"`。分层页面可以共用环境底纹，各页分别配置前景素材。
 
 | 参数 | 数值范围 | 含义 |
 | --- | --- | --- |
@@ -540,7 +573,7 @@ App 保留原有点击范围、菜单、搜索展开、长按和编辑逻辑，�
 
 `background.profileCard` 提供“我的”账号卡图片。`background.coverBackdrop` 控制首页与详情的书封氛围效果，播放器背景由 `background.player.*` 单独配置。
 
-## 完整字段表（153 项）
+## 完整字段表（170 项）
 
 表中浅色值与深色值来自制作器字段表，用于完整新主题的默认起点。它们表示编辑默认值；省略字段时，App 会按基础套装及对应控件的规则呈现。AI 交付时填齐两组字段，便于明确表达整个主题。
 
@@ -587,7 +620,7 @@ App 保留原有点击范围、菜单、搜索展开、长按和编辑逻辑，�
 | `color.detailMid` | 详情中部蒙层 | 颜色 | `"#CCF7F4EF"` | `"#CC161719"` |
 | `color.detailBottom` | 详情底部 | 颜色 | `"#F7F4EF"` | `"#161719"` |
 
-### 页面背景（43 项）
+### 页面背景（58 项）
 
 | 字段 key | 中文含义 | 格式或取值 | 浅色默认值 | 深色默认值 |
 | --- | --- | --- | --- | --- |
@@ -599,34 +632,49 @@ App 保留原有点击范围、菜单、搜索展开、长按和编辑逻辑，�
 | `background.common.positionX` | 通用水平位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.common.positionY` | 通用垂直位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.common.scale` | 通用缩放 | `"100"`–`"180"` | `"100"` | `"100"` |
-| `background.home.mode` | 首页背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 | `"common"` | `"common"` |
+| `background.home.mode` | 首页背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 / `"layered"` 分层装饰 | `"common"` | `"common"` |
 | `background.home.image` | 首页图片 | 图片 | `""` | `""` |
+| `background.home.layerLeft` | 首页 · 左景 | 透明图片 | `""` | `""` |
+| `background.home.layerCenter` | 首页 · 主景 | 透明图片 | `""` | `""` |
+| `background.home.layerRight` | 首页 · 右景 | 透明图片 | `""` | `""` |
 | `background.home.color` | 首页底色 | 颜色 | `"#F7F4EF"` | `"#161719"` |
 | `background.home.veil` | 首页蒙层 | `"0"`–`"90"` | `"0"` | `"0"` |
+| `background.home.heroHeight` | 首页主景高度（%） | `"0"`–`"40"` | `"0"` | `"0"` |
 | `background.home.blur` | 首页模糊 | `"0"`–`"60"` | `"0"` | `"0"` |
 | `background.home.positionX` | 首页水平位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.home.positionY` | 首页垂直位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.home.scale` | 首页缩放 | `"100"`–`"180"` | `"100"` | `"100"` |
-| `background.shelf.mode` | 书架背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 | `"common"` | `"common"` |
+| `background.shelf.mode` | 书架背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 / `"layered"` 分层装饰 | `"common"` | `"common"` |
 | `background.shelf.image` | 书架图片 | 图片 | `""` | `""` |
+| `background.shelf.layerCenter` | 书架 · 主景 | 透明图片 | `""` | `""` |
 | `background.shelf.color` | 书架底色 | 颜色 | `"#F7F4EF"` | `"#161719"` |
 | `background.shelf.veil` | 书架蒙层 | `"0"`–`"90"` | `"0"` | `"0"` |
+| `background.shelf.heroHeight` | 书架主景高度（%） | `"0"`–`"40"` | `"0"` | `"0"` |
 | `background.shelf.blur` | 书架模糊 | `"0"`–`"60"` | `"0"` | `"0"` |
 | `background.shelf.positionX` | 书架水平位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.shelf.positionY` | 书架垂直位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.shelf.scale` | 书架缩放 | `"100"`–`"180"` | `"100"` | `"100"` |
-| `background.record.mode` | 记录背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 | `"common"` | `"common"` |
+| `background.record.mode` | 记录背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 / `"layered"` 分层装饰 | `"common"` | `"common"` |
 | `background.record.image` | 记录图片 | 图片 | `""` | `""` |
+| `background.record.layerLeft` | 记录 · 左景 | 透明图片 | `""` | `""` |
+| `background.record.layerCenter` | 记录 · 主景 | 透明图片 | `""` | `""` |
+| `background.record.layerRight` | 记录 · 右景 | 透明图片 | `""` | `""` |
 | `background.record.color` | 记录底色 | 颜色 | `"#F7F4EF"` | `"#161719"` |
 | `background.record.veil` | 记录蒙层 | `"0"`–`"90"` | `"0"` | `"0"` |
+| `background.record.heroHeight` | 记录主景高度（%） | `"0"`–`"40"` | `"0"` | `"0"` |
 | `background.record.blur` | 记录模糊 | `"0"`–`"60"` | `"0"` | `"0"` |
 | `background.record.positionX` | 记录水平位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.record.positionY` | 记录垂直位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.record.scale` | 记录缩放 | `"100"`–`"180"` | `"100"` | `"100"` |
-| `background.profile.mode` | 我的背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 | `"common"` | `"common"` |
+| `background.profile.mode` | 我的背景 | `"common"` 跟随通用 / `"theme"` 跟随基础套装 / `"solid"` 纯色 / `"image"` 图片 / `"layered"` 分层装饰 | `"common"` | `"common"` |
 | `background.profile.image` | 我的图片 | 图片 | `""` | `""` |
+| `background.profile.layerFrame` | 我的 · 头像框 | 透明图片 | `""` | `""` |
+| `background.profile.layerAvatar` | 我的 · 头像挂饰 | 透明图片 | `""` | `""` |
+| `background.profile.layerAccount` | 我的 · 账号右侧 | 透明图片 | `""` | `""` |
+| `background.profile.layerMember` | 我的 · 会员装饰 | 透明图片 | `""` | `""` |
 | `background.profile.color` | 我的底色 | 颜色 | `"#F7F4EF"` | `"#161719"` |
 | `background.profile.veil` | 我的蒙层 | `"0"`–`"90"` | `"0"` | `"0"` |
+| `background.profile.heroHeight` | 我的主景高度（%） | `"0"`–`"40"` | `"0"` | `"0"` |
 | `background.profile.blur` | 我的模糊 | `"0"`–`"60"` | `"0"` | `"0"` |
 | `background.profile.positionX` | 我的水平位置 | `"0"`–`"100"` | `"50"` | `"50"` |
 | `background.profile.positionY` | 我的垂直位置 | `"0"`–`"100"` | `"50"` | `"50"` |
@@ -650,7 +698,7 @@ App 保留原有点击范围、菜单、搜索展开、长按和编辑逻辑，�
 | `tab.normalColor` | Tab 常态颜色 | 颜色 | `"#77736D"` | `"#B0ABA3"` |
 | `tab.selectedColor` | Tab 选中颜色 | 颜色 | `"#C4475B"` | `"#EF8DA0"` |
 
-### 顶部按钮（25 项）
+### 顶部按钮（27 项）
 
 全部为图片字段，浅深默认值均为 `""`。填写包内透明图片路径，主工具栏与分组面板的用途见前文。
 
@@ -677,6 +725,8 @@ App 保留原有点击范围、菜单、搜索展开、长按和编辑逻辑，�
 | `button.record.filter` | 记录内容筛选 | 图片 | `""` | `""` |
 | `button.record.filterActive` | 记录内容已筛选 | 图片 | `""` | `""` |
 | `button.record.excerpt` | 记录摘录 | 图片 | `""` | `""` |
+| `button.record.chart` | 近七日柱状图收起 | 图片 | `""` | `""` |
+| `button.record.chartActive` | 近七日柱状图展开 | 图片 | `""` | `""` |
 | `button.record.history` | 记录历史 | 图片 | `""` | `""` |
 | `button.record.edit` | 记录编辑 | 图片 | `""` | `""` |
 | `button.record.done` | 记录编辑完成 | 图片 | `""` | `""` |

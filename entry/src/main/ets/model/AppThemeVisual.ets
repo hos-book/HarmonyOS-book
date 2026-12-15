@@ -30,6 +30,8 @@ export enum ThemeButtonRole {
   RecordFilterActive = 'button.record.filterActive',
   RecordExcerpt = 'button.record.excerpt',
   RecordHistory = 'button.record.history',
+  RecordChart = 'button.record.chart',
+  RecordChartActive = 'button.record.chartActive',
   RecordEdit = 'button.record.edit',
   RecordDone = 'button.record.done',
   RecordLocked = 'button.record.locked'
@@ -43,7 +45,8 @@ export const THEME_BUTTON_ROLES: ThemeButtonRole[] = [
   ThemeButtonRole.ShelfViewCollection, ThemeButtonRole.ShelfViewGrid, ThemeButtonRole.ShelfAdd,
   ThemeButtonRole.ShelfExpand, ThemeButtonRole.ShelfCollapse, ThemeButtonRole.ShelfClose,
   ThemeButtonRole.RecordBack, ThemeButtonRole.RecordFilter, ThemeButtonRole.RecordFilterActive,
-  ThemeButtonRole.RecordExcerpt, ThemeButtonRole.RecordHistory, ThemeButtonRole.RecordEdit,
+  ThemeButtonRole.RecordExcerpt, ThemeButtonRole.RecordHistory, ThemeButtonRole.RecordChart,
+  ThemeButtonRole.RecordChartActive, ThemeButtonRole.RecordEdit,
   ThemeButtonRole.RecordDone, ThemeButtonRole.RecordLocked
 ];
 

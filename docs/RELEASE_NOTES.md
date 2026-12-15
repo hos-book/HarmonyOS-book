@@ -1,3 +1,59 @@
+# 1.1.45 更新日志（2026-12-16）
+
+1. 优化底层架构与运行效率，提升使用体验。
+2. 美化主题样式，完善深浅色视觉表现。
+3. 调整页面布局与交互细节，统一界面风格。
+
+## 发布配置
+
+- 依据用户确认，使用当前代码构建；版本代码：1055001，构建号：1。
+- 审核备注：去除 AI 功能，去除联网功能。
+- 用户指定的发布声明：AI 服务选择“否”，按单机应用填写服务器相关选项。
+- 使用现有发布签名及 Release SDK 26.0.0.105。
+- 本次提交覆盖应用源码、正式资源、许可证、插件定义及文档；设计过程文件和模型分发包保留本地。
+
+## 发布进度
+
+- Release APP 构建成功，耗时 2 分 59.417 秒；采用 `product=release`、`buildMode=release`。
+- 包内版本为 1.1.45 / 1055001 / 1，`debug=false`、`apiReleaseType=Release`，SDK 为 26.0.0.105；兼容 API 20、目标 API 26。
+- 发布包及版本元数据保存于 `artifacts/releases/1.1.45-1055001/`。
+- 通过 ego 浏览器上传并选择本版发布包，平台显示软件包已达标，大小为 60.05 MB。
+- 正式版本已确认提交，版本 ID 为 `2095756618560970496`，平台显示“预审中”；审核通过后立即上架。
+- 邀测已确认提交，版本 ID 为 `2106210842100955264`；重新进入后显示只读预审提示，列表状态仍为“准备提交”，平台继续处理。
+- 邀测覆盖简听外部体验 411 人、内测组 2 人，共 413 人；发送测试通知选择“是”，上架自检选择“关闭”。
+- 测试期为北京时间 2026-12-16 00:26:45 至 2026-12-23 00:26:45。
+- 邀测和正式版均填写“去除 AI 功能，去除联网功能。”；正式版 AI 声明选择“否”，APP 类型选择单机。
+- 邀测沿用“简听隐私政策”托管声明；正式版本保留既有发布地区与展示素材。
+
+---
+
+# 1.1.44 更新日志（2026-12-15）
+
+本次更新聚焦书籍封面、详情页排版与主题个性化。
+
+1. 首页、搜索、书架和详情等页面换上立体书封，加入书脊光影与纸页层次。点开书籍和返回列表时，封面比例与圆角保持一致。
+2. 书籍详情分开展示评分、连载状态和篇幅，阅读、播放与收藏按钮采用统一的光感效果。续读或续听时，长章节名会滚动展示，两端渐隐。
+3. 新增「圣诞快乐」主题，搭配节日插画和星形播放滑块。书架的网格、列表和合集都能展示整行插画，随书单一起滚动。
+4. 制作主题时，可分别调整首页、书架、阅听记录和「我的」页面的插画高度，浅色与深色模式可独立设置。
+5. 新增四款声波桌面图标，四条声波和五条声波样式各有深浅两种配色。
+
+## 发布配置
+
+- 版本代码：1054001，构建号：1；使用 Release SDK 26.0.0.105、现有发布签名及会员购买配置。
+- 邀测覆盖全部现有测试组，开启平台发布通知，关闭上架自检及自检报告通知，选择即刻生效，测试期为 7 天。
+
+## 构建与邀测记录
+
+- Release APP 构建成功，耗时 4 分 2.906 秒，采用 `product=release`、`buildMode=release`。
+- 邀测版本 ID：`2106016375553175872`，创建时设置 `onshelfSelfDetect=0`。
+- 软件包 ID：`2106017375970182848`，解析完成（`successStatus=0`）。邀测已提交审核（`ret.code=0`），提交后平台返回 1.1.44 / 1054001，状态码为 4。
+- 简听外部体验 411 人、内测组 2 人，两组均为 `bind=1`，版本与测试任务均为 `needNotify=1`。通知随平台发布流程发送，实际送达以平台结果为准。
+- 已写入五条更新说明，设置 `onshelfSelfDetect=0`、`onshelfSelfDetectNotice=0`。平台查询结果为本版本暂无自检任务。
+- 测试期为北京时间 2026-12-15 18:02:04 至 2026-12-22 18:02:04。[打开本版邀测](https://appgallery.huawei.com/apptest/join/af9fadb00d6e5b7565515bcab30d6195)。
+- 发布参考：[构建技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/04-tools/deveco/deveco-studio-hvigor/SKILL.md)、[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)、[版本接口说明](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/commands/test.md)。
+
+---
+
 # 1.1.43 更新日志（2026-12-14）
 
 本次更新聚焦全文搜索、播放衔接、主题制作与个人页面体验。

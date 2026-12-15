@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+<mask id="mk" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+<rect width="1024" height="1024" fill="#000"/><g fill="#FFF">
+<rect x="262" y="525" width="136" height="186" rx="68"/>
+<rect x="444" y="420" width="136" height="400" rx="68"/>
+<rect x="626" y="315" width="136" height="400" rx="68"/>
+<rect x="808" y="424" width="136" height="186" rx="68"/></g></mask>
+<linearGradient id="wave" gradientUnits="userSpaceOnUse" x1="0" y1="315" x2="0" y2="820">
+<stop offset="0" stop-color="#FFD9B8"/><stop offset="0.26" stop-color="#A8E39C"/>
+<stop offset="0.52" stop-color="#6FD6C4"/><stop offset="0.76" stop-color="#6E9BE8"/>
+<stop offset="1" stop-color="#9B72D8"/></linearGradient>
+<linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#FFF" stop-opacity="0.55"/>
+<stop offset="0.5" stop-color="#FFF" stop-opacity="0.10"/>
+<stop offset="1" stop-color="#FFF" stop-opacity="0"/></linearGradient>
+<radialGradient id="peach" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#FFC9A8" stop-opacity="0.30"/><stop offset="1" stop-color="#FFC9A8" stop-opacity="0"/></radialGradient>
+<radialGradient id="mint" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#A8E39C" stop-opacity="0.30"/><stop offset="1" stop-color="#A8E39C" stop-opacity="0"/></radialGradient>
+<radialGradient id="viol" cx="0.5" cy="0.5" r="0.5">
+<stop offset="0" stop-color="#9B72D8" stop-opacity="0.32"/><stop offset="1" stop-color="#9B72D8" stop-opacity="0"/></radialGradient>
+<linearGradient id="iris" x1="0" y1="1" x2="1" y2="0">
+<stop offset="0" stop-color="#FFD9B8"/><stop offset="0.30" stop-color="#A8E39C"/>
+<stop offset="0.62" stop-color="#6FD6C4"/><stop offset="1" stop-color="#9B72D8"/></linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="0.4" y2="1">
+<stop offset="0" stop-color="#101014"/><stop offset="1" stop-color="#0B0B0E"/></linearGradient>
+<filter id="halo" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="26"/></filter>
+<filter id="f4" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2"/></filter>
+<filter id="gn" x="0" y="0" width="100%" height="100%">
+<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="3" stitchTiles="stitch"/>
+<feColorMatrix type="saturate" values="0"/></filter>
+</defs>
+<rect width="1024" height="1024" rx="231" fill="url(#bg)"/>
+<g transform="translate(512,512) scale(1.15) translate(-603,-568)">
+<g filter="url(#halo)" fill="url(#iris)" opacity="0.42">
+<rect x="262" y="525" width="136" height="186" rx="68"/>
+<rect x="444" y="420" width="136" height="400" rx="68"/>
+<rect x="626" y="315" width="136" height="400" rx="68"/>
+<rect x="808" y="424" width="136" height="186" rx="68"/></g>
+<g mask="url(#mk)">
+<rect width="1024" height="1024" fill="url(#wave)" opacity="0.94"/>
+<rect width="1024" height="1024" fill="url(#sheen)"/>
+<ellipse cx="340" cy="430" rx="300" ry="240" fill="url(#peach)"/>
+<ellipse cx="600" cy="700" rx="340" ry="260" fill="url(#mint)"/>
+<ellipse cx="870" cy="560" rx="320" ry="270" fill="url(#viol)"/></g>
+<g mask="url(#mk)">
+<g fill="none" stroke="#FFF" stroke-opacity="0.50" stroke-width="8" filter="url(#f4)">
+<rect x="262" y="525" width="136" height="186" rx="68"/>
+<rect x="444" y="420" width="136" height="400" rx="68"/>
+<rect x="626" y="315" width="136" height="400" rx="68"/>
+<rect x="808" y="424" width="136" height="186" rx="68"/></g></g></g>
+<rect width="1024" height="1024" filter="url(#gn)" opacity="0.042"/>
+</svg>

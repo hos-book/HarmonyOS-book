@@ -1,8 +1,10 @@
 # AI 多角色朗读
 
+在“我的 → 本地模型管理”点右上角导入图标，选择 [role-speech.jtplugin](../plugins/role-speech.jtplugin)，在新出现的插件行开启开关。包内提供角色识别、音色匹配和重新配音的提示词，词元配置可从角色设置页独立打开。关闭或卸载插件后，普通朗读继续可用，保存的角色与声音绑定继续保留。
+
 “已识别书籍”按角色记录最近保存时间倒序展示，最新识别、重新识别或调整配音的书籍排在顶部。排序使用现有角色文件的修改时间，并沿用保存后的更新通知刷新列表。
 
-入口为阅读器菜单 → 角色配音，或“我的 → 阅听设置 → 多角色朗读”。设置首页在启用开关旁提供圆形感叹号，点击查看识别方式、正文发送范围和按书保存的说明；模型名称可进入既有 AI 配置页。下方展示已识别书籍及角色数量，点击书籍进入保存的旁白、默认对白和人物音色分配，可继续编辑、试听和保存。书籍右侧常驻删除图标，点击后清除该书的角色识别记录与音色分配，书架原书继续保留；后续多角色朗读时重新识别。页面底部仅保留识别进行中与错误状态。阅读器入口直接展示本书配音面板。启用状态全局保存，角色与音色按书保存；新保存的角色文件包含书名，旧记录从现有书籍资料读取书名。
+入口为阅读器菜单 → 角色配音，或“我的 → 阅听设置 → 智能多角色朗读”。设置首页在启用开关旁提供圆形感叹号，点击查看识别方式、正文发送范围和按书保存的说明；模型名称可进入既有 AI 配置页。下方展示已识别书籍及角色数量，点击书籍进入保存的旁白、默认对白和人物音色分配，可继续编辑、试听和保存。书籍右侧常驻删除图标，点击后清除该书的角色识别记录与音色分配，书架原书继续保留；后续多角色朗读时重新识别。页面底部仅保留识别进行中与错误状态。阅读器入口直接展示本书配音面板。启用状态全局保存，角色与音色按书保存；新保存的角色文件包含书名，旧记录从现有书籍资料读取书名。
 
 书籍列表沿用 ArkUI V2、`ListDataSource` 与书籍 ID 稳定键，说明通过当前 UIContext 弹出。实现参考已读取的在线 [ArkTS 类声明](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-knowledge-retriever/docs/ArkTS-Language-Guide/02-Basic-Syntax/classes.md)、[LazyForEach 指南](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-knowledge-retriever/references/knowledges/09-rendering/arkts-rendering-control-lazyforeach.md)及[弹窗指南](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-knowledge-retriever/references/knowledges/08-dialog-menu/dialog/arkts-fixed-style-dialogs.md)。书籍条目采用紧凑布局，打开书籍与删除按钮分别处理点击。
 

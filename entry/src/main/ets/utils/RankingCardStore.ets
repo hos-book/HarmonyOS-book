@@ -29,16 +29,14 @@ export class RankingCardStore {
   @Trace topBoundary: number = 0;
   hostTop: number = 0;
   book: RankingBook = new RankingBook();
-  platform: Resource = $r('app.string.ranking_home');
   origin: CardOrigin = new CardOrigin(0, 0, 88);
   baseCx: number = 0;
   baseCy: number = 0;
   actions: RankingCardActions = new RankingCardActions();
 
-  open(book: RankingBook, platform: Resource, origin: CardOrigin, baseCx: number, baseCy: number,
+  open(book: RankingBook, origin: CardOrigin, baseCx: number, baseCy: number,
     actions: RankingCardActions): void {
     this.book = book;
-    this.platform = platform;
     this.origin = origin;
     this.baseCx = baseCx;
     this.baseCy = baseCy;

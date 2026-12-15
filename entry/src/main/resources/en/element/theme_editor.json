@@ -181,6 +181,14 @@
       "value": "Record excerpt"
     },
     {
+      "name": "theme_field_button_record_chart",
+      "value": "Reading chart · collapsed"
+    },
+    {
+      "name": "theme_field_button_record_chartActive",
+      "value": "Reading chart · expanded"
+    },
+    {
       "name": "theme_field_button_record_history",
       "value": "Record history"
     },
@@ -421,6 +429,10 @@
       "value": "Home page mask"
     },
     {
+      "name": "theme_field_background_home_heroHeight",
+      "value": "Home artwork height (%, 0 for default layout)"
+    },
+    {
       "name": "theme_field_background_home_blur",
       "value": "Home page blurry"
     },
@@ -467,6 +479,10 @@
     {
       "name": "theme_field_background_shelf_veil",
       "value": "Bookshelf cladding"
+    },
+    {
+      "name": "theme_field_background_shelf_heroHeight",
+      "value": "Shelf artwork height (%, 0 for default layout)"
     },
     {
       "name": "theme_field_background_shelf_blur",
@@ -517,6 +533,10 @@
       "value": "Record mask"
     },
     {
+      "name": "theme_field_background_record_heroHeight",
+      "value": "Record artwork height (%, 0 for default layout)"
+    },
+    {
       "name": "theme_field_background_record_blur",
       "value": "Records are vague"
     },
@@ -563,6 +583,10 @@
     {
       "name": "theme_field_background_profile_veil",
       "value": "My mask"
+    },
+    {
+      "name": "theme_field_background_profile_heroHeight",
+      "value": "Profile artwork height (%, 0 for default layout)"
     },
     {
       "name": "theme_field_background_profile_blur",
@@ -955,6 +979,54 @@
     {
       "name": "theme_editor_copy_mode",
       "value": "Copy to another schema"
+    },
+    {
+      "name": "theme_mode_layered",
+      "value": "Layered artwork"
+    },
+    {
+      "name": "theme_field_background_home_layerLeft",
+      "value": "Home left artwork"
+    },
+    {
+      "name": "theme_field_background_home_layerCenter",
+      "value": "Home center artwork"
+    },
+    {
+      "name": "theme_field_background_home_layerRight",
+      "value": "Home right artwork"
+    },
+    {
+      "name": "theme_field_background_shelf_layerCenter",
+      "value": "Shelf center artwork"
+    },
+    {
+      "name": "theme_field_background_record_layerLeft",
+      "value": "Record left artwork"
+    },
+    {
+      "name": "theme_field_background_record_layerCenter",
+      "value": "Record center artwork"
+    },
+    {
+      "name": "theme_field_background_record_layerRight",
+      "value": "Record right artwork"
+    },
+    {
+      "name": "theme_field_background_profile_layerFrame",
+      "value": "Profile avatar frame"
+    },
+    {
+      "name": "theme_field_background_profile_layerAvatar",
+      "value": "Profile avatar accessory"
+    },
+    {
+      "name": "theme_field_background_profile_layerAccount",
+      "value": "Profile account artwork"
+    },
+    {
+      "name": "theme_field_background_profile_layerMember",
+      "value": "Profile membership accessory"
     }
   ]
 }

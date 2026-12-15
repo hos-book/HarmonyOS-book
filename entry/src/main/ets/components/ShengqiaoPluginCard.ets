@@ -12,6 +12,7 @@ import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme
 export struct ShengqiaoPluginCard {
   @Param navStack: NavPathStack = new NavPathStack();
   @Param blocked: boolean = false;
+  @Event onImport: () => void = () => {};
   @Event onChanging: (changing: boolean) => void = () => {};
   @Local expanded: boolean = false;
   @Local state: ShengqiaoState = ShengqiaoPluginService.instance.state;
@@ -35,11 +36,9 @@ export struct ShengqiaoPluginCard {
     try {
       const speech = TextToSpeechService.getInstance();
       await speech.initialize(sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(context)));
-      if (action === 'import') {
-        if (!await this.plugin.pick(sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(context)))) return;
-      } else if (action === 'remove') await this.plugin.remove();
+      if (action === 'remove') await this.plugin.remove();
       else await this.plugin.setActive(active);
-      await speech.refreshShengqiaoVoices(action === 'import');
+      await speech.refreshShengqiaoVoices(false);
     } catch (_error) {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.shengqiao_operation_failed') });
     } finally { this.onChanging(false); }
@@ -71,21 +70,28 @@ export struct ShengqiaoPluginCard {
   }
 
   build() {
+    if (this.state.installed) {
+      this.installedCard()
+    }
+  }
+
+  @Builder
+  private installedCard() {
     Column() {
       ModelManagementRow({ itemId: 'shengqiao', label: $r('app.string.shengqiao_title'), grouped: true,
         blocked: this.blocked || !this.state.ready || this.state.busy || this.state.testing,
-        removable: this.state.installed, showSwitch: true, switchEnabled: this.state.installed,
+        removable: true, showSwitch: true, switchEnabled: true,
         active: this.state.active, expandable: true, expanded: this.expanded,
-        importLabel: this.state.installed ? $r('app.string.comic_plugin_replace') : $r('app.string.comic_plugin_import'),
-        onInfo: (): void => this.info(), onImport: (): void => { this.change('import'); },
+        importLabel: $r('app.string.comic_plugin_replace'),
+        onInfo: (): void => this.info(), onImport: (): void => { this.onImport(); },
         onRemove: (): void => this.confirmRemove(),
         onActive: (active: boolean): void => { if (active !== this.state.active) this.change('active', active); },
         onExpand: (): void => { this.expanded = !this.expanded; } })
       if (this.expanded) {
         Column() {
           Divider().strokeWidth(0.5).color(AppTheme.Divider)
-          Text(this.state.installed ? $r('app.string.shengqiao_installed', this.state.version, this.state.voiceCount) :
-            $r('app.string.comic_plugin_missing')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+          Text($r('app.string.shengqiao_installed', this.state.version, this.state.voiceCount))
+            .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
             .width('100%').padding({ top: AppSpace.Xxs, bottom: AppSpace.Xxs })
           Button({ type: ButtonType.Normal }) {
             Row({ space: AppSpace.Sm }) {
@@ -95,7 +101,7 @@ export struct ShengqiaoPluginCard {
               SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary])
             }.width('100%')
           }.width('100%').height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(AppRadius.Sm)
-            .enabled(this.state.installed && !this.blocked && !this.state.busy && !this.state.testing)
+            .enabled(!this.blocked && !this.state.busy && !this.state.testing)
             .onClick((): void => { this.navStack.pushPathByName('shengqiaoAccount', null); })
           Button({ type: ButtonType.Normal }) {
             Row({ space: AppSpace.Sm }) {

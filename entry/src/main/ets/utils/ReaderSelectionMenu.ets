@@ -1,4 +1,5 @@
 import { GeneralSettings } from '../model/GeneralSettings';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { ReaderSelectionSettings } from '../model/ReaderSelectionSettings';
 
 /** 阅读操作优先，系统翻译、字典保留原始身份与处理链路。 */
@@ -50,12 +51,15 @@ export class ReaderSelectionMenu {
     items.push({ content: $r('app.string.reader_excerpt_save'),
       icon: $r('app.media.reader_menu_excerpt'),
       id: TextMenuItemId.of(ReaderSelectionMenu.EXCERPT) });
-    items.push({ content: $r('app.string.reader_ai_summarize'), icon: $r('app.media.reader_menu_summary'),
-      id: TextMenuItemId.of(ReaderSelectionMenu.SUMMARIZE) });
+    const assistant = ReadingPluginService.instance.jianjian.active;
+    if (assistant) {
+      items.push({ content: $r('app.string.reader_ai_summarize'), icon: $r('app.media.reader_menu_summary'),
+        id: TextMenuItemId.of(ReaderSelectionMenu.SUMMARIZE) });
+    }
     items.push(...system.filter((item: TextMenuItem): boolean => ReaderSelectionMenu.isTranslation(item)));
     const dictionaries = system.filter((item: TextMenuItem): boolean => ReaderSelectionMenu.isDictionary(item));
     if (dictionaries.length > 0) items.push(...dictionaries);
-    else items.push({ content: $r('app.string.reader_ai_dictionary'),
+    else if (assistant) items.push({ content: $r('app.string.reader_ai_dictionary'),
       icon: $r('app.media.reader_menu_dictionary'),
       id: TextMenuItemId.of(ReaderSelectionMenu.DICTIONARY) });
     items.push(...system.filter((item: TextMenuItem): boolean =>

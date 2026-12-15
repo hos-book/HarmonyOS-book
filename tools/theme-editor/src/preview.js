@@ -22,6 +22,7 @@ const folderResources = {
   dark: new Map(darkResources.color.map(item => [item.name, item.value]))
 };
 const buttonSymbols = {
+  chart: 'histogram', chartActive: 'histogram',
   search: 'magnifyingglass', searchActive: 'magnifyingglass', filter: 'filter', filterActive: 'filter',
   overviewExpand: 'chevron_down', overviewCollapse: 'chevron_up',
   group: 'folder', groupActive: 'folder', groupManage: 'folder', import: 'doc_text_badge_arrow_up',
@@ -49,7 +50,9 @@ function picture(src, className, alt = '') {
 function symbol(name, className = '') {
   const icon = el('span', `hm-symbol ${className}`);
   icon.setAttribute('aria-hidden', 'true');
-  if (name === 'shelf' || name === 'filter') {
+  if (name === 'histogram') {
+    icon.style.cssText = 'display:inline-block;width:1em;height:1em;background:linear-gradient(currentColor 0 0) 8% 90%/19% 47% no-repeat,linear-gradient(currentColor 0 0) 50% 80%/19% 88% no-repeat,linear-gradient(currentColor 0 0) 92% 88%/19% 65% no-repeat';
+  } else if (name === 'shelf' || name === 'filter') {
     icon.classList.add('vector-symbol');
     icon.style.maskImage = `url("${name === 'shelf' ? shelfSymbol : filterSymbol}")`;
   } else {
@@ -69,6 +72,9 @@ export function renderDevice(context) {
   const value = key => context.value(key, colorMode);
   const color = key => cssColor(value(`color.${key}`));
   const asset = key => context.assetUrl(value(key));
+  const layered = scenes.includes(scene) && value(`background.${scene}.mode`) === 'layered';
+  const hero = scenes.includes(scene) && value(`background.${scene}.mode`) === 'image' &&
+    asset(`background.${scene}.image`) ? Number(value(`background.${scene}.heroHeight`)) : 0;
   const edit = (element, key) => hook(element, key, colorMode);
   const phone = el('div', `app-preview ${colorMode} scene-${scene} bar-${barLayout}`);
   phone.style.width = `${width}px`;
@@ -132,21 +138,36 @@ export function renderDevice(context) {
       }
     } else {
       layer.style.background = cssColor(value(prefix + 'color'));
-      const source = mode === 'image' ? asset(prefix + 'image') :
+      const source = mode === 'image' || layered ? asset(prefix + 'image') :
         mode === 'cover' ? asset('cover.playerPlaceholder') || appIcon : '';
       const blur = Number(value(prefix + 'blur'));
       if (source) {
         const image = picture(source, 'backdrop-image');
         image.addEventListener('load', () => {
+          if (layered) {
+            Object.assign(image.style, { width: '100%', height: '100%', left: '0', top: '0', objectFit: 'fill' });
+            return;
+          }
           const bleed = mode === 'image' ? blur * 4 : 0;
-          const scale = Math.max((width + bleed) / image.naturalWidth, (height + bleed) / image.naturalHeight) *
+          const widthScale = (width + bleed) / image.naturalWidth;
+          if (hero && image.naturalWidth >= image.naturalHeight * 2) {
+            const top = Math.min(92, height * .16);
+            const space = Math.max(0, height * hero / 100 - top);
+            const ratio = Math.min(width / image.naturalWidth, space / image.naturalHeight);
+            const w = image.naturalWidth * ratio, h = image.naturalHeight * ratio;
+            Object.assign(image.style, { width: `${w}px`, height: `${h}px`, left: `${(width - w) / 2}px`,
+              top: `${top + (space - h) / 2}px`, maskImage: 'linear-gradient(transparent, black 6%, black 90%, transparent)' });
+            return;
+          }
+          const scale = (hero ? widthScale : Math.max(widthScale, (height + bleed) / image.naturalHeight)) *
             (mode === 'image' ? Number(value(prefix + 'scale')) / 100 : 1);
           const imageWidth = image.naturalWidth * scale;
           const imageHeight = image.naturalHeight * scale;
           image.style.width = `${imageWidth}px`;
           image.style.height = `${imageHeight}px`;
           image.style.left = `${(width - imageWidth) * (mode === 'cover' ? .5 : Number(value(prefix + 'positionX')) / 100)}px`;
-          image.style.top = `${(height - imageHeight) * (mode === 'cover' ? .5 : Number(value(prefix + 'positionY')) / 100)}px`;
+          image.style.top = `${Math.min(0, height - imageHeight) * (mode === 'cover' ? .5 : Number(value(prefix + 'positionY')) / 100)}px`;
+          if (hero && imageHeight < height) image.style.maskImage = 'linear-gradient(black 76%, transparent)';
         });
         image.style.filter = `blur(${blur}px)`;
         layer.append(image);
@@ -179,7 +200,7 @@ export function renderDevice(context) {
     button.setAttribute('aria-label', t(fields.get(key).label));
     const filter = key.startsWith('button.record.filter') ? asset('icon.Filter') : '';
     button.append(source || filter ? picture(source || filter, source ? 'whole-button' : 'theme-icon') : symbol(buttonSymbols[role]));
-    button.classList.toggle('active', ['searchActive', 'groupActive', 'filterActive', 'done', 'locked'].includes(role));
+    button.classList.toggle('active', ['searchActive', 'groupActive', 'filterActive', 'chartActive', 'done', 'locked'].includes(role));
     return edit(button, key);
   }
 
@@ -209,6 +230,9 @@ export function renderDevice(context) {
         keys.forEach(key => actions.append(toolbarButton(key)));
       } else if (scene === 'record') {
         if (buttonPreview === 'button.record.back') row.prepend(toolbarButton(buttonPreview));
+        if (!layered && (hero || buttonPreview === 'button.record.chart' || buttonPreview === 'button.record.chartActive')) {
+          actions.append(toolbarButton(selected('button.record.chart', ['button.record.chartActive'])));
+        }
         [selected('button.record.filter', ['button.record.filterActive']), 'button.record.excerpt', 'button.record.history',
           selected('button.record.edit', ['button.record.done', 'button.record.locked'])].forEach(key => actions.append(toolbarButton(key)));
       }
@@ -350,6 +374,11 @@ export function renderDevice(context) {
   }
 
   function record(scroll) {
+    if (!layered) recordStats(scroll);
+    recordHistory(scroll);
+  }
+
+  function recordStats(scroll) {
     const summary = el('div', 'record-summary');
     [[copy.total, copy.totalValue, 'clock'], [copy.streak, copy.streakValue, 'calendar']].forEach(([label, amount, name]) => {
       const tag = edit(el('div', 'summary-capsule'), 'color.controlFallback');
@@ -369,9 +398,18 @@ export function renderDevice(context) {
     });
     const legend = el('div', 'activity-legend');
     copy.legend.forEach((label, index) => { const entry = el('span'); entry.append(el('i', `series-${index}`), document.createTextNode(label)); legend.append(entry); });
-    chart.append(title, plot, legend); scroll.append(chart);
+    chart.append(title, plot, legend);
+    if (!hero || buttonPreview === 'button.record.chartActive') scroll.append(chart);
     const quote = el('div', 'daily-quote');
-    quote.append(el('small', '', copy.quoteLabel), el('p', '', copy.quote)); scroll.append(quote);
+    if (hero) {
+      quote.style.textAlign = 'center';
+      quote.append(el('p', '', copy.quote)); scroll.prepend(quote);
+    } else {
+      quote.append(el('small', '', copy.quoteLabel), el('p', '', copy.quote)); scroll.append(quote);
+    }
+  }
+
+  function recordHistory(scroll) {
     const history = el('div', 'history-heading');
     history.append(el('h4', '', copy.history), chips(copy.filters)); scroll.append(history);
     [copy.today, copy.yesterday].forEach((label, dayIndex) => {
@@ -399,8 +437,15 @@ export function renderDevice(context) {
     const name = el('div');
     name.append(edit(el('h4', '', copy.account), 'color.textPrimary'), el('p', '', copy.accountDetail));
     account.append(avatar, name);
+    if (layered) {
+      addLayer(avatar, 'Frame');
+      addLayer(avatar, 'Avatar');
+      addLayer(account, 'Account');
+    }
     const membership = el('div', 'profile-membership');
-    membership.append(el('span', '', copy.membershipHint), el('span', 'membership-label', copy.membership));
+    membership.append(el('span', '', copy.membershipHint));
+    if (layered) addLayer(membership, 'Member');
+    membership.append(el('span', 'membership-label', copy.membership));
     card.append(account, membership); scroll.append(card);
     copy.profileGroups.forEach(items => {
       const group = edit(el('div', 'profile-menu'), 'color.profileMenuSurface');
@@ -483,8 +528,24 @@ export function renderDevice(context) {
     edit(scroll, 'background.reader.image');
   }
 
+  function addLayer(parent, slot) {
+    const key = `background.${scene}.layer${slot}`;
+    if (asset(key)) parent.append(edit(picture(asset(key), `layer-${slot}`), key));
+  }
+
   backdrop();
   const scroll = el('div', `preview-scroll preview-${scene}`);
+  if (layered && scene !== 'profile') {
+    const art = el('div', 'theme-scene-art');
+    const size = Math.min(width * .34, height * .22, 184);
+    art.style.height = `${size}px`;
+    art.style.maxWidth = `${size * 3.4}px`;
+    if (scene !== 'shelf') addLayer(art, 'Left');
+    addLayer(art, 'Center');
+    if (scene !== 'shelf') addLayer(art, 'Right');
+    if (art.childElementCount) scroll.append(art);
+  }
+  if (hero) scroll.style.paddingTop = `${Math.max(scene === 'home' ? 92 : 104, height * hero / 100)}px`;
   if (scene === 'home') home(scroll);
   else if (scene === 'shelf') shelf(scroll);
   else if (scene === 'record') record(scroll);

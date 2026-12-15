@@ -1,3 +1,5 @@
+import { ReadingPlugin } from '../model/ReadingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
 import { SpeechSynthesisSettings } from '../model/SpeechSynthesisSettings';
 import { AppColor, AppTheme } from '../theme/Theme';
@@ -32,6 +34,7 @@ struct SynthesisNumberSetting {
 
 @ComponentV2
 export struct SpeechSynthesisSettingsPanel {
+  @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param settings: SpeechSynthesisSettings = new SpeechSynthesisSettings();
   @Param cardBackground: ResourceColor = AppTheme.Surface;
   @Event onSave: (value: SpeechSynthesisSettings) => Promise<void> = async (): Promise<void> => {};
@@ -104,20 +107,22 @@ export struct SpeechSynthesisSettingsPanel {
             .onChange((value: boolean): void => { this.quickStart = value; }).id('tts-quick-start')
         }.width('100%')
       }.width('100%').padding(16).borderRadius(16).backgroundColor(this.cardBackground)
-      Row({ space: 2 }) {
-        Text($r('app.string.tts_role_preload_title')).fontSize(16).fontWeight(FontWeight.Medium)
-          .fontColor(AppTheme.TextPrimary).flexShrink(1)
-        SettingsHintButton({ title: $r('app.string.tts_role_preload_title'), message: $r('app.string.tts_role_preload_hint') })
-          .id('tts-role-preload-help')
-        Blank()
-        Toggle({ type: ToggleType.Switch, isOn: this.rolePreloadEnabled }).selectedColor(AppColor.Brand)
-          .onChange((value: boolean): void => { this.rolePreloadEnabled = value; }).id('tts-role-preload')
-      }.width('100%').padding(16).borderRadius(16).backgroundColor(this.cardBackground)
-      if (this.rolePreloadEnabled) {
-        SynthesisNumberSetting({ label: $r('app.string.tts_role_preload_chapters'), value: this.rolePreloadChapters,
-          cardBackground: this.cardBackground,
-          min: 1, max: 10, step: 1, changed: (value: number): void => { this.rolePreloadChapters = value; } })
-          .id('tts-role-preload-chapters')
+      if (this.rolesPlugin.active) {
+        Row({ space: 2 }) {
+          Text($r('app.string.tts_role_preload_title')).fontSize(16).fontWeight(FontWeight.Medium)
+            .fontColor(AppTheme.TextPrimary).flexShrink(1)
+          SettingsHintButton({ title: $r('app.string.tts_role_preload_title'), message: $r('app.string.tts_role_preload_hint') })
+            .id('tts-role-preload-help')
+          Blank()
+          Toggle({ type: ToggleType.Switch, isOn: this.rolePreloadEnabled }).selectedColor(AppColor.Brand)
+            .onChange((value: boolean): void => { this.rolePreloadEnabled = value; }).id('tts-role-preload')
+        }.width('100%').padding(16).borderRadius(16).backgroundColor(this.cardBackground)
+        if (this.rolePreloadEnabled) {
+          SynthesisNumberSetting({ label: $r('app.string.tts_role_preload_chapters'), value: this.rolePreloadChapters,
+            cardBackground: this.cardBackground,
+            min: 1, max: 10, step: 1, changed: (value: number): void => { this.rolePreloadChapters = value; } })
+            .id('tts-role-preload-chapters')
+        }
       }
       Row({ space: 2 }) {
         Text($r('app.string.tts_synthesis_length_group')).fontSize(12).fontWeight(FontWeight.Medium)

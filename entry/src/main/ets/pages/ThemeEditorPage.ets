@@ -150,6 +150,8 @@ export struct ThemeEditorPage {
     const tokens = this.dark ? this.draft.document.dark : this.draft.document.light;
     const mode: string = ThemeDocument.value(tokens, 'background.' + parts[1] + '.mode',
       parts[1] === 'player' ? 'cover' : parts[1] === 'common' ? 'theme' : 'common');
+    if (parts[2].startsWith('layer')) return mode === 'layered';
+    if (mode === 'layered') return parts[2] === 'color' || parts[2] === 'image' || parts[2] === 'veil';
     if (mode === 'image') return true;
     if (mode === 'solid') return parts[2] === 'color' || parts[2] === 'veil';
     if (mode === 'cover') return parts[2] === 'color' || parts[2] === 'blur' || parts[2] === 'veil';

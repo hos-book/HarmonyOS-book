@@ -1506,8 +1506,9 @@ export class AudioService {
   }
 
   private emitPlayFailed(bookId: string, chapterId: string, message: string): void {
+    const payload: AudioPlayFailedPayload = { bookId, chapterId, message };
     emitter.emit(EVT_AUDIO_PLAY_FAILED, {
-      data: { bookId, chapterId, message } as AudioPlayFailedPayload
+      data: payload
     });
   }
 

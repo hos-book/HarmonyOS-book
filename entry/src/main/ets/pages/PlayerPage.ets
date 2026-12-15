@@ -29,7 +29,6 @@ import { vibrator } from '@kit.SensorServiceKit';
 import { AppColor, AppSpace, AppFont, AppMotion, AppRadius, AppMaterial, AppTheme } from '../theme/Theme';
 import { ThemeBackdropComponent } from '../components/ThemeBackdropComponent';
 import { Book, Chapter } from '../model/Book';
-import { TocItem } from '../model/BookSource';
 import { LocalRuleSource } from '../model/LocalRuleSource';
 import { PlayerState, PLAYER_STATE_KEY, PlayMode, SleepMode } from '../model/PlayerState';
 import { BookSourceService } from '../service/BookSourceService';
@@ -1023,34 +1022,18 @@ export struct PlayerPage {
       if (book.tocComplete === false || BookSourceService.pendingAudioBook(book.id) !== undefined) {
         return await BookSourceService.loadAudioBook(book, (_loaded: Book): void => {});
       }
-      const localChapters = await DataService.getChaptersForBook(book.id);
+      const stored = await DataService.getBookById(this.context!, book.id);
+      const localChapters = stored && !this.needsChapterHydration(stored) ? stored.chapters :
+        await DataService.getChaptersForBook(book.id);
       if (localChapters.length > 0
         && !(localChapters.length === 1 && book.chapterCount > 1)) {
         const localBook = this.cloneBookWithChapters(book, localChapters, book.intro, book.variables);
+        if (stored && localChapters === stored.chapters) SearchCache.restoreAudioVariables(localBook, stored);
         SearchCache.put(localBook);
         return localBook;
       }
       if (!book.bookUrl || !book.sourceUrl) return book;
-      const source = await SourceDataService.getSourceByUrl(book.sourceUrl);
-      if (!source) return book;
-      const bookInfo = await BookSourceService.getBookInfo(source, book.bookUrl, book.variables);
-      const tocUrl = bookInfo?.tocUrl || book.bookUrl;
-      const variables = bookInfo?.variables || book.variables;
-      const tocItems = await BookSourceService.getBookToc(source, tocUrl, variables, book.title);
-      if (tocItems.length === 0) return book;
-      const chapters = tocItems.map((item: TocItem, index: number): Chapter => ({
-        id: `${book.id}-c${index}`,
-        index: index + 1,
-        title: item.name,
-        duration: item.duration || 0,
-        source: { type: 'url', value: item.url },
-        originSourceValue: item.url,
-        variables: item.variables
-      }));
-      const hydrated = this.cloneBookWithChapters(book, chapters, bookInfo?.intro || book.intro, variables);
-      await DataService.upsertCachedBook(hydrated);
-      SearchCache.put(hydrated);
-      return hydrated;
+      return await BookSourceService.loadAudioBook(book, (_loaded: Book): void => {});
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'hydrate chapters failed: %{public}s', String(e));
       return book;

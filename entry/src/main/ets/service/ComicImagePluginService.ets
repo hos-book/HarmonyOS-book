@@ -1,8 +1,7 @@
-import { AppLocale } from '../utils/AppLocale';
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
-import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
+import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { webview } from '@kit.ArkWeb';
 import { ComicImagePlugin, ComicImagePluginPackage, ComicImagePluginState } from '../model/ComicImagePlugin';
 import { ReaderCacheService } from './ReaderCacheService';
@@ -71,30 +70,10 @@ export class ComicImagePluginService {
     } finally { await fileIo.close(file); }
   }
 
-  async pick(context: common.UIAbilityContext, id: string): Promise<boolean> {
-    await this.initialize(context);
-    const options = new picker.DocumentSelectOptions();
-    options.maxSelectNumber = 1;
-    options.fileSuffixFilters = [AppLocale.text($r('app.string.localized_comic_image_plugin_service_001'))];
-    const uris = await new picker.DocumentViewPicker(context).select(options);
-    if (uris.length === 0) return false;
+  async install(id: string, pack: ComicImagePluginPackage): Promise<void> {
+    const plugin = this.plugin(id);
     this.state.busyId = id;
     try {
-      const source = await fileIo.open(uris[0], fileIo.OpenMode.READ_ONLY);
-      let bytes: ArrayBuffer;
-      try {
-        bytes = new ArrayBuffer((await fileIo.stat(source.fd)).size);
-        let offset = 0;
-        while (offset < bytes.byteLength) {
-          const part = new ArrayBuffer(bytes.byteLength - offset);
-          const read = await fileIo.read(source.fd, part);
-          if (read === 0) throw new Error('comic_plugin_package');
-          new Uint8Array(bytes).set(new Uint8Array(part, 0, read), offset);
-          offset += read;
-        }
-      } finally { await fileIo.close(source); }
-      const pack: ComicImagePluginPackage = JSON.parse(util.TextDecoder.create('utf-8', { fatal: true })
-        .decodeToString(new Uint8Array(bytes)));
       if (pack.format !== 1 || pack.id !== id || pack.abi !== 'koma-image-v1' || pack.version < 1 ||
         typeof pack.parameters !== 'string' || typeof pack.wasm !== 'string') throw new Error('comic_plugin_package');
       const wasm = new util.Base64Helper().decodeSync(pack.wasm);
@@ -103,14 +82,12 @@ export class ComicImagePluginService {
       if (!await fileIo.access(directory)) await fileIo.mkdir(directory, true);
       await this.write(`${directory}/processor.wasm`, wasm);
       await this.write(`${directory}/parameters.json`, new util.TextEncoder().encodeInto(pack.parameters));
-      const plugin = this.plugin(id);
       if (this.store !== null) {
         await this.store.put(`${id}.version`, pack.version);
         await this.store.flush();
       }
       plugin.installed = true; plugin.version = pack.version; plugin.bytes = wasm.byteLength;
       this.changed();
-      return true;
     } finally { this.state.busyId = ''; }
   }
 

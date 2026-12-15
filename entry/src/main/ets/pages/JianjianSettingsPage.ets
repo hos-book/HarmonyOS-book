@@ -1,3 +1,5 @@
+import { ReadingPlugin } from '../model/ReadingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
@@ -9,6 +11,8 @@ import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
 export struct JianjianSettingsPage {
+  @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
+  @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local companionEnabled: boolean = false;
@@ -106,13 +110,17 @@ export struct JianjianSettingsPage {
               interactive: this.ready && !this.saving, controlId: 'jianjian-night-care-toggle',
               onToggle: (value: boolean): void => { this.saveToggle(false, value); } })
           }.width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
-          Column() {
-            this.routeRow($r('app.string.jianjian_ai_settings'), 'jianjianAiSettings')
-            Divider().color(AppTheme.Divider).strokeWidth(0.5).margin({ left: 16, right: 16 })
-            this.routeRow($r('app.string.jianjian_prompt_settings'), 'jianjianPromptSettings')
-            Divider().color(AppTheme.Divider).strokeWidth(0.5).margin({ left: 16, right: 16 })
-            this.routeRow($r('app.string.jianjian_open_chat'), 'jianjianChat')
-          }.width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
+          if (this.jianjianPlugin.active || this.rolesPlugin.active) {
+            Column() {
+              this.routeRow($r('app.string.jianjian_ai_settings'), 'jianjianAiSettings')
+              if (this.jianjianPlugin.active) {
+                Divider().color(AppTheme.Divider).strokeWidth(0.5).margin({ left: 16, right: 16 })
+                this.routeRow($r('app.string.jianjian_prompt_settings'), 'jianjianPromptSettings')
+                Divider().color(AppTheme.Divider).strokeWidth(0.5).margin({ left: 16, right: 16 })
+                this.routeRow($r('app.string.jianjian_open_chat'), 'jianjianChat')
+              }
+            }.width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
+          }
         }.width('100%').constraintSize({ maxWidth: 760 })
           .padding({ left: 16, right: 16, top: this.headerHeight + 12,
             bottom: WindowUtils.getBottomSafeVp() + 24 })

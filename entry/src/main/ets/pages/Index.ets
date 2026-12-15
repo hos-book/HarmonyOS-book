@@ -72,7 +72,7 @@ import { emitter } from '@kit.BasicServicesKit';
 import { EVT_WIDGET_ROUTE, KEY_WIDGET_ROUTE, WidgetRoute } from '../entryability/EntryAbility';
 import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit';
 import { HdsCompat } from '../utils/HdsCompat';
-import { AppRadius, AppTheme, AppMotion, AppCurve } from '../theme/Theme';
+import { AppTheme, AppMotion, AppCurve } from '../theme/Theme';
 import { ProfileMenuDestination } from '../components/ProfileMenuDestination';
 import { WindowUtils } from '../utils/WindowUtils';
 import { JianjianCompanionComponent } from '../components/JianjianCompanionComponent';
@@ -92,8 +92,6 @@ import { ReadingExcerptDetailPage } from './ReadingExcerptDetailPage';
 import { ReadingExcerptRoute } from '../model/ReadingExcerptRoute';
 import { ReadingExcerpt } from '../model/ReadingExcerpt';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
-import { SearchCache } from '../utils/SearchCache';
-import { CoverPrefetcher } from '../service/CoverPrefetcher';
 import { LocalImportRouteParams } from '../utils/FileOpenRouting';
 import { RuleSourceImportQueue } from '../service/rulesource/RuleSourceImportQueue';
 import {
@@ -156,6 +154,8 @@ struct Index {
   @Local titleBarBridge: DetailTitleBarState = DetailTitleBarState.get();
   @Local detailRefreshing: boolean = false;
   @Local detailRefreshBusy: boolean = true;
+  @Local detailToolsVisible: boolean = false;
+  @Local detailHistoryLabel: Resource | null = null;
   @Local detailTitlePadding: number = 16;
   @Local detailTitleOpacity: number = 0;
   @Local detailDestinationOpacity: number = 1;
@@ -189,6 +189,8 @@ struct Index {
     this.titleBarBridge.onChanged = (): void => {
       this.detailRefreshing = this.titleBarBridge.refreshing;
       this.detailRefreshBusy = this.titleBarBridge.refreshBusy;
+      this.detailToolsVisible = this.titleBarBridge.toolsVisible;
+      this.detailHistoryLabel = this.titleBarBridge.historyLabel;
       this.detailTitlePadding = this.titleBarBridge.horizontalPadding;
     };
     // 首页常驻原生 NavBar；只切换布局，不搬移/重建首页和目的页。
@@ -711,7 +713,7 @@ struct Index {
   }
 
   /**
-   * 详情页标题栏内容：返回 + 刷新。
+   * 详情页标题栏承载返回、换源、分组、阅听记录与刷新。
    * 只能放在这里——按钮要在 HDS 标题栏内部才既不被模糊盖住、又能点得动，
    * 而按钮的刷新状态/动作由详情页通过 DetailTitleBarState 单例同步（组件自己订阅 @Trace）。
    */
@@ -721,6 +723,8 @@ struct Index {
       DetailTitleBarActions({
         refreshing: this.detailRefreshing,
         refreshBusy: this.detailRefreshBusy,
+        toolsVisible: this.detailToolsVisible,
+        historyLabel: this.detailHistoryLabel,
         horizontalPadding: this.detailTitlePadding
       })
     }
@@ -806,8 +810,10 @@ struct Index {
       .onBackPressed((): boolean => DetailBackInterceptor.consume())
       .onShown((): void => {
         this.detailEntryHandler?.(true);
-        if (!this.detailEntryDeferred) this.detailTitleOpacity = 1;
-        this.homeCoveredByDetail = !this.parallelNavigation;
+        if (!this.detailEntryDeferred) {
+          this.detailTitleOpacity = 1;
+          this.homeCoveredByDetail = !this.parallelNavigation;
+        }
       })
       .onHidden((): void => { this.detailTitleOpacity = 0; })
       // 所有详情转场只由根 Navigation 接管，无封面时由 wrapper 降级淡入。
@@ -1210,30 +1216,27 @@ struct DetailPageWrapper {
   @Local detailOpacity: number = 0;
   @Local coverHidden: boolean = false;
   @Local previewVisible: boolean = false;
-  @Local previewCoverUrl: string = '';
-  @Local previewOpacity: number = 1;
   @Local previewX: number = 0;
   @Local previewY: number = 0;
-  @Local previewWidth: number = 0;
-  @Local previewHeight: number = 0;
   @Local previewBaseWidth: number = 1;
   @Local previewBaseHeight: number = 1;
-  @Local previewRadius: number = AppRadius.Md;
+  @Local previewScale: number = 1;
   @Local entryReady: boolean = false;
-  @Local expandsFromCover: boolean = false;
-  @Local surfaceClipped: boolean = false;
-  @Local surfaceX: number = 0;
-  @Local surfaceY: number = 0;
-  @Local surfaceWidth: number = 1;
-  @Local surfaceHeight: number = 1;
-  @Local surfaceRadius: number = 0;
-  @Local surfaceViewportWidth: number = 1;
-  @Local surfaceViewportHeight: number = 1;
-  @Local heroReveal: number = 1;
-  @Local infoReveal: number = 1;
-  @Local bodyReveal: number = 1;
-  @Local actionReveal: number = 1;
-  @Local backgroundReveal: number = 1;
+  @Local cardActive: boolean = false;
+  @Local cardInset: number = 0;
+  @Local cardHero: number = 1;
+  @Local cardActions: number = 1;
+  @Local cardCatalog: number = 1;
+  @Local cardIntro: number = 1;
+  private viewportWidth: number = 0;
+  private viewportHeight: number = 0;
+  private cardLeft: number = 0;
+  private cardTop: number = 0;
+  private cardWidth: number = 0;
+  private cardHeight: number = 0;
+  private targetRight: number = 0;
+  private targetBottom: number = 0;
+  private targetCenterY: number = 0;
 
   private payload: BookOneShotPayload | undefined = undefined;
   private snapshot: image.PixelMap | undefined = undefined;
@@ -1260,19 +1263,11 @@ struct DetailPageWrapper {
       return;
     }
     this.payload = payload;
-    this.expandsFromCover = payload.expandDetailFromCover;
-    this.onTransitionStarted(true, !this.expandsFromCover);
+    this.onTransitionStarted(true, false);
     this.snapshot = payload.snapshot;
     this.setContentOpacity(0);
     this.coverHidden = true;
     this.previewVisible = false;
-    this.applyRect(payload.sourceRect, payload.viewportRect, payload.sourceRadius);
-    if (this.expandsFromCover) {
-      this.prepareSurface(payload.sourceRect, payload.viewportRect, payload.sourceRadius);
-      this.setSectionReveal(0);
-      this.backgroundReveal = 0;
-      this.onContentOpacityChange(0);
-    }
   }
 
   aboutToDisappear(): void {
@@ -1288,7 +1283,7 @@ struct DetailPageWrapper {
   }
 
   private prepareDirectEntry(complete: boolean): void {
-    if (this.running) return;
+    if (this.running || (this.payload?.cardBook && !this.entryReady)) return;
     this.setContentOpacity(1);
     if (complete) {
       this.entryReady = true;
@@ -1303,8 +1298,7 @@ struct DetailPageWrapper {
 
   private setContentOpacity(value: number): void {
     this.detailOpacity = value;
-    // 首页标题栏在展开完成后显现，其余入口沿用整页透明度。
-    if (!this.expandsFromCover) this.onContentOpacityChange(value);
+    this.onContentOpacityChange(value);
   }
 
   private restoreSource(): void {
@@ -1316,48 +1310,11 @@ struct DetailPageWrapper {
     return OneShotRect.measure(this.getUIContext(), id);
   }
 
-  private applyRect(rect: OneShotRect, viewport: OneShotRect, radius: number): void {
-    this.previewX = this.getUIContext().px2vp(rect.leftPx - viewport.leftPx);
-    this.previewY = this.getUIContext().px2vp(rect.topPx - viewport.topPx);
-    this.previewWidth = this.getUIContext().px2vp(rect.widthPx);
-    this.previewHeight = this.getUIContext().px2vp(rect.heightPx);
-    this.previewRadius = radius;
-  }
-
-  private applySurfaceRect(rect: OneShotRect, viewport: OneShotRect): void {
+  private applyRect(rect: OneShotRect, viewport: OneShotRect, scale: number = 1): void {
     const ui = this.getUIContext();
-    this.surfaceX = ui.px2vp(rect.leftPx - viewport.leftPx);
-    this.surfaceY = ui.px2vp(rect.topPx - viewport.topPx);
-    this.surfaceWidth = ui.px2vp(rect.widthPx);
-    this.surfaceHeight = ui.px2vp(rect.heightPx);
-  }
-
-  private previewCoverScale(): number {
-    return Math.max(this.previewWidth / this.previewBaseWidth,
-      this.previewHeight / this.previewBaseHeight);
-  }
-
-  private prepareSurface(rect: OneShotRect, viewport: OneShotRect, radius: number): void {
-    this.surfaceViewportWidth = this.getUIContext().px2vp(viewport.widthPx);
-    this.surfaceViewportHeight = this.getUIContext().px2vp(viewport.heightPx);
-    this.updateExpandedTitlePadding(this.surfaceViewportWidth, this.surfaceViewportHeight);
-    this.applySurfaceRect(rect, viewport);
-    this.surfaceRadius = radius;
-    this.surfaceClipped = true;
-  }
-
-  private updateExpandedTitlePadding(width: number, height: number): void {
-    // 顶栏始终按完整详情容器排版，正文裁剪层独立展开。
-    const titleBarState = DetailTitleBarState.get();
-    titleBarState.horizontalPadding = AdaptiveLayout.horizontalPadding(width, height);
-    titleBarState.onChanged();
-  }
-
-  private setSectionReveal(value: number): void {
-    this.heroReveal = value;
-    this.infoReveal = value;
-    this.bodyReveal = value;
-    this.actionReveal = value;
+    this.previewX = ui.px2vp(rect.leftPx - viewport.leftPx + rect.widthPx * (1 - scale) / 2);
+    this.previewY = ui.px2vp(rect.topPx - viewport.topPx + rect.heightPx * (1 - scale) / 2);
+    this.previewScale = ui.px2vp(rect.widthPx) * scale / this.previewBaseWidth;
   }
 
   private afterLayout(action: () => void): void {
@@ -1378,13 +1335,8 @@ struct DetailPageWrapper {
     this.restoreSource();
     this.coverHidden = false;
     this.previewVisible = false;
+    this.cardActive = false;
     this.setContentOpacity(isPush ? 1 : 0);
-    if (this.expandsFromCover) {
-      this.surfaceClipped = false;
-      this.setSectionReveal(isPush ? 1 : 0);
-      this.backgroundReveal = isPush ? 1 : 0;
-      this.onContentOpacityChange(isPush ? 1 : 0);
-    }
     if (isPush) this.onSurfaceExpanded();
     proxy.finishTransition();
     if (isPush) this.entryReady = true;
@@ -1397,7 +1349,7 @@ struct DetailPageWrapper {
       return;
     }
     this.running = true;
-    this.onTransitionStarted(isPush, this.payload !== undefined && !this.expandsFromCover);
+    this.onTransitionStarted(isPush, false);
     // 早于 Navigation 的 timeout 清理，布局未就绪/旋转/离屏也不能留下透明页面。
     this.watchdog = setTimeout((): void => this.finish(proxy, isPush), isPush ? 1800 : 1200);
     this.afterLayout((): void => this.prepareTransition(isPush, proxy));
@@ -1434,37 +1386,22 @@ struct DetailPageWrapper {
     }
     console.info(`[OneShot] ${isPush ? 'push' : 'pop'} book=${this.bookId} source=${payload.sourceNodeId}` +
       ` rect=${source.leftPx},${source.topPx},${source.widthPx},${source.heightPx}`);
-    this.applyRect(isPush ? source : target, viewport, isPush ? payload.sourceRadius : AppRadius.Sm);
-    const cover: string = SearchCache.get(this.bookId)?.cover ?? '';
-    this.previewCoverUrl = isPush && this.expandsFromCover ? CoverPrefetcher.cached(cover) : '';
-    // 首页使用完整原图，在原书位裁切并逐步展开到详情比例。
-    this.previewBaseWidth = this.previewCoverUrl.length > 0 ?
-      this.getUIContext().px2vp(target.widthPx) : this.previewWidth;
-    this.previewBaseHeight = this.previewCoverUrl.length > 0 ?
-      this.getUIContext().px2vp(target.heightPx) : this.previewHeight;
-    this.previewOpacity = 1;
+    const origin: OneShotRect = isPush ? source : target;
+    this.previewBaseWidth = this.getUIContext().px2vp(origin.widthPx);
+    this.previewBaseHeight = this.getUIContext().px2vp(origin.heightPx);
+    this.applyRect(origin, viewport);
+    if (payload.cardBook) this.prepareCard(isPush, source, target, viewport);
     this.previewVisible = true;
-    if (this.expandsFromCover) {
-      this.prepareSurface(isPush ? source : viewport, viewport, isPush ? payload.sourceRadius : 0);
-      this.setContentOpacity(1);
-      // 动画封面先在原位完成绘制，再接替当前封面并开始移动。
-      this.afterLayout((): void => {
-        this.coverHidden = true;
-        OneShotTransitionCoordinator.getInstance().coverState.hiddenSourceId = payload.sourceNodeId;
-        this.animateHomeDetail(isPush, source, target, viewport, proxy);
-      });
-      return;
-    }
-    this.coverHidden = true;
-    OneShotTransitionCoordinator.getInstance().coverState.hiddenSourceId = payload.sourceNodeId;
-    // 进入时只绘制详情和运动封面，避免两页材质叠绘和整页离屏合成。
-    if (isPush) this.setContentOpacity(1);
-    // 起止位置均为最终布局坐标，不再缩放整个详情或在运动途中淡掉封面。
+    // 运动封面先在起点完成绘制，再接替来源与详情封面。
     this.afterLayout((): void => {
-      if (!isPush) {
-        this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut },
-          (): void => { this.setContentOpacity(0); });
+      this.coverHidden = true;
+      OneShotTransitionCoordinator.getInstance().coverState.hiddenSourceId = payload.sourceNodeId;
+      if (this.cardActive) {
+        this.animateCard(isPush, source, target, viewport, proxy);
+        return;
       }
+      this.getUIContext().animateTo({ duration: isPush ? 320 : 260, curve: Curve.EaseInOut },
+        (): void => { this.setContentOpacity(isPush ? 1 : 0); });
       this.getUIContext().animateTo({
         duration: isPush ? 420 : 350,
         curve: Curve.FastOutSlowIn,
@@ -1472,107 +1409,90 @@ struct DetailPageWrapper {
         onFinish: (): void => {
           if (!this.running || this.disposed) return;
           if (isPush) this.handoffCover(proxy);
-          else this.finish(proxy, false);
+          else {
+            this.restoreSource();
+            this.afterLayout((): void => this.finish(proxy, false));
+          }
         }
       }, (): void => {
-        // 圆角保持不变，避免缩放过程中逐帧重建裁剪离屏层。
-        this.applyRect(isPush ? target : source, viewport, this.previewRadius);
+        // 整个书体共用一个缩放值，书脊、纸页与封面图保持原比例。
+        this.applyRect(isPush ? target : source, viewport);
       });
     });
+  }
+
+  private prepareCard(isPush: boolean, source: OneShotRect, target: OneShotRect, viewport: OneShotRect): void {
+    const ui = this.getUIContext();
+    this.viewportWidth = ui.px2vp(viewport.widthPx);
+    this.viewportHeight = ui.px2vp(viewport.heightPx);
+    this.cardLeft = ui.px2vp(source.leftPx - viewport.leftPx) - 6;
+    this.cardTop = ui.px2vp(source.topPx - viewport.topPx) - 6;
+    this.cardWidth = ui.px2vp(source.widthPx) + 12;
+    this.cardHeight = ui.px2vp(source.heightPx) + 12;
+    this.targetRight = ui.px2vp(target.leftPx + target.widthPx - viewport.leftPx);
+    this.targetBottom = ui.px2vp(target.topPx + target.heightPx - viewport.topPx);
+    this.targetCenterY = ui.px2vp(target.centerYPx() - viewport.topPx);
+    this.cardActive = true;
+    this.cardInset = isPush ? 1 : 0;
+    this.cardHero = isPush ? 0 : 1;
+    this.cardActions = this.cardHero;
+    this.cardCatalog = this.cardHero;
+    this.cardIntro = this.cardHero;
+  }
+
+  // 打开与返回共用 380ms 时间线，返回先收起正文再露出来源页。
+  private cardPhase(isPush: boolean, start: number, end: number, update: (value: number) => void,
+    onFinish?: () => void): void {
+    this.getUIContext().animateTo({
+      delay: isPush ? start : 380 - end,
+      duration: end - start,
+      curve: Curve.EaseInOut,
+      onFinish: onFinish
+    }, (): void => update(isPush ? 1 : 0));
+  }
+
+  private animateCard(isPush: boolean, source: OneShotRect, target: OneShotRect,
+    viewport: OneShotRect, proxy: NavigationTransitionProxy): void {
+    this.cardPhase(isPush, 0, 68, (value: number): void => { this.detailOpacity = value; });
+    this.cardPhase(isPush, 80, 230, (value: number): void => { this.cardInset = 1 - value; });
+    this.cardPhase(isPush, 145, 291, (value: number): void => { this.cardHero = value; });
+    this.cardPhase(isPush, 215, 338, (value: number): void => { this.onContentOpacityChange(value); });
+    this.cardPhase(isPush, 220, 329, (value: number): void => { this.cardActions = value; });
+    this.cardPhase(isPush, 238, 352, (value: number): void => { this.cardCatalog = value; });
+    this.cardPhase(isPush, 257, 380, (value: number): void => { this.cardIntro = value; }, (): void => {
+      if (isPush && this.running && !this.disposed) this.handoffCover(proxy);
+    });
+    const press = (): void => this.applyRect(source, viewport, 0.97);
+    const ui = this.getUIContext();
+    if (isPush) {
+      ui.keyframeAnimateTo({}, [
+        { duration: 80, curve: Curve.EaseInOut, event: press },
+        { duration: 240, curve: Curve.FastOutSlowIn, event: (): void => this.applyRect(target, viewport) }
+      ]);
+    } else {
+      ui.keyframeAnimateTo({
+        delay: 60,
+        onFinish: (): void => {
+          if (!this.running || this.disposed) return;
+          this.restoreSource();
+          this.afterLayout((): void => this.finish(proxy, false));
+        }
+      }, [
+        { duration: 240, curve: Curve.EaseInOut, event: press },
+        { duration: 80, curve: Curve.EaseInOut, event: (): void => this.applyRect(source, viewport) }
+      ]);
+    }
   }
 
   private handoffCover(proxy: NavigationTransitionProxy): void {
     this.coverHidden = false;
-    // 详情封面先完成显隐提交，再用短淡出平滑交接；数据加载沿用转场结束时序。
-    this.afterLayout((): void => {
-      this.getUIContext().animateTo({ duration: 120, curve: Curve.EaseOut,
-        onFinish: (): void => this.finish(proxy, true) }, (): void => {
-        this.previewOpacity = 0;
-      });
-    });
-  }
-
-  private animateHomeDetail(isPush: boolean, source: OneShotRect, target: OneShotRect,
-    viewport: OneShotRect, proxy: NavigationTransitionProxy): void {
-    const ui = this.getUIContext();
-    const sourceRadius: number = this.payload?.sourceRadius ?? AppRadius.Md;
-    if (isPush) {
-      // 轮廓从封面舒展至全页，正文始终使用最终布局尺寸。
-      ui.animateTo({ duration: 460, curve: Curve.FastOutSlowIn,
-        expectedFrameRateRange: { min: 60, max: 120, expected: 120 },
-        onFinish: (): void => {
-          if (this.running && !this.disposed) {
-            ui.animateTo({ duration: 140, curve: Curve.EaseOut }, (): void => {
-              this.onContentOpacityChange(1);
-            });
-            this.handoffCover(proxy);
-          }
-        }
-      }, (): void => {
-        this.applySurfaceRect(viewport, viewport);
-        this.applyRect(target, viewport, AppRadius.Sm);
-      });
-      // 展开中段保持圆润，接近页面边缘时再收拢圆角。
-      ui.animateTo({ duration: 140, curve: Curve.EaseOut,
-        onFinish: (): void => {
-          if (this.running && !this.disposed) {
-            ui.animateTo({ duration: 140, delay: 180, curve: Curve.EaseInOut }, (): void => {
-              this.surfaceRadius = 0;
-            });
-          }
-        }
-      }, (): void => { this.surfaceRadius = AppRadius.Xl; });
-      ui.animateTo({ duration: 440, delay: 60, curve: Curve.EaseInOut }, (): void => {
-        this.backgroundReveal = 1;
-      });
-      ui.animateTo({ duration: 220, delay: 240, curve: Curve.EaseOut }, (): void => {
-        this.heroReveal = 1;
-      });
-      ui.animateTo({ duration: 220, delay: 300, curve: Curve.EaseOut }, (): void => {
-        this.infoReveal = 1;
-      });
-      ui.animateTo({ duration: 240, delay: 350, curve: Curve.EaseOut }, (): void => {
-        this.bodyReveal = 1;
-      });
-      ui.animateTo({ duration: 200, delay: 400, curve: Curve.EaseOut },
-        (): void => { this.actionReveal = 1; });
-    } else {
-      // 内容先退场，随后页面轮廓与封面一起收回首页原位。
-      ui.animateTo({ duration: 140, curve: Curve.EaseOut }, (): void => {
-        this.setSectionReveal(0);
-        this.onContentOpacityChange(0);
-      });
-      ui.animateTo({ duration: 110, curve: Curve.EaseOut,
-        onFinish: (): void => {
-          if (this.running && !this.disposed) {
-            ui.animateTo({ duration: 400, curve: Curve.FastOutSlowIn }, (): void => {
-              this.surfaceRadius = sourceRadius;
-            });
-          }
-        }
-      }, (): void => { this.surfaceRadius = AppRadius.Xl; });
-      ui.animateTo({ duration: 400, delay: 110, curve: Curve.EaseInOut }, (): void => {
-        this.backgroundReveal = 0;
-      });
-      ui.animateTo({ duration: 400, delay: 110, curve: Curve.FastOutSlowIn,
-        expectedFrameRateRange: { min: 60, max: 120, expected: 120 },
-        onFinish: (): void => {
-          this.restoreSource();
-          this.afterLayout((): void => this.finish(proxy, false));
-        }
-      }, (): void => {
-        this.applySurfaceRect(source, viewport);
-        this.applyRect(source, viewport, sourceRadius);
-      });
-    }
+    // 详情封面完成绘制后直接交接，运动封面保持完整清晰。
+    this.afterLayout((): void => this.finish(proxy, true));
   }
 
   private fadeFallback(isPush: boolean, proxy: NavigationTransitionProxy): void {
     this.coverHidden = false;
     this.previewVisible = false;
-    this.surfaceClipped = false;
-    this.setSectionReveal(1);
-    this.backgroundReveal = 1;
     this.restoreSource();
     this.getUIContext().animateTo({
       duration: 200,
@@ -1580,60 +1500,52 @@ struct DetailPageWrapper {
       onFinish: (): void => this.finish(proxy, isPush)
     }, (): void => {
       this.setContentOpacity(isPush ? 1 : 0);
-      if (this.expandsFromCover) this.onContentOpacityChange(isPush ? 1 : 0);
     });
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
+      if (this.cardActive) {
+        Column().width('100%').height('100%').backgroundColor(AppTheme.Background)
+          .opacity(0.48 * (1 - this.cardInset)).hitTestBehavior(HitTestMode.None)
+      }
+      // 内层固定为窗口尺寸，外层从书卡位置展开，文字保持正式字号与排版。
       Stack({ alignContent: Alignment.TopStart }) {
         BookDetailPage({ navStack: this.navStack, bookId: this.bookId,
-          contentScroller: this.contentScroller,
+          contentScroller: this.contentScroller, cardBook: this.payload?.cardBook,
           transitionCoverHidden: this.coverHidden, deferEntry: !this.entryReady,
-          coverExpansion: this.expandsFromCover, backgroundReveal: this.backgroundReveal,
-          heroReveal: this.heroReveal, infoReveal: this.infoReveal,
-          bodyReveal: this.bodyReveal, actionReveal: this.actionReveal })
-          .width(this.surfaceClipped ? this.surfaceViewportWidth : '100%')
-          .height(this.surfaceClipped ? this.surfaceViewportHeight : '100%')
-          .translate({ x: this.surfaceClipped ? -this.surfaceX : 0,
-            y: this.surfaceClipped ? -this.surfaceY : 0 })
+          coverExpansion: this.payload !== undefined,
+          heroReveal: this.cardHero, infoReveal: this.cardActions,
+          bodyReveal: this.cardCatalog, introReveal: this.cardIntro,
+          identityShiftX: this.cardActive ? this.previewX + this.previewBaseWidth * this.previewScale - this.targetRight : 0,
+          identityShiftY: this.cardActive ? this.previewY + this.previewBaseHeight * this.previewScale / 2 - this.targetCenterY : 0,
+          bodyShiftY: this.cardActive ? this.previewY + this.previewBaseHeight * this.previewScale - this.targetBottom : 0 })
+          .width(this.cardActive ? this.viewportWidth : '100%')
+          .height(this.cardActive ? this.viewportHeight : '100%')
+          .translate({ x: -this.cardLeft * this.cardInset, y: -this.cardTop * this.cardInset })
+          .opacity(this.detailOpacity)
       }
-      .width(this.surfaceClipped ? this.surfaceWidth : '100%')
-      .height(this.surfaceClipped ? this.surfaceHeight : '100%')
-      .translate({ x: this.surfaceClipped ? this.surfaceX : 0,
-        y: this.surfaceClipped ? this.surfaceY : 0 })
-      .borderRadius(this.surfaceClipped ? this.surfaceRadius : 0)
-      .clip(this.surfaceClipped)
-      .opacity(this.detailOpacity)
+      .width(this.cardActive ? this.viewportWidth + (this.cardWidth - this.viewportWidth) * this.cardInset : '100%')
+      .height(this.cardActive ? this.viewportHeight + (this.cardHeight - this.viewportHeight) * this.cardInset : '100%')
+      .translate({ x: this.cardLeft * this.cardInset, y: this.cardTop * this.cardInset })
+      .borderRadius(12 * this.cardInset)
+      .renderFit(RenderFit.TOP_LEFT)
+      .clip(this.cardActive)
       if (this.previewVisible && this.snapshot !== undefined) {
-        Stack({ alignContent: Alignment.Center }) {
-          Image(this.previewCoverUrl.length > 0 ? this.previewCoverUrl : this.snapshot)
-            .syncLoad(this.expandsFromCover)
-            .width(this.previewBaseWidth)
-            .height(this.previewBaseHeight)
-            .objectFit(ImageFit.Contain)
-            .autoResize(true)
-            .interpolation(ImageInterpolation.Medium)
-            .scale({ x: this.previewCoverScale(), y: this.previewCoverScale() })
-        }
-        .width(this.previewWidth)
-        .height(this.previewHeight)
-        .translate({ x: this.previewX, y: this.previewY })
-        .borderRadius(this.previewRadius)
-        .clip(true)
-        .opacity(this.previewOpacity)
-        .hitTestBehavior(HitTestMode.None)
+        Image(this.snapshot)
+          .syncLoad(true)
+          .width(this.previewBaseWidth).height(this.previewBaseHeight)
+          .objectFit(ImageFit.Contain).autoResize(true)
+          .interpolation(ImageInterpolation.Medium)
+          .scale({ x: this.previewScale, y: this.previewScale, centerX: '0%', centerY: '0%' })
+          .translate({ x: this.previewX, y: this.previewY })
+          .hitTestBehavior(HitTestMode.None)
       }
     }
     .width('100%')
     .height('100%')
     .clip(true)
     .id(OneShotTransitionIds.DETAIL_SURFACE)
-    .onSizeChange((_oldValue: SizeOptions, newValue: SizeOptions): void => {
-      if (this.expandsFromCover) {
-        this.updateExpandedTitlePadding(Number(newValue.width), Number(newValue.height));
-      }
-    })
   }
 }
 
