@@ -216,14 +216,26 @@ export class BookSourceService {
     for (const listener of task.listeners) listener(task.book);
   }
 
-  private static async fetchAudioBook(task: BookCatalogLoad): Promise<Book> {
+  static async loadBookMetadata(book: Book): Promise<Book | undefined> {
+    if (book.id.startsWith('import_') || book.sourceUrl.startsWith(CloudDriveService.scheme) ||
+      !book.bookUrl || !book.sourceUrl) return undefined;
+    if (book.contentType === 'text' || book.contentType === 'comic') {
+      return BookSourceService.loadTextBook(book, undefined, true);
+    }
+    const value = BookSourceService.copyBook(book);
+    value.variables = BookSourceService.copyVariables(book.variables);
+    return BookSourceService.fetchAudioBook(new BookCatalogLoad(value), true);
+  }
+
+  private static async fetchAudioBook(task: BookCatalogLoad, metadataOnly: boolean = false): Promise<Book> {
     const startedAt = Date.now();
     const book = task.book;
     const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
     if (source === undefined) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_013')));
     let info: BookInfo | null = null;
     try { info = await BookSourceService.getBookInfo(source, book.bookUrl, book.variables); }
-    catch (_) {
+    catch (error) {
+      if (metadataOnly) throw new Error(String(error));
       // Detail and catalog may use independent endpoints. Preserve the selected book's
       // context and let the catalog rule decide whether it can run without fresh metadata.
       console.warn('[BookSourceService] audio detail failed; trying the independent catalog rule');
@@ -246,6 +258,7 @@ export class BookSourceService {
       if (info.updateTime?.trim()) book.updateTime = info.updateTime;
       book.variables = BookSourceService.mergeVariables(BookSourceService.copyVariables(book.variables), info.variables);
     }
+    if (metadataOnly) return book;
     // 首批章节已使用当前规则生成；起播时不能再为校验规则等待另一轮完整目录。
     book.variables = BookSourceService.copyVariables(book.variables);
     book.variables['__audioTocDefinition'] = BookSourceService.audioTocDefinition(source);

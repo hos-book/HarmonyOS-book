@@ -179,14 +179,14 @@ export class LightSourceCore {
   }
   private static snapshot(item: SearchBook | Book): string {
     return JSON.stringify({name:item.name,author:item.author,coverUrl:item.coverUrl,
-      kind:item.kind,status:item.status,intro:item.intro,wordCount:item.wordCount,
+      kind:item.kind,rating:item.rating,status:item.status,intro:item.intro,wordCount:item.wordCount,
       latestChapterTitle:item.latestChapterTitle,updateTime:item.updateTime,
       bookUrl:item.bookUrl,tocUrl:item.tocUrl});
   }
   private static result(item: SearchBook, source: BookSource): Object {
     const snapshot = this.snapshot(item);
     return { name: item.name, author: item.author, coverUrl: item.coverUrl, bookUrl: item.bookUrl,
-      intro: item.intro, kind: item.kind, rating: BookMetadataPolicy.rating(undefined, item.kind),
+      intro: item.intro, kind: item.kind, rating: BookMetadataPolicy.rating(item.rating, item.kind),
       lastChapter: item.latestChapterTitle, completed: BookMetadataPolicy.completed(item.status || ''), wordCount: item.wordCount,
       updateTime: item.updateTime, sourceName: source.bookSourceName, sourceUrl: source.bookSourceUrl,
       contentType: BookTypeSupport.isImage(item) ? 'comic' : BookTypeSupport.isAudio(item) ? 'audio' : 'text', mediaType: BookTypeSupport.isVideo(item) ? 'video' : BookTypeSupport.isImage(item) ? 'comic' : BookTypeSupport.isAudio(item) ? 'audio' : 'text', variables: {...JSON.parse(item.variable || '{}'), __lightBook:snapshot, __lightBookType:String(item.type || 0)} };
@@ -532,7 +532,7 @@ export class LightSourceCore {
       const failure = LightSourceRuntime.getError(source);
       if (failure) throw new Error(failure);
       return JSON.stringify({ name: book.name, author: book.author, coverUrl: book.coverUrl, intro: book.intro,
-        kind: book.kind, rating: BookMetadataPolicy.rating(undefined, book.kind), wordCount: book.wordCount, lastChapter: book.latestChapterTitle,
+        kind: book.kind, rating: BookMetadataPolicy.rating(book.rating, book.kind), wordCount: book.wordCount, lastChapter: book.latestChapterTitle,
         tocUrl: book.tocUrl, completed: BookMetadataPolicy.completed(book.status || ''), updateTime: book.updateTime, variables: {...JSON.parse(book.variable || '{}'),bookUrl:book.bookUrl,tocUrl:book.tocUrl,__lightBook:this.snapshot(book),__lightBookType:String(book.type || 0)} });
     });
   }

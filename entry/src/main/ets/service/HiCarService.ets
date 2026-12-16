@@ -223,10 +223,11 @@ export class HiCarService {
     const player = this.player();
     if (player.currentBook?.id === book.id && player.currentChapter) {
       const current = DataService.resolveChapterIndex(book, player.currentChapter.id, player.currentChapter.title);
-      if (current >= 0) return current;
+      if (current >= 0) return PreferenceService.chapterDisplayIndex(book, current);
     }
     const progress = await PreferenceService.getProgress(book.id);
-    return progress ? Math.max(0, DataService.resolveChapterIndex(book, progress.chapterId, progress.chapterTitle)) : 0;
+    const index = progress ? DataService.resolveChapterIndex(book, progress.chapterId, progress.chapterTitle) : -1;
+    return Math.max(0, PreferenceService.chapterDisplayIndex(book, index));
   }
 
   async resume(book: Book, current: () => boolean): Promise<void> {
@@ -241,7 +242,7 @@ export class HiCarService {
     const progress = await PreferenceService.getProgress(book.id);
     if (!current()) return;
     const index = progress ? DataService.resolveChapterIndex(book, progress.chapterId, progress.chapterTitle) : -1;
-    const chapter = book.chapters[index >= 0 ? index : 0];
+    const chapter = index >= 0 ? book.chapters[index] : PreferenceService.chapterAtDisplayIndex(book, 0);
     if (!chapter) throw new Error('Audio chapter unavailable');
     if (progress && index >= 0) {
       await audio.playChapterAndSeek(book, chapter, Math.max(0, progress.positionMs));

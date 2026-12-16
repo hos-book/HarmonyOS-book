@@ -290,6 +290,7 @@ export class ExploreCoordinator {
         new RuleFieldRequest('coverUrl', this.applySimpleSourceUrlConstants(exploreRule.coverUrl || '', source.jsLib || '')),
         new RuleFieldRequest('intro', exploreRule.intro || ''),
         new RuleFieldRequest('kind', exploreRule.kind || ''),
+        new RuleFieldRequest('rating', exploreRule.rating || ''),
         new RuleFieldRequest('status', exploreRule.status || ''),
         new RuleFieldRequest('lastChapter', exploreRule.lastChapter || ''),
         new RuleFieldRequest('wordCount', exploreRule.wordCount || ''),
@@ -353,6 +354,7 @@ export class ExploreCoordinator {
               'book_description', 'introduction', 'synopsis', 'remark', 'content_desc', 'brief']));
         }
         book.kind = BookFieldSanitizer.clean(fieldValues['kind'] || '');
+        book.rating = BookFieldSanitizer.clean(fieldValues['rating'] || '');
         if (!book.kind && sourceApiRecord) {
           book.kind = [
             this.exploreRecordValue(sourceApiRecord, ['category', 'categoryName', 'category_name']),
@@ -460,6 +462,7 @@ export class ExploreCoordinator {
     book.name = this.cleanExploreText(book.name, 120);
     book.author = this.cleanExploreText(book.author, 120);
     book.kind = this.cleanExploreText(book.kind, 240);
+    book.rating = this.cleanExploreText(book.rating, 240);
     book.status = this.cleanExploreText(book.status, 120);
     // Keep the route payload bounded just like search results. Long API descriptions can otherwise
     // be dropped by router parameter serialization, which appears in the detail page as an empty intro.

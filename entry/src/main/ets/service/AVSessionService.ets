@@ -1,6 +1,7 @@
 import { SourceCoverService } from './SourceCoverService';
 import { LocalBookCoverService } from './LocalBookCoverService';
 import { PlaybackCoordinator } from './PlaybackCoordinator';
+import { PreferenceService } from './PreferenceService';
 import { avSession } from '@kit.AVSessionKit';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { image } from '@kit.ImageKit';
@@ -482,8 +483,13 @@ export class AVSessionService {
     let chapters: Chapter[] = [];
     if (book && current) {
       const index = book.chapters?.findIndex((chapter: Chapter): boolean => chapter.id === current.id) ?? -1;
-      const start = index < 0 ? 0 : Math.floor(index / MAX_MEDIA_QUEUE_ITEMS) * MAX_MEDIA_QUEUE_ITEMS;
-      chapters = index < 0 ? [current] : book.chapters.slice(start, start + MAX_MEDIA_QUEUE_ITEMS);
+      if (index < 0) {
+        chapters = [current];
+      } else {
+        const position = PreferenceService.chapterDisplayIndex(book, index);
+        const start = Math.floor(position / MAX_MEDIA_QUEUE_ITEMS) * MAX_MEDIA_QUEUE_ITEMS;
+        chapters = PreferenceService.orderedChapters(book, start, MAX_MEDIA_QUEUE_ITEMS);
+      }
     }
     const key = book ? JSON.stringify([book.id, book.title,
       ...chapters.map((chapter: Chapter): string => JSON.stringify([chapter.id, chapter.title]))]) : '';

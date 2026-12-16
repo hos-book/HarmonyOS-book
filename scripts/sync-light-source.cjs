@@ -114,13 +114,15 @@ const visit = name => {
     visit(relative);
   }
 };
-seeds.forEach(visit);
+const ratingOnly = args[1] === '--book-rating';
+if (!ratingOnly) seeds.forEach(visit);
 const replaceMethod = (text, signature, body) => {
   const expression = new RegExp('(^  ' + signature + '[\\s\\S]*?\\n  \\})', 'm');
   if (!expression.test(text)) throw new Error(`Upstream method changed: ${signature}`);
   return text.replace(expression, body);
 };
 function adapt(name, text) {
+  text = bookRating(name, text);
   text = applicationScope(name, text);
   if (name === 'core/nativesource/NativeExpr.ts') text = require('./light-native-library-cache.cjs')(text);
   text = require('./light-native-expression-isolation.cjs')(name, text);
@@ -257,6 +259,31 @@ export class NativeScriptSessions {
   return rewritePackageImports(name, text).replaceAll('\r\n', '\n');
 }
 
+function bookRating(name, text) {
+  if (name === 'LightSourceImport.ts') {
+    return text.replaceAll("    rule.kind = fields['kind'] || '';",
+      "    rule.kind = fields['kind'] || '';\n    rule.rating = fields['rating'] || '';");
+  }
+  if (!['core/book/SearchCoordinator.ts', 'core/book/ExploreCoordinator.ts',
+    'core/book/WebBookService.ts'].includes(name)) return text;
+  return text.replace(/^.*(?:new RuleFieldRequest\('kind'|book\.kind = (?:BookFieldSanitizer\.|this\.clean|'';)|searchRule\?\.kind).*$/gm,
+    line => line + '\n' + line.replaceAll('kind', 'rating'));
+}
+
+if (ratingOnly) {
+  for (const name of ['model/data/Book.ts', 'core/nativesource/NativeSourceRunner.ts',
+    'core/nativesource/NativeSourceService.ts']) {
+    fs.writeFileSync(path.join(target, name), adapt(name, readText(path.join(engineRoot, name))));
+  }
+  for (const name of ['LightSourceImport.ts', 'core/book/SearchCoordinator.ts',
+    'core/book/ExploreCoordinator.ts', 'core/book/WebBookService.ts']) {
+    const filename = path.join(target, name);
+    const text = readText(filename);
+    if (!text.includes('.rating =')) fs.writeFileSync(filename, bookRating(name, text));
+  }
+  return;
+}
+
 // Prepare and validate every transformation before mutating the working tree.
 const generated = [...files].map(([name, original]) => ({ name, original, text: adapt(name, original) }));
 // Both parsers have no platform imports. JSONPath must stay in the same bounded task
@@ -287,7 +314,7 @@ const methods = ['parseBookSource', 'parseCompactRule', 'applyRuleToSearchRule',
   'applyRuleToContentRule', 'applyRuleToBookInfoRule'].map(name => {
   const match = page.match(new RegExp('^  ' + name + '\\([\\s\\S]*?\\n  \\}', 'm'));
   if (!match) throw new Error(`Source import method changed: ${name}`);
-  return match[0];
+  return bookRating('LightSourceImport.ts', match[0]);
 });
 generated.push({ name: 'LightSourceImport.ts', original: methods.join('\n'),
   origin: path.join(sourceRoot, 'pages/BookSource.ets'), generated: true, text:

@@ -8,6 +8,7 @@ export class Book {
   kind: string = '';
   /** Source-provided publication status, e.g. 连载中/完本. */
   status: string = '';
+  rating: string = '';
   customTag: string = '';
   coverUrl: string = '';
   customCoverUrl: string = '';
@@ -392,6 +393,7 @@ export class BookListRule {
   intro: string = '';
   kind: string = '';
   status: string = '';
+  rating: string = '';
   updateTime: string = '';
   lastChapter: string = '';
   bookUrl: string = '';
@@ -406,6 +408,7 @@ export class SearchRule {
   intro: string = '';
   kind: string = '';
   status: string = '';
+  rating: string = '';
   updateTime: string = '';
   lastChapter: string = '';
   bookUrl: string = '';
@@ -420,6 +423,7 @@ export class ExploreRule {
   intro: string = '';
   kind: string = '';
   status: string = '';
+  rating: string = '';
   updateTime: string = '';
   lastChapter: string = '';
   bookUrl: string = '';
@@ -434,6 +438,7 @@ export class BookInfoRule {
   intro: string = '';
   kind: string = '';
   status: string = '';
+  rating: string = '';
   lastChapter: string = '';
   wordCount: string = '';
   updateTime: string = '';
@@ -519,6 +524,7 @@ export class SearchBook {
   author: string = '';
   kind: string = '';
   status: string = '';
+  rating: string = '';
   coverUrl: string = '';
   intro: string = '';
   latestChapterTitle: string = '';

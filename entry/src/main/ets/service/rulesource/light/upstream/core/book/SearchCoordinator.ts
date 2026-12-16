@@ -826,6 +826,7 @@ export class SearchCoordinator {
         this.applySimpleSourceUrlConstants(searchRule.coverUrl || '', source.jsLib || '')));
       fieldRequest.fields.push(new RuleFieldRequest('intro', searchRule.intro || ''));
       fieldRequest.fields.push(new RuleFieldRequest('kind', searchRule.kind || ''));
+      fieldRequest.fields.push(new RuleFieldRequest('rating', searchRule.rating || ''));
       fieldRequest.fields.push(new RuleFieldRequest('wordCount', searchRule.wordCount || ''));
     }
     if (sourceBackendHost) {
@@ -882,6 +883,7 @@ export class SearchCoordinator {
         fieldValues['coverUrl'] || '', item, baseUrl);
       book.intro = BookFieldSanitizer.clean(fieldValues['intro'] || '');
       book.kind = BookFieldSanitizer.clean(fieldValues['kind'] || '');
+      book.rating = BookFieldSanitizer.clean(fieldValues['rating'] || '');
       book.status = BookFieldSanitizer.clean(fieldValues['status'] || '');
       book.latestChapterTitle = BookFieldSanitizer.clean(fieldValues['lastChapter'] || '');
       book.updateTime = BookFieldSanitizer.clean(fieldValues['updateTime'] || '');
@@ -1085,6 +1087,7 @@ export class SearchCoordinator {
       searchRule?.coverUrl || '',
       searchRule?.intro || '',
       searchRule?.kind || '',
+      searchRule?.rating || '',
       searchRule?.lastChapter || ''
     ];
     for (const rule of executableRules) {
@@ -1158,6 +1161,7 @@ export class SearchCoordinator {
     book.name = this.cleanTextField(book.name, 120);
     book.author = this.cleanTextField(book.author, 120);
     book.kind = this.cleanTextField(book.kind, 240);
+    book.rating = this.cleanTextField(book.rating, 240);
     book.status = this.cleanTextField(book.status, 120);
     book.intro = this.cleanTextField(book.intro, 1200);
     book.latestChapterTitle = this.cleanTextField(book.latestChapterTitle, 160);
@@ -1176,6 +1180,7 @@ export class SearchCoordinator {
     book.coverUrl = '';
     book.intro = '';
     book.kind = '';
+    book.rating = '';
     book.status = '';
     book.wordCount = '';
     book.updateTime = '';

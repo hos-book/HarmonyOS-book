@@ -217,6 +217,7 @@ export class LightSourceImport {
     rule.coverUrl = fields['coverUrl'] || '';
     rule.intro = fields['intro'] || fields['desc'] || '';
     rule.kind = fields['kind'] || '';
+    rule.rating = fields['rating'] || '';
     rule.status = fields['status'] || '';
     rule.lastChapter = fields['lastChapter'] || fields['lastchapter'] || '';
     rule.bookUrl = fields['bookUrl'] || fields['bookurl'] || '';
@@ -254,6 +255,7 @@ export class LightSourceImport {
     rule.coverUrl = fields['coverUrl'] || '';
     rule.intro = fields['intro'] || fields['desc'] || '';
     rule.kind = fields['kind'] || '';
+    rule.rating = fields['rating'] || '';
     rule.lastChapter = fields['lastChapter'] || fields['lastchapter'] || '';
     rule.wordCount = fields['wordCount'] || fields['wordcount'] || '';
     rule.updateTime = fields['updateTime'] || fields['updatetime'] || '';

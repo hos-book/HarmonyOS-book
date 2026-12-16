@@ -53,7 +53,7 @@ export struct ChapterSheet {
   };
 
   aboutToAppear(): void {
-    this.descending = this.book?.chaptersDescending ?? false;
+    this.descending = this.book ? PreferenceService.isTocDescending(this.book) : false;
     this.refresh();
     this.refreshReadChapters();
     emitter.on(EVT_DOWNLOAD_UPDATED, this.downloadHandler);
@@ -68,7 +68,7 @@ export struct ChapterSheet {
 
   @Monitor('book')
   private onBookChanged(): void {
-    this.descending = this.book?.chaptersDescending ?? false;
+    this.descending = this.book ? PreferenceService.isTocDescending(this.book) : false;
     this.refresh();
     this.refreshReadChapters();
     this.scrollToCurrentChapter();

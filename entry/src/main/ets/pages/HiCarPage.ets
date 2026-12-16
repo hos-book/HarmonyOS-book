@@ -9,7 +9,7 @@ import { PlayerState } from '../model/PlayerState';
 import { AudioService } from '../service/AudioService';
 import { EVT_DOWNLOAD_UPDATED } from '../service/DownloadService';
 import { HiCarService } from '../service/HiCarService';
-import { EVT_FAVORITES_CHANGED } from '../service/PreferenceService';
+import { EVT_FAVORITES_CHANGED, PreferenceService } from '../service/PreferenceService';
 import { LIBRARY_SYNC_CHANGED } from '../service/sync/LibrarySyncModel';
 import { AppColor } from '../theme/Theme';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
@@ -156,7 +156,7 @@ export struct HiCarPage {
       if (!this.alive || serial !== this.openSerial) return;
       this.chapterStartIndex = position;
       this.selectedBook = opened;
-      this.chapters.setChapters(opened.chapters);
+      this.chapters.setChapters(PreferenceService.orderedChapters(opened));
     } catch (error) {
       if (this.alive && serial === this.openSerial) this.showFailure(String(error));
     } finally {
@@ -234,7 +234,8 @@ export struct HiCarPage {
     if (!book) return;
     const current = this.player.currentBook?.id === book.id ?
       book.chapters.findIndex((chapter: Chapter): boolean => chapter.id === this.player.currentChapter?.id) : -1;
-    this.chapterScroller.scrollToIndex(current >= 0 ? current : this.chapterStartIndex, false, ScrollAlign.CENTER);
+    const position = current >= 0 ? PreferenceService.chapterDisplayIndex(book, current) : this.chapterStartIndex;
+    this.chapterScroller.scrollToIndex(position, false, ScrollAlign.CENTER);
   }
 
   private showCurrentChapters(): void {

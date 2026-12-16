@@ -93,7 +93,7 @@ function sourceHealth(name, text) {
       "        name: await text('name'), author: await text('author'), bookUrl: await url('bookUrl'),\n" +
       "        tocUrl: await url('tocUrl'), site: fields['site'] === undefined ? '' : await text('site'),\n" +
       "        type: (literalType ? String(typeSpec).trim() : await text('type')).toLowerCase(),\n" +
-      "        kind: '', intro: '', coverUrl: '', wordCount: '', lastChapter: '', updateTime: '',\n" +
+      "        kind: '', rating: '', intro: '', coverUrl: '', wordCount: '', lastChapter: '', updateTime: '',\n" +
       "        status: '', authorUrl: '', keep: {}\n" +
       '      };\n' +
       '    }\n' +

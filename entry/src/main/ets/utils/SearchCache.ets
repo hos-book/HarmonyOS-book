@@ -8,6 +8,18 @@ const MAX_CACHE_SIZE = 80;
 const searchCache: Map<string, Book> = new Map();
 
 export class SearchCache {
+  static restoreMetadata(book: Book, saved: Book): void {
+    BookCoverPolicy.merge(book, saved);
+    if (book.rating <= 0 && saved.rating > 0) book.rating = saved.rating;
+    book.author = book.author || saved.author;
+    book.intro = book.intro || saved.intro;
+    book.category = book.category || saved.category;
+    book.completed = book.completed ?? saved.completed;
+    book.wordCount = book.wordCount || saved.wordCount;
+    book.latestChapterTitle = book.latestChapterTitle || saved.latestChapterTitle;
+    book.updateTime = book.updateTime || saved.updateTime;
+  }
+
   static restoreAudioVariables(book: Book, catalog: Book): void {
     const saved = catalog.variables;
     if (!saved || !saved['__audioTocDefinition'] || book.sourceUrl !== catalog.sourceUrl) return;
@@ -29,13 +41,15 @@ export class SearchCache {
     const existing = searchCache.get(id);
     if (existing && existing.chapters.length > 0 && book.chapters.length === 0 && book.tocComplete !== false) {
       book.chapters = existing.chapters;
+      SearchCache.restoreMetadata(book, existing);
       book.tocComplete = existing.tocComplete;
       SearchCache.restoreAudioVariables(book, existing);
       if (book.chapterCount < existing.chapters.length) {
         book.chapterCount = existing.chapters.length;
       }
+    } else if (existing) {
+      BookCoverPolicy.merge(book, existing);
     }
-    if (existing) BookCoverPolicy.merge(book, existing);
     BookPresentation.apply(book);
     // 若已存在先删除，确保重新插入后在 Map 末尾（LRU 顺序）
     if (searchCache.has(id)) {

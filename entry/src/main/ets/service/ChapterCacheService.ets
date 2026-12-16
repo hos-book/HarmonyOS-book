@@ -13,6 +13,7 @@ import { DownloadPolicy } from './DownloadPolicy';
 import { StorageMigrationService } from './StorageMigrationService';
 import { AudioDownloadTransport } from './AudioDownloadTransport';
 import { AudioCacheNetworkPolicy } from './AudioCacheNetworkPolicy';
+import { PreferenceService } from './PreferenceService';
 import { BackgroundTaskService } from './BackgroundTaskService';
 import { DiagnosticLogService } from './DiagnosticLogService';
 import { LightSourceRequest } from './rulesource/light/LightSourceRequestPolicy';
@@ -412,12 +413,11 @@ export class ChapterCacheService {
     if (currentIndex < 0 || currentIndex >= book.chapters.length) return;
     hilog.info(DOMAIN, TAG, 'preload trigger index=%{public}d count=%{public}d generation=%{public}d',
       currentIndex, PRE_DOWNLOAD_FORWARD, this.preloadGen);
-    // 按正文顺序优先预取下一章；目录倒序不改变预取方向。
+    const position = PreferenceService.chapterDisplayIndex(book, currentIndex);
     for (let distance = 1; distance <= PRE_DOWNLOAD_FORWARD + PRE_DOWNLOAD_BACKWARD; distance++) {
-      const i = distance <= PRE_DOWNLOAD_FORWARD ? currentIndex + distance :
-        currentIndex - (distance - PRE_DOWNLOAD_FORWARD);
-      if (i >= 0 && i < book.chapters.length) {
-        const ch = book.chapters[i];
+      const offset = distance <= PRE_DOWNLOAD_FORWARD ? distance : PRE_DOWNLOAD_FORWARD - distance;
+      const ch = PreferenceService.chapterAtDisplayIndex(book, position + offset);
+      if (ch) {
         const pageUrl = ch.originSourceValue || ch.source.value;
         if (ch.source.type === 'url' && !this.isPreloadCoolingDown(ch.id) &&
           !this.getAudioFilePath(book.id, ch.id, pageUrl)) {

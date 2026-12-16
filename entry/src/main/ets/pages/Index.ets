@@ -92,6 +92,11 @@ import { ReadingExcerptDetailPage } from './ReadingExcerptDetailPage';
 import { ReadingExcerptRoute } from '../model/ReadingExcerptRoute';
 import { ReadingExcerpt } from '../model/ReadingExcerpt';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
+import { Book } from '../model/Book';
+import { PhysicalBookCover } from '../components/PhysicalBookCover';
+import { BookRatingBadge } from '../components/BookRatingBadge';
+import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
+import { SearchCache } from '../utils/SearchCache';
 import { LocalImportRouteParams } from '../utils/FileOpenRouting';
 import { RuleSourceImportQueue } from '../service/rulesource/RuleSourceImportQueue';
 import {
@@ -1221,6 +1226,8 @@ struct DetailPageWrapper {
   @Local previewBaseWidth: number = 1;
   @Local previewBaseHeight: number = 1;
   @Local previewScale: number = 1;
+  @Local rowCoverBook: Book | undefined = undefined;
+  @Local rowImageReady: boolean = false;
   @Local entryReady: boolean = false;
   @Local cardActive: boolean = false;
   @Local cardInset: number = 0;
@@ -1373,6 +1380,11 @@ struct DetailPageWrapper {
       this.fadeFallback(isPush, proxy);
       return;
     }
+    const useRowCover = payload.sourceNodeId.startsWith('home-row-') ||
+      (isPush && payload.sourceNodeId.startsWith('record-cover-'));
+    this.rowCoverBook = useRowCover ?
+      (isPush ? payload.cardBook : SearchCache.get(this.bookId) ?? payload.cardBook) : undefined;
+    this.rowImageReady = !this.rowCoverBook?.cover.startsWith('http');
     if (!isPush) {
       // 返回使用当前详情图片，避免详情刷新封面后倒退成进入前的截图。
       try {
@@ -1503,6 +1515,34 @@ struct DetailPageWrapper {
     });
   }
 
+  @Builder
+  private buildRowTransitionCover() {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      // 按运动中的实际尺寸绘制书体，纸页、圆角与图片裁切和详情保持连续。
+      PhysicalBookCover({ url: this.rowCoverBook!.cover, title: this.rowCoverBook!.title,
+        author: this.rowCoverBook!.author, localPlaceholder: this.rowCoverBook!.id.startsWith('import_'),
+        imgWidth: this.previewBaseWidth * this.previewScale,
+        imgHeight: this.previewBaseHeight * this.previewScale, useFixedHeight: true, eagerLoad: true,
+        onImageReady: (): void => { this.rowImageReady = true; } })
+      if (this.payload?.sourceNodeId.startsWith('home-row-')) {
+        BookRatingBadge({ rating: BookMetadataPolicy.rating(this.rowCoverBook!.rating, this.rowCoverBook!.category),
+          coverWidth: this.previewBaseWidth * this.previewScale })
+          .opacity(1 - this.cardHero)
+      }
+      // 用起点画面覆盖占位图，等真实封面绘制完成再交接。
+      if (!this.rowImageReady && this.snapshot !== undefined) {
+        Image(this.snapshot)
+          .syncLoad(true)
+          .width('100%').height('100%')
+          .objectFit(ImageFit.Fill)
+      }
+    }
+    .width(this.previewBaseWidth * this.previewScale)
+    .height(this.previewBaseHeight * this.previewScale)
+    .translate({ x: this.previewX, y: this.previewY })
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.cardActive) {
@@ -1513,6 +1553,7 @@ struct DetailPageWrapper {
       Stack({ alignContent: Alignment.TopStart }) {
         BookDetailPage({ navStack: this.navStack, bookId: this.bookId,
           contentScroller: this.contentScroller, cardBook: this.payload?.cardBook,
+          recordEntryCover: this.payload?.sourceNodeId.startsWith('record-cover-') ? this.snapshot : undefined,
           transitionCoverHidden: this.coverHidden, deferEntry: !this.entryReady,
           coverExpansion: this.payload !== undefined,
           heroReveal: this.cardHero, infoReveal: this.cardActions,
@@ -1532,14 +1573,18 @@ struct DetailPageWrapper {
       .renderFit(RenderFit.TOP_LEFT)
       .clip(this.cardActive)
       if (this.previewVisible && this.snapshot !== undefined) {
-        Image(this.snapshot)
-          .syncLoad(true)
-          .width(this.previewBaseWidth).height(this.previewBaseHeight)
-          .objectFit(ImageFit.Contain).autoResize(true)
-          .interpolation(ImageInterpolation.Medium)
-          .scale({ x: this.previewScale, y: this.previewScale, centerX: '0%', centerY: '0%' })
-          .translate({ x: this.previewX, y: this.previewY })
-          .hitTestBehavior(HitTestMode.None)
+        if (this.rowCoverBook !== undefined) {
+          this.buildRowTransitionCover()
+        } else {
+          Image(this.snapshot)
+            .syncLoad(true)
+            .width(this.previewBaseWidth).height(this.previewBaseHeight)
+            .objectFit(ImageFit.Contain).autoResize(true)
+            .interpolation(ImageInterpolation.Medium)
+            .scale({ x: this.previewScale, y: this.previewScale, centerX: '0%', centerY: '0%' })
+            .translate({ x: this.previewX, y: this.previewY })
+            .hitTestBehavior(HitTestMode.None)
+        }
       }
     }
     .width('100%')

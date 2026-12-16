@@ -253,6 +253,7 @@ export class WebBookService {
       new RuleFieldRequest('coverUrl', infoRule.coverUrl || ''),
       new RuleFieldRequest('intro', infoRule.intro || ''),
       new RuleFieldRequest('kind', infoRule.kind || ''),
+      new RuleFieldRequest('rating', infoRule.rating || ''),
       new RuleFieldRequest('status', infoRule.status || ''),
       new RuleFieldRequest('lastChapter', infoRule.lastChapter || ''),
       new RuleFieldRequest('wordCount', infoRule.wordCount || ''),
@@ -288,6 +289,7 @@ export class WebBookService {
           'book_abstract', 'book_description', 'content_desc', 'brief']));
     }
     book.kind = BookFieldSanitizer.prefer(fieldValues['kind'] || '', book.kind);
+    book.rating = BookFieldSanitizer.prefer(fieldValues['rating'] || '', book.rating);
     book.status = BookFieldSanitizer.prefer(fieldValues['status'] || '', book.status);
     book.latestChapterTitle = BookFieldSanitizer.prefer(fieldValues['lastChapter'] || '', book.latestChapterTitle);
     book.wordCount = BookFieldSanitizer.prefer(fieldValues['wordCount'] || '', book.wordCount);

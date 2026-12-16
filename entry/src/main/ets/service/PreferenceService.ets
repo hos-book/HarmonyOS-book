@@ -1319,19 +1319,25 @@ export class PreferenceService {
 
   private static tocOrderMemo: Map<string, boolean> = new Map();
 
-  /** 排序偏好仅控制目录展示；阅读和播放始终按原始章节顺序前进。 */
-  private static isTocDescending(book: Book): boolean {
+  /** 同一本书的目录与音频播放共用最近一次排序选择。 */
+  static isTocDescending(book: Book): boolean {
     return PreferenceService.tocOrderMemo.get(book.id) ?? book.chaptersDescending ?? false;
   }
 
-  static orderedChapters(book: Book): Chapter[] {
-    const chapters = book.chapters.slice();
-    return PreferenceService.isTocDescending(book) ? chapters.reverse() : chapters;
+  static orderedChapters(book: Book, start: number = 0, count: number = book.chapters.length): Chapter[] {
+    if (!PreferenceService.isTocDescending(book)) return book.chapters.slice(start, start + count);
+    const end = book.chapters.length - start;
+    return book.chapters.slice(Math.max(0, end - count), end).reverse();
   }
 
   static chapterDisplayIndex(book: Book, index: number): number {
     if (index < 0) return -1;
     return PreferenceService.isTocDescending(book) ? book.chapters.length - 1 - index : index;
+  }
+
+  /** 正序和倒序的索引映射均可双向使用，按目录位置取原始章节。 */
+  static chapterAtDisplayIndex(book: Book, index: number): Chapter | undefined {
+    return book.chapters[PreferenceService.chapterDisplayIndex(book, index)];
   }
 
   /** 读取本书的目录顺序;默认正序。 */

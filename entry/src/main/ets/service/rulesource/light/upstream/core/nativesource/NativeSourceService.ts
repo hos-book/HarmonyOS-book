@@ -936,6 +936,7 @@ export class NativeSourceService {
     book.author = BookFieldSanitizer.clean(record.author);
     book.kind = BookFieldSanitizer.clean(record.kind);
     book.status = BookFieldSanitizer.clean(record.status);
+    book.rating = BookFieldSanitizer.clean(record.rating);
     book.intro = BookFieldSanitizer.clean(record.intro);
     book.coverUrl = record.coverUrl;
     book.wordCount = BookFieldSanitizer.clean(record.wordCount);
@@ -1014,6 +1015,7 @@ export class NativeSourceService {
     book.author = BookFieldSanitizer.prefer(record.author, book.author);
     book.kind = BookFieldSanitizer.prefer(record.kind, book.kind);
     book.status = BookFieldSanitizer.prefer(record.status, book.status);
+    book.rating = BookFieldSanitizer.prefer(record.rating, book.rating);
     book.intro = BookFieldSanitizer.prefer(record.intro, book.intro);
     book.wordCount = BookFieldSanitizer.prefer(record.wordCount, book.wordCount);
     book.latestChapterTitle = BookFieldSanitizer.prefer(record.lastChapter, book.latestChapterTitle);

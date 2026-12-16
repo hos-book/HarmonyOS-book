@@ -1,8 +1,8 @@
 import { AppLocale } from '../utils/AppLocale';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
-import { BookCoverPolicy } from '../utils/BookCoverPolicy';
 import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
 import { common } from '@kit.AbilityKit';
+import { image } from '@kit.ImageKit';
 import { AppStorageV2, curves, LengthMetrics } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -197,6 +197,8 @@ export struct BookDetailPage {
   @Param contentScroller: Scroller = new Scroller();
   @Param transitionCoverHidden: boolean = false;
   @Param cardBook: Book | undefined = undefined;
+  @Param recordEntryCover: image.PixelMap | undefined = undefined;
+  @Local recordCoverReady: boolean = false;
   @Param identityShiftX: number = 0;
   @Param identityShiftY: number = 0;
   @Param bodyShiftY: number = 0;
@@ -550,7 +552,20 @@ export struct BookDetailPage {
         this.loadTocFromSource(b);
       } else {
         this.loadingToc = false;
+        this.refreshMetadata(b, this.tocGeneration);
       }
+    }
+  }
+
+  private async refreshMetadata(book: Book, generation: number): Promise<void> {
+    try {
+      const loaded = await BookSourceService.loadBookMetadata(book);
+      if (!loaded || !this.isCurrentRefresh(generation, book)) return;
+      SearchCache.put(loaded);
+      this.book = this.copyBookForRender(loaded);
+      await DataService.upsertCachedBook(loaded);
+    } catch (error) {
+      hilog.warn(DETAIL_LOG_DOMAIN, DETAIL_LOG_TAG, 'metadata refresh failed: %{public}s', String(error));
     }
   }
 
@@ -575,6 +590,7 @@ export struct BookDetailPage {
       SearchCache.put(loaded);
       this.isFavorite = await PreferenceService.isFavorite(loaded.id);
       if (this.isFavorite) await DataService.upsertCachedBook(loaded);
+      if (!this.loadingToc) this.refreshMetadata(loaded, generation);
       await this.loadTextReadingProgress(loaded.id);
       this.resolveSourceName(loaded.sourceUrl);
       hilog.info(DETAIL_LOG_DOMAIN, DETAIL_LOG_TAG,
@@ -727,7 +743,7 @@ export struct BookDetailPage {
     if (cached) {
       // 保留详情封面优先级，再恢复目录；本地读失败仍能在线加载。
       const stored = await DataService.getBookById(ctx, id).catch((): undefined => undefined);
-      if (stored) BookCoverPolicy.merge(cached, stored);
+      if (stored) SearchCache.restoreMetadata(cached, stored);
       if (stored && stored.chapters.length > 0 && (stored.tocComplete !== false || cached.chapters.length === 0)) {
         cached.chapters = stored.chapters;
         cached.tocComplete = stored.tocComplete;
@@ -740,9 +756,6 @@ export struct BookDetailPage {
           for (const key of Object.keys(cached.variables)) restoredVariables[key] = cached.variables[key];
         }
         cached.variables = restoredVariables;
-        cached.wordCount = cached.wordCount || stored.wordCount;
-        cached.latestChapterTitle = cached.latestChapterTitle || stored.latestChapterTitle;
-        cached.updateTime = cached.updateTime || stored.updateTime;
       }
       return cached;
     }
@@ -1134,9 +1147,20 @@ export struct BookDetailPage {
   }
 
   @Builder
+  private recordCoverOverlay() {
+    if (this.recordEntryCover !== undefined && !this.recordCoverReady && this.book?.cover.startsWith('http')) {
+      Image(this.recordEntryCover).syncLoad(true).width('100%').height('100%')
+        .objectFit(ImageFit.Fill).hitTestBehavior(HitTestMode.None)
+    }
+  }
+
+  @Builder
   private buildCover() {
     PhysicalBookCover({ url: this.book!.cover, title: this.book!.title, author: this.book!.author,
-      localPlaceholder: this.book!.id.startsWith('import_'), imgWidth: this.detailCoverWidth() })
+      localPlaceholder: this.book!.id.startsWith('import_'), imgWidth: this.detailCoverWidth(),
+      eagerLoad: this.coverExpansion,
+      onImageReady: (): void => { this.recordCoverReady = true; } })
+      .overlay(this.recordCoverOverlay(), { align: Alignment.Center })
       .id(OneShotTransitionIds.detailCover(this.bookId))
       .opacity(this.transitionCoverHidden || (this.playerTransition.active &&
         this.playerTransition.sourceNodeId === OneShotTransitionIds.detailCover(this.bookId)) ? 0 : 1)

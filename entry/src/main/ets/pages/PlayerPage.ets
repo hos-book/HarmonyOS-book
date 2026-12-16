@@ -1062,7 +1062,12 @@ export struct PlayerPage {
       const history = await PreferenceService.getHistory();
       const last = history.find((item: PlayHistoryItem): boolean => item.bookId === book.id);
       const index = last ? DataService.resolveChapterIndex(book, last.chapterId, last.chapterTitle) : -1;
-      target = index >= 0 ? book.chapters[index] : book.chapters[0];
+      // 倒序目录的首集位于书源最后一页。
+      if (index < 0 && PreferenceService.isTocDescending(book)) {
+        const pending = BookSourceService.pendingAudioBook(book.id);
+        if (pending) book = await pending;
+      }
+      target = index >= 0 ? book.chapters[index] : PreferenceService.chapterAtDisplayIndex(book, 0);
       progressMs = last?.progressMs ?? 0;
     }
     if (this.isLeaving || this.book?.id !== book.id) return;
@@ -1135,7 +1140,8 @@ export struct PlayerPage {
       this.showSourceSwitch = !this.book.id.startsWith('import_');
     } else {
       const chapter = this.book.chapters.find((item: Chapter): boolean => item.id === this.resumeChapterId)
-        ?? this.book.chapters[0];
+        ?? PreferenceService.chapterAtDisplayIndex(this.book, 0);
+      if (!chapter) return;
       if (this.sourceUnavailable && chapter.source.type !== 'file' &&
         this.chapterDownloadRecord(chapter)?.status !== 'completed') {
         this.showSourceSwitch = true;
@@ -1151,13 +1157,7 @@ export struct PlayerPage {
       return;
     }
     if (!this.book || !this.audioMatchesBook() || !this.playerState.currentChapter) return;
-    const idx = this.currentChapterIndex();
-    const target = idx - 1;
-    if (idx >= 0 && target >= 0 && target < this.book.chapters.length) {
-      const ch = this.book.chapters[target];
-      // AudioService 内部会查缓存/解析 URL，这里不用再做
-      await AudioService.getInstance().playChapter(this.book, ch);
-    }
+    await AudioService.getInstance().playPrevious();
   }
 
   private async playNext(): Promise<void> {
@@ -1166,12 +1166,7 @@ export struct PlayerPage {
       return;
     }
     if (!this.book || !this.audioMatchesBook() || !this.playerState.currentChapter) return;
-    const idx = this.currentChapterIndex();
-    const target = idx + 1;
-    if (idx >= 0 && target >= 0 && target < this.book.chapters.length) {
-      const ch = this.book.chapters[target];
-      await AudioService.getInstance().playChapter(this.book, ch);
-    }
+    await AudioService.getInstance().playNext();
   }
 
   /** 倍速显示:整十分位用一位小数(1.0/1.2/2.0),其余保留两位(0.75/1.25) */
@@ -1381,8 +1376,8 @@ export struct PlayerPage {
     this.switchPlayerPanel(PlayerPanel.Chapters);
     this.listOffsetFromCurrent = 0;
     this.chapterSearchKeyword = '';
-    this.chapterDescending = this.book?.chaptersDescending ?? false;
     if (!this.book) return;
+    this.chapterDescending = PreferenceService.isTocDescending(this.book);
     this.chapterDataSource.setChapters(PreferenceService.orderedChapters(this.book));
     if (this.book.chapters.length === 0) {
       this.reloadEmptyChapterList(this.book);
@@ -1410,7 +1405,7 @@ export struct PlayerPage {
   private toggleChapterOrder(): void {
     const book = this.book;
     if (!book) return;
-    book.chaptersDescending = !book.chaptersDescending;
+    book.chaptersDescending = !PreferenceService.isTocDescending(book);
     this.chapterDescending = book.chaptersDescending;
     PreferenceService.saveTocOrder(book.id, book.chaptersDescending).catch((): void => {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.chapter_order_save_failed') });
@@ -1920,7 +1915,7 @@ export struct PlayerPage {
     const book = this.book;
     if (!book || this.reloadingChapter || this.playerState.isLoading) return;
     const current = this.playerState.currentBook?.id === book.id ? this.playerState.currentChapter : null;
-    const chapter = current ?? book.chapters[0];
+    const chapter = current ?? PreferenceService.chapterAtDisplayIndex(book, 0);
     if (!chapter) return;
     this.reloadingChapter = true;
     try {

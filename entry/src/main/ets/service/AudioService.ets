@@ -1836,7 +1836,7 @@ export class AudioService {
   getAvailableSleepChapters(): number {
     if (!this.state || !this.state.currentBook || !this.state.currentChapter) return 0;
     const book = this.state.currentBook;
-    const index = this.findChapterIndex(book, this.state.currentChapter);
+    const index = this.playbackIndex(book, this.state.currentChapter);
     return index < 0 ? 0 : Math.min(999, book.chapters.length - index);
   }
 
@@ -1845,7 +1845,7 @@ export class AudioService {
     const available = this.getAvailableSleepChapters();
     if (!Number.isInteger(count) || count < 1 || count > available) return false;
     const book = this.state.currentBook;
-    const index = this.findChapterIndex(book, this.state.currentChapter);
+    const index = this.playbackIndex(book, this.state.currentChapter);
     this.cancelSleepTimer('replace-chapters');
     this.state.sleepMode = SleepMode.Chapters;
     if (remember) {
@@ -1857,7 +1857,7 @@ export class AudioService {
     }
     this.state.sleepChapterCount = count;
     this.state.sleepChaptersRemaining = count;
-    this.state.sleepTargetTitle = book.chapters[index + count - 1].title;
+    this.state.sleepTargetTitle = PreferenceService.chapterAtDisplayIndex(book, index + count - 1)!.title;
     this.traceSleep('set-chapters');
     return true;
   }
@@ -1981,7 +1981,7 @@ export class AudioService {
         return;
       }
     }
-    this.autoPlayNext().catch((error: Error): void => {
+    this.playNext(true).catch((error: Error): void => {
       hilog.warn(DOMAIN, TAG, 'Automatic chapter continuation failed: %{public}s', error.message);
     }).finally((): void => { this.stopBackgroundIfIdle(); });
   }
@@ -2037,10 +2037,10 @@ export class AudioService {
     if (!this.resumeAfterSleepChapter || !this.state || !this.state.currentBook || !this.state.currentChapter) return false;
     this.resumeAfterSleepChapter = false;
     const book = this.state.currentBook;
-    const index = this.findChapterIndex(book, this.state.currentChapter);
+    const index = this.playbackIndex(book, this.state.currentChapter);
     if (index < 0) return false;
-    const nextIndex = index < book.chapters.length - 1 ? index + 1 : index;
-    await this.playChapter(book, book.chapters[nextIndex]);
+    const next = PreferenceService.chapterAtDisplayIndex(book, index + 1);
+    await this.playChapter(book, next ?? this.state.currentChapter);
     return true;
   }
 
@@ -2173,30 +2173,26 @@ export class AudioService {
     this.checkSkipOutro(Math.max(progress, this.state.progressMs));
   }
 
-  private async autoPlayNext(): Promise<void> {
+  /** 章尾续播、播放页和系统控件共用目录顺序。 */
+  async playNext(automatic: boolean = false): Promise<void> {
     if (!this.state || !this.state.currentBook || !this.state.currentChapter) return;
-    const mode = this.state.sleepMode === SleepMode.Chapters ? PlayMode.Sequence : this.state.playMode;
-    const chapters = this.state.currentBook.chapters;
-    const idx = this.findChapterIndex(this.state.currentBook, this.state.currentChapter);
-    if (idx < 0) return;
+    const book = this.state.currentBook;
+    const mode = automatic && this.state.sleepMode === SleepMode.Chapters ? PlayMode.Sequence : this.state.playMode;
+    const index = this.playbackIndex(book, this.state.currentChapter);
+    if (index < 0) return;
 
-    if (mode === PlayMode.SingleLoop) {
-      // 单集循环:重播当前章节
-      await this.playChapterAndSeek(this.state.currentBook, chapters[idx], 0, true);
+    if (automatic && mode === PlayMode.SingleLoop) {
+      await this.playChapterAndSeek(book, this.state.currentChapter, 0, true);
       return;
     }
-    const next = idx + 1;
-    if (next >= 0 && next < chapters.length) {
-      await this.playChapter(this.state.currentBook, chapters[next], true);
-      return;
-    }
-    if (mode === PlayMode.ListLoop && chapters.length > 0) {
-      // 列表循环:回到第一集
-      await this.playChapter(this.state.currentBook, chapters[0], true);
+    const nextIndex = mode === PlayMode.ListLoop && index + 1 === book.chapters.length ? 0 : index + 1;
+    const next = PreferenceService.chapterAtDisplayIndex(book, nextIndex);
+    if (next) {
+      await this.playChapter(book, next, automatic);
       return;
     }
     // 片尾跳过也算章末，末章仍在 playing 时必须主动暂停。
-    if (this.player?.state === 'playing') {
+    if (automatic && this.player?.state === 'playing') {
       this.pause('chapter-end').catch((error: Error): void => {
         hilog.warn(DOMAIN, TAG, 'Final chapter stop failed: %{public}s', error.message);
       });
@@ -2339,28 +2335,17 @@ export class AudioService {
     return DataService.resolveChapterIndex(book, chapter.id, chapter.title);
   }
 
-  /** 公开:供 AVSession / 卡片 callee 调用 */
-  async playNext(): Promise<void> {
-    if (!this.state || !this.state.currentBook || !this.state.currentChapter) return;
-    const chapters = this.state.currentBook.chapters;
-    const idx = this.findChapterIndex(this.state.currentBook, this.state.currentChapter);
-    const next = idx + 1;
-    if (idx >= 0 && next >= 0 && next < chapters.length) {
-      await this.playChapter(this.state.currentBook, chapters[next]);
-    } else if (this.state.playMode === PlayMode.ListLoop && chapters.length > 0) {
-      await this.playChapter(this.state.currentBook, chapters[0]);
-    }
+  private playbackIndex(book: Book, chapter: Chapter): number {
+    return PreferenceService.chapterDisplayIndex(book, this.findChapterIndex(book, chapter));
   }
 
   /** 公开:供 AVSession / 卡片 callee 调用 */
   async playPrevious(): Promise<void> {
     if (!this.state || !this.state.currentBook || !this.state.currentChapter) return;
-    const chapters = this.state.currentBook.chapters;
-    const idx = this.findChapterIndex(this.state.currentBook, this.state.currentChapter);
-    const previous = idx - 1;
-    if (idx >= 0 && previous >= 0 && previous < chapters.length) {
-      await this.playChapter(this.state.currentBook, chapters[previous]);
-    }
+    const book = this.state.currentBook;
+    const index = this.playbackIndex(book, this.state.currentChapter);
+    const previous = PreferenceService.chapterAtDisplayIndex(book, index - 1);
+    if (previous) await this.playChapter(book, previous);
   }
 
   /** 朗读抢占时取消仍在解析的旧音源，防止稍后复活。 */

@@ -1,3 +1,34 @@
+# 1.1.47 更新日志（2026-12-16）
+
+1. 打开在线书籍详情页时，自动更新评分、简介和连载状态，已有完整目录可直接使用。
+2. 支持书源独立评分字段。书源列表提供评分时，进入详情页即可与集数、连载状态一起查看。
+
+本次邀测版本代码为 1057001，构建号为 1。测试期为 7 天，覆盖简听外部体验和内测组，两个组均开启发布通知。
+
+---
+
+# 1.1.46 更新日志（2026-12-16）
+
+修复正序倒序问题
+
+## 发布配置
+
+- 版本代码：1056001，构建号：1；使用当前代码、现有发布签名及 Release SDK 26.0.0.105。
+- 邀测覆盖简听外部体验与内测组，开启发布通知，关闭上架自检及自检报告通知，即刻生效，测试期为 7 天。
+
+## 构建与邀测记录
+
+- Release APP 构建成功，耗时 3 分 42.178 秒；包内版本为 1.1.46 / 1056001 / 1，release 模式、debug=false、SDK 为 Release 26.0.0.105，兼容 API 20、目标 API 26。
+- 软件包解析完成，successStatus=0；邀测提交返回 ret.code=0，回读状态码为 7，平台继续处理审核。
+- 版本 ID：`2106629547792317888`；软件包 ID：`2106631936976928192`。
+- 简听外部体验 422 人、内测组 2 人均已绑定，版本与测试任务均为 needNotify=1；自检查询显示本版本暂无自检任务。
+- 测试期为北京时间 2026-12-16 14:21:51 至 2026-12-23 14:21:51。
+- 发布包、混淆映射、包元数据、更新说明与提交回执归档于 `artifacts/releases/1.1.46-1056001/`。
+- [打开本版邀测](https://appgallery.huawei.com/apptest/join/ac28664c3859a391f9e7915f9ebc6c81)。
+- 发布流程参考在线 [发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)与[版本接口说明](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/commands/test.md)，提交使用本机服务账号 CLI。
+
+---
+
 # 1.1.45 更新日志（2026-12-16）
 
 1. 优化底层架构与运行效率，提升使用体验。
