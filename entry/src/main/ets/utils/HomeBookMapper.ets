@@ -13,8 +13,9 @@ export class HomeBookMapper {
 
   static toCachedBook(r: SearchResult): Book {
     const emptyChapters: Chapter[] = [];
+    const id = HomeBookMapper.id(r);
     const book: Book = {
-      id: HomeBookMapper.id(r),
+      id: id,
       title: r.name,
       author: r.author || AppLocale.text($r('app.string.localized_block_more_page_001')),
       narrator: r.sourceName,
@@ -27,7 +28,7 @@ export class HomeBookMapper {
       updateTime: r.updateTime,
       totalDuration: 0,
       chapterCount: 0,
-      rating: r.rating ?? 0,
+      rating: SearchCache.ratings.display(id, r.rating, r.kind),
       tags: [r.sourceName],
       chapters: emptyChapters,
       bookUrl: r.bookUrl,

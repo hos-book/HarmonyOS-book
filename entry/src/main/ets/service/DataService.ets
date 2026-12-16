@@ -360,6 +360,7 @@ export class DataService {
     }
 
     DataService.cachedBooksMem = fileBooks;
+    for (const book of fileBooks) SearchCache.ratings.publish(book);
     await DataService.migrateInlineChaptersIfAny(fileBooks);
     if (usingLegacyFile) await DataService.writeIndex(fileBooks);
     return DataService.cachedBooksMem;
@@ -588,8 +589,10 @@ export class DataService {
     const idx = list.findIndex((b) => b.id === book.id);
     if (idx >= 0) {
       BookCoverPolicy.merge(book, list[idx]);
+      if (book.rating <= 0 && list[idx].rating > 0) book.rating = list[idx].rating;
       list.splice(idx, 1);
     }
+    SearchCache.ratings.publish(book);
     list.unshift(book); // 内存保留完整书(含章节),本会话内访问瞬时
     if (protectedIds !== null) {
       let disposableCount = 0;
@@ -598,6 +601,7 @@ export class DataService {
         disposableCount++;
         if (disposableCount <= MAX_CACHED_BOOKS) continue;
         const removed = list.splice(index--, 1)[0];
+        SearchCache.ratings.remove(removed.id);
         await DataService.deleteToc(removed.id);
       }
     }
@@ -663,6 +667,7 @@ export class DataService {
     const task = DataService.writeChain.then(async () => {
       await DataService.ensureStorageMigrated();
       DataService.cachedBooksMem = [];
+      SearchCache.ratings.clear();
       DataService.persistUnsafe = false;
       const path = DataService.cachedFilePath();
       if (path) {
@@ -692,6 +697,7 @@ export class DataService {
     const list = await DataService.loadCachedBooks();
     const filtered = list.filter((b) => b.id !== bookId);
     DataService.cachedBooksMem = filtered;
+    SearchCache.ratings.remove(bookId);
     await DataService.writeIndex(filtered);
     await DataService.deleteToc(bookId);
   }

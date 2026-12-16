@@ -259,6 +259,7 @@ export class BookSourceService {
       book.variables = BookSourceService.mergeVariables(BookSourceService.copyVariables(book.variables), info.variables);
     }
     if (metadataOnly) return book;
+    SearchCache.ratings.publish(book);
     // 首批章节已使用当前规则生成；起播时不能再为校验规则等待另一轮完整目录。
     book.variables = BookSourceService.copyVariables(book.variables);
     book.variables['__audioTocDefinition'] = BookSourceService.audioTocDefinition(source);
@@ -779,6 +780,7 @@ export class BookSourceService {
       value.variables = resolvedVariables;
     }
     if (metadataOnly) return value;
+    SearchCache.ratings.publish(value);
     value.variables = resolvedVariables;
     BookSourceService.notifyTextBook(task);
     await BookSourceService.getBookToc(localSource, tocUrl, resolvedVariables, value.title,

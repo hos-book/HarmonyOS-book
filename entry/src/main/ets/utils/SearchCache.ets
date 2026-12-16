@@ -1,13 +1,38 @@
 import { Book, Chapter } from '../model/Book';
 import { BookCoverPolicy } from './BookCoverPolicy';
 import { BookPresentation } from '../model/BookPresentation';
+import { BookMetadataPolicy } from './BookMetadataPolicy';
 
 /** 最大缓存条目数，防止内存无限增长 */
 const MAX_CACHE_SIZE = 80;
 
 const searchCache: Map<string, Book> = new Map();
 
+@ObservedV2
+class DetailRatings {
+  @Trace private values: Map<string, number> = new Map<string, number>();
+
+  display(id: string, rating: number | undefined, kind: string): number {
+    return this.values.get(id) ?? BookMetadataPolicy.rating(rating, kind);
+  }
+
+  publish(book: Book): void {
+    const value = BookMetadataPolicy.rating(book.rating, book.category);
+    if (value > 0 && this.values.get(book.id) !== value) this.values.set(book.id, value);
+  }
+
+  remove(id: string): void {
+    this.values.delete(id);
+  }
+
+  clear(): void {
+    this.values.clear();
+  }
+}
+
 export class SearchCache {
+  static readonly ratings = new DetailRatings();
+
   static restoreMetadata(book: Book, saved: Book): void {
     BookCoverPolicy.merge(book, saved);
     if (book.rating <= 0 && saved.rating > 0) book.rating = saved.rating;

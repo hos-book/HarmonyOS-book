@@ -1,6 +1,7 @@
 import { SearchResult } from '../model/BookSource';
 import { BookRatingBadge } from './BookRatingBadge';
-import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
+import { HomeBookMapper } from '../utils/HomeBookMapper';
+import { SearchCache } from '../utils/SearchCache';
 import { AppColor, AppSpace, AppFont } from '../theme/Theme';
 import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from './PhysicalBookCover';
 import { OneShotCoverState, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
@@ -44,7 +45,8 @@ export struct HomeBookRow {
 
   @Builder
   ratingBadge(result: SearchResult) {
-    BookRatingBadge({ rating: BookMetadataPolicy.rating(result.rating, result.kind), coverWidth: this.coverWidth() })
+    BookRatingBadge({ rating: SearchCache.ratings.display(HomeBookMapper.id(result), result.rating, result.kind),
+      coverWidth: this.coverWidth() })
   }
 
   @Builder

@@ -179,7 +179,7 @@ export class HomeSourceService {
     }
     const requested: Set<string> = new Set();
     let requests: number = 0;
-    let failed: boolean = false;
+    let failedRequests: number = 0;
     task.content.moreLoading = queue.length > 0;
     HomeSourceService.notifyHome(task);
     while (books.length < limit && queue.length > 0 && requests < requestBudget &&
@@ -194,7 +194,7 @@ export class HomeSourceService {
           try {
             return await BookSourceService.getExploreBooksByUrl(source, cursor.url, cursor.page, limit);
           } catch (_error) {
-            failed = true;
+            failedRequests++;
             return undefined;
           }
         }));
@@ -226,7 +226,7 @@ export class HomeSourceService {
       HomeSourceService.notifyHome(task);
     }
     task.content.moreLoading = false;
-    task.content.moreFailed = failed && books.length < limit;
+    task.content.moreFailed = requests > 0 && failedRequests === requests;
     HomeSourceService.notifyHome(task);
   }
 

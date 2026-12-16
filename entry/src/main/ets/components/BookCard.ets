@@ -1,6 +1,6 @@
 import { Book } from '../model/Book';
 import { BookRatingBadge } from './BookRatingBadge';
-import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
+import { SearchCache } from '../utils/SearchCache';
 import { AppRadius, AppSpace, AppFont, AppMotion, AppCurve } from '../theme/Theme';
 import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from './PhysicalBookCover';
 import {
@@ -129,12 +129,12 @@ export struct BookCard {
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
             .backgroundColor('#99000000')
             .borderRadius({ topRight: AppRadius.Sm, bottomLeft: PHYSICAL_BOOK_COVER_RADIUS })
-            .constraintSize({ maxWidth: this.showRating && BookMetadataPolicy.rating(this.book.rating, this.book.category) > 0 ? '65%' : '80%' })
+            .constraintSize({ maxWidth: this.showRating && SearchCache.ratings.display(this.book.id, this.book.rating, this.book.category) > 0 ? '65%' : '80%' })
         }
         if (this.showRating) {
           Row() {
             Blank()
-            BookRatingBadge({ rating: BookMetadataPolicy.rating(this.book.rating, this.book.category),
+            BookRatingBadge({ rating: SearchCache.ratings.display(this.book.id, this.book.rating, this.book.category),
               coverWidth: this.ratingCoverWidth, sizeScale: 0.7 })
           }.width('100%').hitTestBehavior(HitTestMode.None)
         }

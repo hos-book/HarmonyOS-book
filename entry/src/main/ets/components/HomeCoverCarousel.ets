@@ -1,5 +1,6 @@
 import { SearchResult } from '../model/BookSource';
-import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
+import { HomeBookMapper } from '../utils/HomeBookMapper';
+import { SearchCache } from '../utils/SearchCache';
 import { PHYSICAL_BOOK_COVER_RATIO } from './PhysicalBookCover';
 import { BookPosterCarousel, BookPosterItem, BOOK_POSTER_HEIGHT } from './BookPosterCarousel';
 
@@ -18,7 +19,7 @@ export struct HomeCoverCarousel {
   get posterItems(): BookPosterItem[] {
     return this.books.map((book: SearchResult): BookPosterItem => new BookPosterItem(
       book.sourceUrl + '#' + book.bookUrl, book.name, book.author, book.intro, book.coverUrl,
-      PHYSICAL_BOOK_COVER_RATIO, BookMetadataPolicy.rating(book.rating, book.kind)));
+      PHYSICAL_BOOK_COVER_RATIO, SearchCache.ratings.display(HomeBookMapper.id(book), book.rating, book.kind)));
   }
 
   build() {
