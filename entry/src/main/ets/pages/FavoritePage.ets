@@ -2926,13 +2926,9 @@ export struct FavoritePage {
         HdsNavigation() {
           Stack({ alignContent: Alignment.Top }) {
             if (AppTheme.pageBackground('shelf').mode === 'layered' && this.shelfSceneGap > 0) {
-              // 插画按书架整行排版，沿用列表滚动偏移和筛选栏的顶部起点。
-              Stack({ alignContent: Alignment.Top }) {
-                ThemeSceneArtwork({ backdrop: AppTheme.pageBackground('shelf'), artHeight: this.shelfSceneGap })
-                  .translate({ y: -this.shelfScrollY })
-              }.width('100%').height(this.shelfSceneGap).clip(true)
-              .translate({ y: this.topSafeVp + SHELF_FILTER_TOP_OFFSET })
-              .hitTestBehavior(HitTestMode.None)
+              // 插画随列表滑入标题栏背后，供系统沉浸光感材质取色。
+              ThemeSceneArtwork({ backdrop: AppTheme.pageBackground('shelf'), artHeight: this.shelfSceneGap })
+                .translate({ y: this.topSafeVp + SHELF_FILTER_TOP_OFFSET - this.shelfScrollY })
             }
             this.buildShelfBody()
             if (this.shelfSceneGap > 0 && this.shelfHeaderHeight() > 0) {
