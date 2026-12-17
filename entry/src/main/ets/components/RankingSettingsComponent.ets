@@ -3,6 +3,7 @@ import { RankingCategorySetting, RankingPreferences } from '../service/ranking/R
 import { RankingPlatform } from '../model/Ranking';
 import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
 import { SettingsHintButton } from './SettingsHintButton';
+import { AppLocale } from '../utils/AppLocale';
 
 @ComponentV2
 export struct RankingSettingsComponent {
@@ -14,7 +15,12 @@ export struct RankingSettingsComponent {
   aboutToAppear(): void { this.load(); }
 
   private async load(): Promise<void> {
-    try { this.categories = await RankingPreferences.load(); this.failed = false; }
+    const context = this.getUIContext().getHostContext();
+    if (!context) return;
+    try {
+      this.categories = await RankingPreferences.load(context.filesDir);
+      this.failed = false;
+    }
     catch (_error) { this.failed = true; }
   }
 
@@ -75,7 +81,8 @@ export struct RankingSettingsComponent {
               .fontSize(AppFont.Caption).fontColor(AppColor.Brand).enabled(index < this.categories.length - 1 && !this.saving)
               .onClick((): void => { this.change(item.id, 1); })
             Toggle({ type: ToggleType.Switch, isOn: item.enabled }).selectedColor(AppColor.Brand)
-              .enabled(!this.saving).accessibilityText(item.name)
+              .enabled(!this.saving)
+              .accessibilityText(typeof item.name === 'string' ? item.name : AppLocale.text(item.name))
               .onChange((value: boolean): void => { if (value !== item.enabled) this.change(item.id, 0, value); })
           }.width('100%').padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Xs, bottom: AppSpace.Xs })
         }, (item: RankingCategorySetting): string => `${item.id}:${item.enabled}`)

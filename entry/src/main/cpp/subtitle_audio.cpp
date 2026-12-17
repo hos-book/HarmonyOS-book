@@ -11,6 +11,8 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <dlfcn.h>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -175,9 +177,71 @@ napi_value Decode(napi_env env, napi_callback_info info) {
         napi_throw_error(env, nullptr, e.what()); return nullptr;
     }
 }
+// sherpa-onnx 1.13.3 c-api.h. OfflineTts retains ownership of its external handle.
+struct SherpaOnnxOfflineTts;
+struct SherpaOnnxGenerationConfig {
+    float silence_scale;
+    float speed;
+    int32_t sid;
+    const float *reference_audio;
+    int32_t reference_audio_len;
+    int32_t reference_sample_rate;
+    const char *reference_text;
+    int32_t num_steps;
+    const char *extra;
+};
+struct SherpaOnnxGeneratedAudio {
+    const float *samples;
+    int32_t n;
+    int32_t sample_rate;
+};
+using Progress = int32_t (*)(const float *, int32_t, float, void *);
+using Generate = const SherpaOnnxGeneratedAudio *(*)(const SherpaOnnxOfflineTts *, const char *,
+    const SherpaOnnxGenerationConfig *, Progress, void *);
+using Destroy = void (*)(const SherpaOnnxGeneratedAudio *);
+
+napi_value GenerateMatchaPcm(napi_env env, napi_callback_info info) {
+    try {
+        static void *library = dlopen("libsherpa-onnx-c-api.so", RTLD_NOW | RTLD_LOCAL);
+        Check(library != nullptr, "matcha_synthesis_failed");
+        static auto generate = reinterpret_cast<Generate>(dlsym(library, "SherpaOnnxOfflineTtsGenerateWithConfig"));
+        static auto destroy = reinterpret_cast<Destroy>(dlsym(library, "SherpaOnnxDestroyOfflineTtsGeneratedAudio"));
+        Check(generate && destroy, "matcha_synthesis_failed");
+        size_t argc = 2;
+        napi_value argv[2], handle;
+        void *engine = nullptr;
+        size_t length = 0;
+        Check(napi_get_cb_info(env, info, &argc, argv, nullptr, nullptr) == napi_ok && argc == 2 &&
+              napi_get_named_property(env, argv[0], "handle", &handle) == napi_ok &&
+              napi_get_value_external(env, handle, &engine) == napi_ok && engine &&
+              napi_get_value_string_utf8(env, argv[1], nullptr, 0, &length) == napi_ok, "matcha_synthesis_failed");
+        std::string text(length + 1, '\0');
+        Check(napi_get_value_string_utf8(env, argv[1], text.data(), text.size(), &length) == napi_ok,
+              "matcha_synthesis_failed");
+        const SherpaOnnxGenerationConfig config{0.2f, 1.0f, 0, nullptr, 0, 0, "", 5, "{}"};
+        std::unique_ptr<const SherpaOnnxGeneratedAudio, Destroy> audio(
+            generate(static_cast<const SherpaOnnxOfflineTts *>(engine), text.c_str(), &config, nullptr, nullptr), destroy);
+        const size_t count = audio && audio->samples && audio->n > 0 ? audio->n : 0;
+        napi_value buffer;
+        void *data = nullptr;
+        Check(napi_create_arraybuffer(env, count * sizeof(int16_t), &data, &buffer) == napi_ok, "matcha_synthesis_failed");
+        auto pcm = static_cast<int16_t *>(data);
+        for (size_t i = 0; i < count; ++i) {
+            const float sample = std::clamp(audio->samples[i], -1.0f, 1.0f);
+            pcm[i] = static_cast<int16_t>(std::round(sample * (sample < 0 ? 32768 : 32767)));
+        }
+        return buffer;
+    } catch (const std::exception &e) {
+        napi_throw_error(env, nullptr, e.what());
+        return nullptr;
+    }
+}
 napi_value Init(napi_env env, napi_value exports) {
-    napi_property_descriptor descriptor = {"decodeSubtitleAudio", nullptr, Decode, nullptr, nullptr, nullptr, napi_default, nullptr};
-    napi_define_properties(env, exports, 1, &descriptor); return exports;
+    napi_property_descriptor descriptors[] = {
+        {"decodeSubtitleAudio", nullptr, Decode, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"generateMatchaPcm", nullptr, GenerateMatchaPcm, nullptr, nullptr, nullptr, napi_default, nullptr}
+    };
+    napi_define_properties(env, exports, 2, descriptors); return exports;
 }
 napi_module module = {1, 0, nullptr, Init, "subtitle_audio", nullptr, {0}};
 }

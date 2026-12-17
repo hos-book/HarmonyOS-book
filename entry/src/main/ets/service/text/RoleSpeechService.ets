@@ -36,7 +36,7 @@ export class RoleSpeechService {
   }
 
   get enabled(): boolean {
-    return ReadingPluginService.instance.roles.active && RoleAiService.instance.state.enabled;
+    return ReadingPluginService.instance.rolesEnabled && RoleAiService.instance.state.enabled;
   }
 
   static async listBooks(context: common.Context): Promise<RoleSpeechBook[]> {
@@ -190,7 +190,7 @@ export class RoleSpeechService {
     this.content = ''; this.dialogues = []; this.windows = [];
     this.failed = false; this.state.error = '';
     await RoleAiService.instance.initialize(context);
-    if (!ReadingPluginService.instance.roles.active) return;
+    if (!ReadingPluginService.instance.rolesEnabled) return;
     await this.selectBook(context, bookId, title);
     if (ticket !== this.epoch || !this.enabled) return;
     this.activateChapter(chapter, content, quotes);

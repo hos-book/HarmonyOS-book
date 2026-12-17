@@ -10,6 +10,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
 export struct ReadingSettingsPage {
+  @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Param navStack: NavPathStack = new NavPathStack();
@@ -24,6 +25,10 @@ export struct ReadingSettingsPage {
   private async load(): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context || this.loading) return;
+    if (!this.speechPlugin.active) {
+      this.ready = true;
+      return;
+    }
     this.loading = true;
     this.failed = false;
     try {
@@ -46,40 +51,42 @@ export struct ReadingSettingsPage {
         if (this.ready) {
           Scroll() {
             Column({ space: 8 }) {
-              Text($r('app.string.tts_settings_title')).fontSize(AppFont.Caption)
-                .fontColor(AppTheme.TextSecondary).width('100%').padding({ left: 4 })
-              Row({ space: 12 }) {
-                Column({ space: 2 }) {
-                  Text($r('app.string.tts_voice_management')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
-                  Text($r('app.string.tts_voice_management_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
-                }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-                SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
-              }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 64 }).borderRadius(14)
-                .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
-                .id('reading-voice-management')
-                .onClick((): void => { this.navStack.pushPathByName('voiceManagement', ''); })
-              Row({ space: 12 }) {
-                Text($r('app.string.tts_synthesis_title')).fontSize(AppFont.BodyL)
-                  .fontColor(AppTheme.TextPrimary).layoutWeight(1)
-                SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
-              }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 52 }).borderRadius(14)
-                .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
-                .onClick((): void => { this.navStack.pushPathByName('speechSynthesisSettings', ''); })
-                .id('reading-synthesis-settings')
-              if (this.rolesPlugin.active) {
+              if (this.speechPlugin.active) {
+                Text($r('app.string.tts_settings_title')).fontSize(AppFont.Caption)
+                  .fontColor(AppTheme.TextSecondary).width('100%').padding({ left: 4 })
                 Row({ space: 12 }) {
                   Column({ space: 2 }) {
-                    Row({ space: 6 }) {
-                      Text($r('app.string.role_speech_title')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
-                      Text($r('app.string.role_speech_experimental')).fontSize(AppFont.Caption)
-                        .fontColor(AppTheme.TextSecondary)
-                    }
-                    Text($r('app.string.role_speech_entry_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+                    Text($r('app.string.tts_voice_management')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
+                    Text($r('app.string.tts_voice_management_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
                   }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                   SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
                 }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 64 }).borderRadius(14)
                   .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
-                  .id('reading-role-speech').onClick((): void => { this.navStack.pushPathByName('roleSpeechSettings', ''); })
+                  .id('reading-voice-management')
+                  .onClick((): void => { this.navStack.pushPathByName('voiceManagement', ''); })
+                Row({ space: 12 }) {
+                  Text($r('app.string.tts_synthesis_title')).fontSize(AppFont.BodyL)
+                    .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
+                }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 52 }).borderRadius(14)
+                  .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
+                  .onClick((): void => { this.navStack.pushPathByName('speechSynthesisSettings', ''); })
+                  .id('reading-synthesis-settings')
+                if (this.rolesPlugin.active) {
+                  Row({ space: 12 }) {
+                    Column({ space: 2 }) {
+                      Row({ space: 6 }) {
+                        Text($r('app.string.role_speech_title')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
+                        Text($r('app.string.role_speech_experimental')).fontSize(AppFont.Caption)
+                          .fontColor(AppTheme.TextSecondary)
+                      }
+                      Text($r('app.string.role_speech_entry_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+                    }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+                    SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
+                  }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 64 }).borderRadius(14)
+                    .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
+                    .id('reading-role-speech').onClick((): void => { this.navStack.pushPathByName('roleSpeechSettings', ''); })
+                }
               }
               Text($r('app.string.reading_display_settings')).fontSize(AppFont.Caption)
                 .fontColor(AppTheme.TextSecondary).width('100%').padding({ left: 4, top: 8 })
@@ -92,14 +99,16 @@ export struct ReadingSettingsPage {
                 .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
                 .id('reading-font-management')
                 .onClick((): void => { this.navStack.pushPathByName('fontManagement', ''); })
-              Row({ space: 12 }) {
-                Text($r('app.string.reader_speech_display')).fontSize(AppFont.BodyL)
-                  .fontColor(AppTheme.TextPrimary).layoutWeight(1)
-                SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
-              }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 52 }).borderRadius(14)
-                .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
-                .onClick((): void => { this.navStack.pushPathByName('speechDisplaySettings', ''); })
-                .id('reading-speech-display')
+              if (this.speechPlugin.active) {
+                Row({ space: 12 }) {
+                  Text($r('app.string.reader_speech_display')).fontSize(AppFont.BodyL)
+                    .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
+                }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 }).constraintSize({ minHeight: 52 }).borderRadius(14)
+                  .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
+                  .onClick((): void => { this.navStack.pushPathByName('speechDisplaySettings', ''); })
+                  .id('reading-speech-display')
+              }
               Row({ space: 12 }) {
                 Text($r('app.string.reader_dialogue_highlight')).fontSize(AppFont.BodyL)
                   .fontColor(AppTheme.TextPrimary).layoutWeight(1)

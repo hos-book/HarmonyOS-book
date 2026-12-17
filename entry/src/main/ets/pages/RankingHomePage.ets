@@ -19,6 +19,7 @@ import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSou
 import { RankingBoardOrderComponent } from '../components/RankingBoardOrderComponent';
 import { SearchCache } from '../utils/SearchCache';
 import { RankingService } from '../service/ranking/RankingService';
+import { RankingPlugin } from '../service/ranking/RankingPlugin';
 import { RankingFeedbackService } from '../service/ranking/RankingFeedbackService';
 import { SourceRankingLoader } from '../service/rulesource/SourceRankingLoader';
 import { HomeBlockSection, SearchResult } from '../model/BookSource';
@@ -29,7 +30,7 @@ import { SourceDataService } from '../service/SourceDataService';
 import { BookSource } from '../model/BookSource';
 import { Book } from '../model/Book';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
-import { BookPosterCarousel, BookPosterItem, BOOK_POSTER_HEIGHT, BOOK_POSTER_DECK_HEIGHT, BOOK_POSTER_COVER_WIDTH } from '../components/BookPosterCarousel';
+import { BookPosterCarousel, BOOK_POSTER_HEIGHT, BOOK_POSTER_DECK_HEIGHT, BOOK_POSTER_COVER_WIDTH } from '../components/BookPosterCarousel';
 import { RankingShelf, RankingGatherCell, CardOrigin } from '../components/RankingShelf';
 import { RankingCardActions, rankingCardStore } from '../utils/RankingCardStore';
 import { RankingCardStyle, RankingCardClip } from '../components/RankingCardStyle';
@@ -215,6 +216,7 @@ struct RankingPodiumCard {
 
   aboutToAppear(): void {
     this.alive = true;
+    this.book.loadDetails?.();
     this.prepare();
   }
 
@@ -434,6 +436,9 @@ class RankingBoardSnapFrame extends FrameCallback {
 
 @ComponentV2
 struct RankingBoardCard {
+  @Monitor('book')
+  private bookChanged(): void { this.book.loadDetails?.(); }
+
   @Param book: RankingBook = new RankingBook();
   @Param boardId: string = '';
   @Param hiddenId: string = '';
@@ -478,6 +483,7 @@ struct RankingBoardCard {
 
   aboutToAppear(): void {
     this.alive = true;
+    this.book.loadDetails?.();
     // 懒加载的卡如果在转场途中才挂载，先保持文字/中心封面隐藏。
     if (this.flowMode.length > 0) {
       this.textAlpha = 0;
@@ -1991,13 +1997,6 @@ struct RankingSection {
   }
 }
 
-class RankingPosterItem {
-  book: RankingBook;
-  constructor(book: RankingBook) {
-    this.book = book;
-  }
-}
-
 @Builder
 function rankingEmptyHeader() { Row().height(56) }
 
@@ -2021,19 +2020,6 @@ struct RankingSearchChrome {
   }
 }
 
-@ComponentV2
-struct RankingHeroChrome {
-  @Require @Param motion: RankingHeaderMotion;
-  @Param headerRange: number = RANKING_SEARCH_HEIGHT;
-  @BuilderParam contentBuilder: () => void = rankingEmptyHeader;
-
-  build() {
-    Column() { this.contentBuilder() }.width('100%').height(RANKING_POSTER_HEIGHT)
-      .flexShrink(0).clip(true)
-      .opacity(Math.max(0, Math.min(1, (this.headerRange - this.motion.offset) / 64)))
-      .enabled(this.motion.offset < this.headerRange - 0.5)
-  }
-}
 
 @ComponentV2
 struct RankingHeaderBackdrop {
@@ -2245,13 +2231,19 @@ export struct RankingHomePage {
   @Local cardVisible: boolean = false;
   @Local cardBook: RankingBook = new RankingBook();
   @Local cardBookId: string = '';
-  private readonly rankingSettingsListener = (): void => { this.reloadCategories(); };
+  private readonly rankingSettingsListener = (installed: boolean = false): void => {
+    if (installed) this.load();
+    else this.reloadCategories();
+  };
+  private pluginBoards: RankingBoard[] = [];
   private sourceBlocks: HomeBlockSection[] = [];
   private boardOrder: string[] = [];
   private defaultBoards: RankingBoard[] = [];
 
   private async reloadCategories(): Promise<void> {
-    const settings = await RankingPreferences.load();
+    const context = this.getUIContext().getHostContext();
+    if (!context) return;
+    const settings = await RankingPreferences.load(context.filesDir);
     this.boardOrder = await RankingPreferences.loadBoardOrder();
     if (!this.alive) return;
     const enabled = settings.filter((item: RankingCategorySetting): boolean => item.enabled);
@@ -2263,7 +2255,9 @@ export struct RankingHomePage {
   }
 
   private applyBoards(): void {
-    this.defaultBoards = RankingService.boards(this.sourceBlocks, this.platforms.slice(1), this.defaultBoards);
+    this.defaultBoards = RankingPlugin.platforms() ?
+      RankingPlugin.ordered(this.pluginBoards, this.platforms.slice(1)) :
+      RankingService.boards(this.sourceBlocks, this.platforms.slice(1), this.defaultBoards);
     this.boards = RankingPreferences.orderBoards(this.defaultBoards, this.boardOrder);
     this.syncBoards();
   }
@@ -2273,17 +2267,9 @@ export struct RankingHomePage {
   private gridRowsData: HomeRecommendationDataSource<RankingBook[]> =
     new HomeRecommendationDataSource<RankingBook[]>();
   private platformData: HomeRecommendationDataSource<RankingPlatform> = new HomeRecommendationDataSource<RankingPlatform>();
-  @Local posterItems: RankingPosterItem[] = [];
-
-  @Computed
-  get posterDeckItems(): BookPosterItem[] {
-    return this.posterItems.map((item: RankingPosterItem): BookPosterItem => new BookPosterItem(
-      item.book.id, item.book.title, item.book.author || item.book.narrator, item.book.intro,
-      item.book.coverUrl, item.book.contentType !== 'audio' ? 0.75 : 1, item.book.rating));
-  }
+  @Local posterItems: RankingBook[] = [];
 
   private categoryScroller: Scroller = new Scroller();
-  private posterIdentity: string = '';
   private scroller: Scroller = new Scroller();
   private boardScroller: Scroller = new Scroller();
   private headerScroller: Scroller = new Scroller();
@@ -2381,7 +2367,7 @@ export struct RankingHomePage {
     if (!sameOrder) {
       this.boardData.setItems(visible);
     }
-    const posters: RankingPosterItem[] = [];
+    const posters: RankingBook[] = [];
     const seen = new Set<string>();
     // 各分类轮流提供轮播内容，跨榜去重。
     for (let index = 0; index < 6 && posters.length < 6; index++) {
@@ -2391,18 +2377,12 @@ export struct RankingHomePage {
         const key = JSON.stringify([book.contentType, book.title.trim(), book.author.trim()]);
         if (seen.has(key)) continue;
         seen.add(key);
-        posters.push(new RankingPosterItem(book));
+        book.loadDetails?.();
+        posters.push(book);
       }
     }
-    const posterIdentity = posters.map((item: RankingPosterItem): string => item.book.id).join('|');
-    if (this.posterIdentity !== posterIdentity || posters.some(
-      (item: RankingPosterItem, index: number): boolean => item.book !== this.posterItems[index]?.book)) {
-      const identityChanged: boolean = this.posterIdentity !== posterIdentity;
-      this.posterIdentity = posterIdentity;
-      this.posterItems = posters;
-      this.posterCount = posters.length;
-      if (identityChanged) this.posterCover = posters[0]?.book.coverUrl ?? '';
-    }
+    this.posterItems = posters;
+    this.posterCount = posters.length;
     if (this.activeBoard !== undefined) {
       const id = this.activeBoard.id;
       const updated = this.boards.find((board: RankingBoard): boolean => board.id === id);
@@ -2432,6 +2412,15 @@ export struct RankingHomePage {
     try {
       await this.reloadCategories();
       if (!current()) return;
+      if (RankingPlugin.platforms()) {
+        if (!nextBatch) this.pluginBoards = [];
+        await RankingPlugin.load(channel, board?.id ?? '', current, (batch: RankingBoard[]): void => {
+          const ids = new Set(batch.map((item: RankingBoard): string => item.id));
+          this.pluginBoards = this.pluginBoards.filter((item: RankingBoard): boolean => !ids.has(item.id)).concat(batch);
+          if (this.active && !this.boardTransitioning && !this.boardFlowActive) this.applyBoards();
+        });
+        return;
+      }
       await this.sourceRankingLoader.load((batch: HomeBlockSection[]): void => {
         blocks = retained.concat(batch);
         if (this.boardUpdateTimer !== -1 || !this.active || this.boardTransitioning || this.boardFlowActive) return;
@@ -4232,6 +4221,7 @@ export struct RankingHomePage {
       hostTop = px2vp(host.windowOffset.y);
     } catch (_error) { /* 量不到时用窗口中心 */ }
     this.cardBook = book;
+    book.loadDetails?.();
     // 隐藏哪张卡片要和动画起点用同一个唯一键，否则同名书会一起被隐藏。
     this.cardBookId = origin.key.length > 0 ? origin.key : book.id;
     this.cardVisible = true;
@@ -4329,19 +4319,19 @@ export struct RankingHomePage {
   }
 
 
-  @LocalBuilder
+  @Builder
   private heroContent() {
     if (this.posterCount > 0) {
-      BookPosterCarousel({ items: this.posterDeckItems,
+      BookPosterCarousel({ items: this.posterItems, categoryId: this.platformId,
         autoPlay: this.active && this.posterVisible && this.activeBoard === undefined &&
           !this.boardTransitioning && !this.cardVisible,
         // 右侧整叠封面本身也要能点开详情。
         openCover: true,
         // 卡片接走后隐藏同一张封面，和书架卡片一致。
         hiddenId: this.cardBookId,
-        onChoose: (item: BookPosterItem, nodeId: string): void => {
-          const poster = this.posterItems.find((entry: RankingPosterItem): boolean => entry.book.id === item.id);
-          if (poster !== undefined) this.openCardFromPoster(poster.book, nodeId);
+        onChoose: (id: string, nodeId: string): void => {
+          const book = this.posterItems.find((entry: RankingBook): boolean => entry.id === id);
+          if (book !== undefined) this.openCardFromPoster(book, nodeId);
         },
         onCoverChange: (cover: string): void => { this.posterCover = cover; },
         onVerticalScroll: (offset: number): void => this.scrollFromPoster(offset),
@@ -4564,7 +4554,14 @@ export struct RankingHomePage {
   private navigationBottom() {
     Column() {
       if (this.posterHeight() > 0) {
-        RankingHeroChrome({ motion: this.headerMotion, headerRange: this.headerRange, contentBuilder: this.heroContent })
+        ForEach([this.platformId], (categoryId: string) => {
+          Column() {
+            this.heroContent()
+          }.width('100%').height(RANKING_POSTER_HEIGHT)
+            .flexShrink(0).clip(true)
+            .opacity(Math.max(0, Math.min(1, (this.headerRange - this.headerMotion.offset) / 64)))
+            .enabled(this.headerMotion.offset < this.headerRange - 0.5)
+        }, (categoryId: string): string => categoryId)
       }
       this.platformTabs()
     }.width('100%').height(this.posterHeight() + 48).opacity(this.homeChromeOpacity())

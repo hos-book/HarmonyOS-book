@@ -9,7 +9,7 @@ import { AudioSubtitleService } from '../service/subtitle/AudioSubtitleService';
 import { AppColor, AppTheme } from '../theme/Theme';
 
 export class AiModelPackController {
-  importFile?: (id: string, uri: string) => Promise<void>;
+  importFile?: (id: string, uri: string, batch?: boolean) => Promise<boolean>;
 }
 
 @ComponentV2
@@ -28,7 +28,7 @@ export struct AiModelSettingsPage {
 
   aboutToAppear(): void {
     this.alive = true;
-    this.controller.importFile = (id: string, uri: string): Promise<void> => this.importPack(id, uri);
+    this.controller.importFile = (id: string, uri: string, batch?: boolean): Promise<boolean> => this.importPack(id, uri, batch);
     this.load();
   }
 
@@ -71,9 +71,9 @@ export struct AiModelSettingsPage {
     if (this.alive) this.getUIContext().getPromptAction().showToast({ message });
   }
 
-  private async importPack(id: string, uri: string = ''): Promise<void> {
+  private async importPack(id: string, uri: string = '', batch: boolean = false): Promise<boolean> {
     const context = this.getUIContext().getHostContext();
-    if (!context || this.state.busyId || this.picking || (!uri && this.blocked)) return;
+    if (!context || this.state.busyId || this.picking || (!uri && this.blocked)) return false;
     this.picking = true; this.onChanging(true);
     try {
       const active = (): boolean => this.alive;
@@ -81,9 +81,11 @@ export struct AiModelSettingsPage {
       const imported = uri ? await this.service.importFile(context, id, uri, active, beforeChange) :
         await this.service.pick(sendableContextManager.convertToUIAbilityContext(
           sendableContextManager.convertFromContext(context)), id, active, beforeChange);
-      if (imported) this.toast($r('app.string.model_pack_imported'));
+      if (imported && !batch) this.toast($r('app.string.model_pack_imported'));
+      return imported;
     } catch (error) {
-      this.toast(AiModelPackService.errorMessage(error instanceof Error ? error.message : ''));
+      if (!batch) this.toast(AiModelPackService.errorMessage(error instanceof Error ? error.message : ''));
+      return false;
     } finally {
       this.picking = false; this.refresh(); this.onChanging(false);
       emitter.emit('app.ai.models.changed');

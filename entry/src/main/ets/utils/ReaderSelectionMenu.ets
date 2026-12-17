@@ -45,7 +45,7 @@ export class ReaderSelectionMenu {
     const system: TextMenuItem[] = systemItems.filter((item: TextMenuItem): boolean =>
       !customIds.some((id: TextMenuItemId): boolean => id.equals(item.id)));
     const items: TextMenuItem[] = [];
-    if (listen) items.push({ content: $r('app.string.reader_listen_from_paragraph'),
+    if (listen && ReadingPluginService.instance.speech.active) items.push({ content: $r('app.string.reader_listen_from_paragraph'),
       icon: $r('app.media.reader_menu_listen'),
       id: TextMenuItemId.of(ReaderSelectionMenu.LISTEN) });
     items.push({ content: $r('app.string.reader_excerpt_save'),

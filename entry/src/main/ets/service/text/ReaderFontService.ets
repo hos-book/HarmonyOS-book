@@ -146,6 +146,10 @@ export class ReaderFontService {
     options.maxSelectNumber = ReaderFontService.MAX_FILES;
     options.fileSuffixFilters = ['Font|.ttf,.otf'];
     const uris = Array.from(new Set(await new picker.DocumentViewPicker(context).select(options)));
+    return ReaderFontService.importUris(context, uris);
+  }
+
+  static async importUris(context: common.UIAbilityContext, uris: string[]): Promise<ReaderFontImportResult> {
     const result = new ReaderFontImportResult();
     if (uris.length === 0) return result;
     const catalog = await ReaderFontService.list(context);

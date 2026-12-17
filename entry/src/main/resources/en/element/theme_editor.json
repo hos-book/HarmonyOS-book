@@ -885,6 +885,10 @@
       "value": "Theme has been exported"
     },
     {
+      "name": "theme_import_result",
+      "value": "Themes imported: %1$d, failed: %2$d"
+    },
+    {
       "name": "theme_editor_failed",
       "value": "Operation encountered a problem, please try again"
     },

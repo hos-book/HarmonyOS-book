@@ -93,6 +93,11 @@ export class CardOrigin {
 @ComponentV2
 struct RankingShelfCover {
   @Require @Param book: RankingBook;
+  aboutToAppear(): void { this.book.loadDetails?.(); }
+
+  @Monitor('book')
+  private bookChanged(): void { this.book.loadDetails?.(); }
+
   @Param cardWidth: number = CARD_BASE_W;
   @Param cardHeight: number = CARD_BASE_W / RankingCardStyle.COVER_ASPECT;
 

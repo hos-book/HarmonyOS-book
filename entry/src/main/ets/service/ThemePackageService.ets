@@ -328,13 +328,29 @@ export class ThemePackageService {
     }
   }
 
-  static async importPackage(context: common.Context): Promise<ThemeDraft | undefined> {
+  static async selectPackages(context: common.Context): Promise<string[]> {
     const options = new picker.DocumentSelectOptions();
-    options.maxSelectNumber = 1;
+    options.maxSelectNumber = 20;
     options.fileSuffixFilters = [context.resourceManager.getStringSync($r('app.string.theme_editor_file_filter').id)];
-    const uris: string[] = await new picker.DocumentViewPicker(context).select(options);
-    if (uris.length === 0) return undefined;
-    return ThemePackageService.importUri(context, uris[0]);
+    return new picker.DocumentViewPicker(context).select(options);
+  }
+
+  static async importPackages(context: common.Context, uris: string[]): Promise<number> {
+    let saved: number = 0;
+    for (const uri of uris) {
+      try {
+        const draft: ThemeDraft = await ThemePackageService.importUri(context, uri);
+        try {
+          await ThemePackageService.save(draft);
+          saved++;
+        } finally {
+          await ThemePackageService.discard(draft);
+        }
+      } catch (_error) {
+        continue;
+      }
+    }
+    return saved;
   }
 
   static async importUri(context: common.Context, uri: string): Promise<ThemeDraft> {

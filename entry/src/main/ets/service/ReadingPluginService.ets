@@ -1,12 +1,13 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { ReadingPlugin, ReadingPluginPackage, JianjianPromptSet, RolePromptSet,
-  JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
+  JIANJIAN_PLUGIN, EBOOK_SPEECH_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
 import { JianjianAiError, JianjianAiErrorCode } from '../model/JianjianAi';
 
 export class ReadingPluginService {
   static readonly instance: ReadingPluginService = new ReadingPluginService();
   readonly jianjian: ReadingPlugin = new ReadingPlugin(JIANJIAN_PLUGIN);
+  readonly speech: ReadingPlugin = new ReadingPlugin(EBOOK_SPEECH_PLUGIN);
   readonly roles: ReadingPlugin = new ReadingPlugin(ROLE_SPEECH_PLUGIN);
   private store: preferences.Preferences | null = null;
   private initialization: Promise<void> | null = null;
@@ -18,7 +19,7 @@ export class ReadingPluginService {
 
   private async load(context: common.Context): Promise<void> {
     this.store = await preferences.getPreferences(context, { name: 'reading_plugins' });
-    for (const plugin of [this.jianjian, this.roles]) {
+    for (const plugin of [this.jianjian, this.speech, this.roles]) {
       const raw = this.store.getSync(plugin.id, '');
       if (typeof raw === 'string' && raw) {
         plugin.pack = JSON.parse(raw);
@@ -33,20 +34,26 @@ export class ReadingPluginService {
     return prompts;
   }
 
+  get rolesEnabled(): boolean {
+    return this.speech.active && this.roles.active;
+  }
+
   get rolePrompts(): RolePromptSet {
     const prompts = this.roles.pack?.roles;
-    if (!this.roles.active || !prompts) throw new JianjianAiError(JianjianAiErrorCode.CONFIG);
+    if (!this.rolesEnabled || !prompts) throw new JianjianAiError(JianjianAiErrorCode.CONFIG);
     return prompts;
   }
 
   async install(pack: ReadingPluginPackage): Promise<void> {
-    const plugin = pack.id === JIANJIAN_PLUGIN ? this.jianjian : this.roles;
+    const plugin = pack.id === EBOOK_SPEECH_PLUGIN ? this.speech :
+      pack.id === JIANJIAN_PLUGIN ? this.jianjian : this.roles;
+    const abi = plugin === this.speech ? 'ebook-speech-v1' : 'reading-prompts-v1';
     const assistant = pack.jianjian;
     const roles = pack.roles;
-    if (pack.format !== 1 || pack.abi !== 'reading-prompts-v1' || pack.id !== plugin.id || !(pack.version >= 1)) {
+    if (pack.format !== 1 || pack.abi !== abi || pack.id !== plugin.id || !(pack.version >= 1)) {
       throw new Error('reading_plugin_package');
     }
-    const prompts = plugin === this.jianjian ?
+    const prompts: (string | undefined)[] = plugin === this.speech ? [] : plugin === this.jianjian ?
       [assistant?.chat, assistant?.book, assistant?.chatEn, assistant?.bookEn, assistant?.evidence,
         assistant?.dictionary, assistant?.summary, assistant?.summaryPart, assistant?.summaryMerge,
         assistant?.summaryRules, assistant?.formatting] :
@@ -55,7 +62,7 @@ export class ReadingPluginService {
       throw new Error('reading_plugin_prompts');
     }
     await this.store?.put(plugin.id, JSON.stringify(pack));
-    await this.store?.flush();
+    await this.setActive(plugin, true);
     plugin.pack = pack;
   }
 

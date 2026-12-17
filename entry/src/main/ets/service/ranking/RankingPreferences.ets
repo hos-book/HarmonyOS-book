@@ -1,10 +1,11 @@
 import { RankingBoard, RankingPlatform } from '../../model/Ranking';
 import { PreferenceService } from '../PreferenceService';
 import { RankingService } from './RankingService';
+import { RankingPlugin } from './RankingPlugin';
 
 export class RankingCategorySetting {
   id: string;
-  name: Resource;
+  name: ResourceStr;
   enabled: boolean;
   constructor(platform: RankingPlatform, enabled: boolean = true) {
     this.id = platform.id;
@@ -15,11 +16,12 @@ export class RankingCategorySetting {
 
 /** 按作品类型保存分区顺序及显示开关。 */
 export class RankingPreferences {
-  private static listeners: Set<() => void> = new Set<() => void>();
+  private static listeners: Set<(installed?: boolean) => void> = new Set();
 
-  static async load(): Promise<RankingCategorySetting[]> {
+  static async load(dir: string): Promise<RankingCategorySetting[]> {
+    await RankingPlugin.open(dir);
     const raw = await PreferenceService.getRankingCategories();
-    const platforms = RankingService.platforms().filter((p: RankingPlatform): boolean => p.id.length > 0);
+    const platforms = RankingPlugin.platforms() ?? RankingService.platforms().slice(1);
     const result: RankingCategorySetting[] = [];
     for (const token of raw.split(',')) {
       const id = token.replace(/^!/, '');
@@ -41,7 +43,17 @@ export class RankingPreferences {
       `${p.enabled ? '' : '!'}${p.id}`).join(','));
     RankingPreferences.listeners.forEach((listener: () => void): void => listener());
   }
-  static subscribe(listener: () => void): void { RankingPreferences.listeners.add(listener); }
+  static subscribe(listener: (installed?: boolean) => void): void { RankingPreferences.listeners.add(listener); }
+  static async setPluginActive(active: boolean): Promise<void> {
+    await RankingPlugin.setActive(active);
+    RankingPreferences.listeners.forEach((listener: (installed?: boolean) => void): void => listener(true));
+  }
+
+  static async changePlugin(dir: string, raw?: string): Promise<void> {
+    if (raw === undefined) await RankingPlugin.remove(dir);
+    else await RankingPlugin.install(dir, raw);
+    RankingPreferences.listeners.forEach((listener: (installed?: boolean) => void): void => listener(true));
+  }
   static async loadBoardOrder(): Promise<string[]> {
     return (await PreferenceService.getRankingBoardOrder()).split(',').filter((id: string): boolean => id.length > 0);
   }

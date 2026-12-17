@@ -23,6 +23,8 @@
 -enable-export-obfuscation
 # Persisted shelf update report (listenbook_shelf_updates/report_v1).
 -keep-property-name
+# OfflineTts engine handle read by the Matcha audio bridge.
+handle
 # EPUB original theme files and the fixed Web bridge/config contract.
 version
 themeId

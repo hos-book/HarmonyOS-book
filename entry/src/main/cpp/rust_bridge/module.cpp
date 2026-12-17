@@ -276,6 +276,7 @@ napi_value Wave(napi_env env, napi_callback_info info) {
 }
 
 struct EpubZipJob {
+    int destination = -1;
     napi_async_work work = nullptr;
     napi_deferred deferred = nullptr;
     int fd = -1;
@@ -283,7 +284,10 @@ struct EpubZipJob {
     std::vector<uint32_t> entries;
     std::vector<std::vector<uint8_t>> output;
     std::string error;
-    ~EpubZipJob() { if (fd >= 0) close(fd); }
+    ~EpubZipJob() {
+        if (fd >= 0) close(fd);
+        if (destination >= 0) close(destination);
+    }
 };
 
 std::vector<uint8_t> ReadEpubBytes(const EpubZipJob &job, size_t offset, size_t length) {
@@ -301,6 +305,46 @@ std::vector<uint8_t> ReadEpubBytes(const EpubZipJob &job, size_t offset, size_t 
     return bytes;
 }
 
+void StreamZipEntry(const EpubZipJob &job, size_t offset, size_t compressed, size_t size, uint32_t method) {
+    constexpr size_t chunk = 256 * 1024;
+    auto append = [&](const uint8_t *bytes, size_t length) {
+        Check(length <= size, "zip_size");
+        size -= length;
+        while (length > 0) {
+            ssize_t count = write(job.destination, bytes, length);
+            Check(count > 0, "zip_write");
+            bytes += count;
+            length -= count;
+        }
+    };
+    Check(method == 0 || method == 8, "zip_method");
+    std::vector<uint8_t> output(chunk);
+    z_stream stream {};
+    if (method == 8) Check(inflateInit2(&stream, -15) == Z_OK, "zip_init");
+    auto end = std::unique_ptr<z_stream, decltype(&inflateEnd)>(method == 8 ? &stream : nullptr, inflateEnd);
+    int status = Z_OK;
+    while (compressed > 0) {
+        auto input = ReadEpubBytes(job, offset, std::min(chunk, compressed));
+        offset += input.size();
+        compressed -= input.size();
+        if (method == 0) {
+            append(input.data(), input.size());
+            continue;
+        }
+        stream.next_in = input.data();
+        stream.avail_in = input.size();
+        do {
+            stream.next_out = output.data();
+            stream.avail_out = output.size();
+            status = inflate(&stream, Z_NO_FLUSH);
+            Check(status == Z_OK || status == Z_STREAM_END, "zip_inflate");
+            append(output.data(), output.size() - stream.avail_out);
+        } while (status != Z_STREAM_END && (stream.avail_in || (!compressed && !stream.avail_out)));
+        if (status == Z_STREAM_END) break;
+    }
+    Check(size == 0 && (method == 0 || status == Z_STREAM_END), "zip_entry");
+}
+
 void ExecuteEpubZip(napi_env, void *data) {
     auto &job = *static_cast<EpubZipJob *>(data);
     try {
@@ -316,7 +360,12 @@ void ExecuteEpubZip(napi_env, void *data) {
             };
             Check(word(0) == 0x4b50 && word(2) == 0x0403 && word(8) == method &&
                 (word(6) & 1) == 0, "EPUB 资源头损坏");
-            auto input = ReadEpubBytes(job, offset + 30 + word(26) + word(28), compressed);
+            offset += 30 + word(26) + word(28);
+            if (job.destination >= 0) {
+                StreamZipEntry(job, offset, compressed, size, method);
+                continue;
+            }
+            auto input = ReadEpubBytes(job, offset, compressed);
             if (method == 0) {
                 job.output.push_back(std::move(input));
             } else if (method == 8) {
@@ -378,10 +427,15 @@ void CompleteEpubZip(napi_env env, napi_status status, void *data) {
     napi_delete_async_work(env, job->work);
 }
 
+template<bool extract>
 napi_value ReadEpubEntries(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
-        auto args = Args(env, info, 3);
+        auto args = Args(env, info, extract ? 4 : 3);
         auto job = std::make_unique<EpubZipJob>();
+        if (extract) {
+            job->destination = dup(static_cast<int>(Uint(env, args[3])));
+            Check(job->destination >= 0, "zip_destination");
+        }
         job->fd = dup(static_cast<int>(Uint(env, args[0])));
         Check(job->fd >= 0, "EPUB 文件打开失败");
         job->fileSize = Uint(env, args[1]);
@@ -1047,7 +1101,8 @@ napi_value Init(napi_env env, napi_value exports) {
         {"searchBatchOffsets", nullptr, SearchBatch, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"detectWhiteBorder", nullptr, WhiteBorder, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"encodeWave", nullptr, Wave, nullptr, nullptr, nullptr, napi_default, nullptr},
-        {"readEpubEntries", nullptr, ReadEpubEntries, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readEpubEntries", nullptr, ReadEpubEntries<false>, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"extractZipEntry", nullptr, ReadEpubEntries<true>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createMobiHuff", nullptr, CreateHuff, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"decodeMobiBatch", nullptr, DecodeMobi, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"releaseMobiHuff", nullptr, ReleaseHuff, nullptr, nullptr, nullptr, napi_default, nullptr},

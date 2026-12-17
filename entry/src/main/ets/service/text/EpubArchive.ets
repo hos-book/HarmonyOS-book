@@ -2,7 +2,7 @@ import { AppLocale } from '../../utils/AppLocale';
 import { fileIo } from '@kit.CoreFileKit';
 import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
-import { readEpubEntries } from 'libhsda_core.so';
+import { extractZipEntry, readEpubEntries } from 'libhsda_core.so';
 
 class EpubZipEntry {
   path: string = '';
@@ -45,6 +45,14 @@ export class EpubArchive {
   }
 
   has(path: string): boolean { return this.entries.has(path); }
+  paths(): string[] { return Array.from(this.entries.keys()); }
+
+  async extract(path: string, destination: number): Promise<void> {
+    const entry = this.entries.get(path);
+    if (!this.file || !entry) throw new Error('zip_entry');
+    await extractZipEntry(this.file.fd, this.size,
+      [entry.offset, entry.compressed, entry.size, entry.method], destination);
+  }
   resourceSize(path: string): number { return this.entries.get(path)?.size ?? 0; }
 
   private async bytes(offset: number, length: number): Promise<ArrayBuffer> {

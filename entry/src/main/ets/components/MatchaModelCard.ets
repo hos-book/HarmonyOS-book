@@ -9,7 +9,7 @@ import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme
 import { ModelManagementRow } from './ModelManagementRow';
 
 export class MatchaModelController {
-  importFiles?: (uris: string[]) => Promise<void>;
+  importFiles?: (uris: string[], batch?: boolean) => Promise<boolean>;
 }
 
 @ComponentV2
@@ -23,7 +23,8 @@ export struct MatchaModelCard {
   private service: MatchaModelService = MatchaModelService.instance;
 
   aboutToAppear(): void {
-    this.controller.importFiles = (uris: string[]): Promise<void> => this.change('import', '', true, uris);
+    this.controller.importFiles = (uris: string[], batch?: boolean): Promise<boolean> =>
+      this.change('import', '', true, uris, batch);
     this.load();
   }
 
@@ -36,9 +37,10 @@ export struct MatchaModelCard {
     catch (_error) { this.state.result = $r('app.string.matcha_operation_failed'); }
   }
 
-  private async change(action: string, id: string = '', enabled: boolean = true, uris: string[] = []): Promise<void> {
+  private async change(action: string, id: string = '', enabled: boolean = true, uris: string[] = [],
+    batch: boolean = false): Promise<boolean> {
     const context = this.getUIContext().getHostContext();
-    if (!context || (this.blocked && uris.length === 0) || this.state.busy) return;
+    if (!context || (this.blocked && uris.length === 0) || this.state.busy) return false;
     this.onChanging(true);
     try {
       const ability = sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(context));
@@ -62,11 +64,14 @@ export struct MatchaModelCard {
       } else {
         const result = await this.service.importFiles(ability, beforeChange, id, uris);
         if (result.imported.length > 0) await speech.refreshMatchaVoices(result.imported);
-        else if (result.failed > 0) this.getUIContext().getPromptAction().showToast({ message: this.state.result });
+        else if (result.failed > 0 && !batch) this.getUIContext().getPromptAction().showToast({ message: this.state.result });
+        if (result.failed > 0) return false;
       }
       this.expanded = true;
+      return true;
     } catch (_error) {
-      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.matcha_operation_failed') });
+      if (!batch) this.getUIContext().getPromptAction().showToast({ message: $r('app.string.matcha_operation_failed') });
+      return false;
     } finally { this.onChanging(false); }
   }
 

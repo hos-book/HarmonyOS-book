@@ -20,7 +20,7 @@ export class RoleAiService {
 
   async initialize(context: common.Context): Promise<void> {
     await ReadingPluginService.instance.initialize(context);
-    if (!ReadingPluginService.instance.roles.active) return;
+    if (!ReadingPluginService.instance.rolesEnabled) return;
     this.context = context;
     if (this.store === null) {
       this.store = await preferences.getPreferences(context, { name: 'role_speech_model' });

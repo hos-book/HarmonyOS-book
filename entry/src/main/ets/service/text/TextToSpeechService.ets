@@ -33,6 +33,7 @@ import { AVSessionCallbacks, AVSessionService } from '../AVSessionService';
 import { BackgroundTaskService } from '../BackgroundTaskService';
 import { PlaybackCoordinator } from '../PlaybackCoordinator';
 import { AuthService } from '../AuthService';
+import { ReadingPluginService } from '../ReadingPluginService';
 import { PreferenceService } from '../PreferenceService';
 import { TextChapterPreloader } from './TextChapterPreloader';
 import { DataService } from '../DataService';
@@ -200,6 +201,7 @@ export class TextToSpeechService {
 
   /** 从既有播放记录恢复书籍归属，发声由播放操作启动。 */
   restoreSelection(book: Book, chapterIndex: number, offset: number): void {
+    if (!ReadingPluginService.instance.speech.active) return;
     const saved = this.savedPosition(book);
     if (saved !== null) {
       const index = book.chapters.findIndex((chapter): boolean =>
@@ -758,6 +760,7 @@ export class TextToSpeechService {
   }
 
   async start(book: Book, chapterIndex: number, offset: number, restore: boolean = false): Promise<void> {
+    if (!ReadingPluginService.instance.speech.active) return;
     const context = this.context;
     if (!AuthService.instance.isLoggedIn || context === null || book.contentType !== 'text' || book.chapters.length === 0) return;
     BackgroundTaskService.resumeAfterUserAction();
@@ -867,6 +870,7 @@ export class TextToSpeechService {
   }
 
   private async resumePlayback(checkCloud: boolean, fromFocus: boolean): Promise<void> {
+    if (!ReadingPluginService.instance.speech.active) return;
     const context = this.context;
     if (!AuthService.instance.isLoggedIn || this.state.playing || this.state.loading || this.book === null || context === null) return;
     const resumeBook = this.book;

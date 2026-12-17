@@ -4,7 +4,13 @@
     { "name": "ai_generated_text_notice", "value": "AI-generated content. For reference only." },
     { "name": "ai_role_generation_notice", "value": "AI-generated character analysis." },
     { "name": "reading_plugin_import", "value": "Import" },
+    { "name": "bundle_title", "value": "Import bundle (%d)" },
+    { "name": "bundle_confirm", "value": "Import %1$d · %2$s" },
+    { "name": "bundle_progress", "value": "Importing %1$d / %2$d" },
+    { "name": "bundle_result", "value": "Imported %1$d, failed %2$d" },
     { "name": "reading_plugin_assistant", "value": "Jianjian" },
+    { "name": "reading_plugin_speech", "value": "Ebook narration" },
+    { "name": "reading_plugin_speech_hint", "value": "Enable to listen from the reading toolbar or a selected paragraph. Manage voices and display in reading settings. Multi-role narration also requires its own plugin." },
     { "name": "reading_plugin_assistant_hint", "value": "Chat, book questions, recaps, dictionary and chapter summaries. Selected content and questions are sent to the configured AI service." },
     { "name": "reading_plugin_roles_hint", "value": "Character recognition, voice casting and advance analysis. Text and voice details are sent to the configured AI service. The narration switch is in Reading and listening settings." },
     { "name": "reading_plugin_version", "value": "Installed · Version %d" }

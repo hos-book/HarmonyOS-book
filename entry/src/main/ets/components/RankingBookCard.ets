@@ -183,7 +183,7 @@ export struct RankingBookCard {
       });
       this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut, delay: 150 }, (): void => {
         this.contentShown = true;
-        this.detailMode = true;
+        this.detailMode = this.detailBook !== undefined;
       });
     }, 0);
   }
@@ -393,7 +393,7 @@ export struct RankingBookCard {
       this.detailView = 'info';
       return true;
     }
-    if (this.contentShown && !this.detailMode) {
+    if (this.contentShown && !this.detailMode && this.detailBook !== undefined) {
       this.selectedMatch = undefined;
       this.detailMode = true;
       return true;

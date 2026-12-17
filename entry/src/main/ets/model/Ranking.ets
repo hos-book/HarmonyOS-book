@@ -5,6 +5,7 @@ import { SearchResult } from './BookSource';
 export class RankingBook {
   id: string = '';
   result?: SearchResult;
+  loadDetails?: () => void;
   title: string = '';
   @Trace author: string = '';
   narrator: string = '';
@@ -19,12 +20,12 @@ export class RankingBook {
 export class RankingBoard {
   id: string;
   platformId: string;
-  platformName: Resource;
+  platformName: ResourceStr;
   title: string;
   @Trace books: RankingBook[] = [];
   @Trace fetchedAt: number = 0;
 
-  constructor(id: string, platformId: string, platformName: Resource, title: string) {
+  constructor(id: string, platformId: string, platformName: ResourceStr, title: string) {
     this.id = id;
     this.platformId = platformId;
     this.platformName = platformName;
@@ -34,8 +35,8 @@ export class RankingBoard {
 
 export class RankingPlatform {
   id: string;
-  name: Resource;
-  constructor(id: string, name: Resource) {
+  name: ResourceStr;
+  constructor(id: string, name: ResourceStr) {
     this.id = id;
     this.name = name;
   }

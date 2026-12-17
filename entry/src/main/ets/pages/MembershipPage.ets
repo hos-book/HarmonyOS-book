@@ -41,9 +41,15 @@ export struct MembershipPage {
     if (!context) return;
     this.importing = true;
     try {
-      const draft: ThemeDraft | undefined = await ThemePackageService.importPackage(context);
-      if (draft) {
+      const uris: string[] = await ThemePackageService.selectPackages(context);
+      if (uris.length === 1) {
+        const draft: ThemeDraft = await ThemePackageService.importUri(context, uris[0]);
         this.navStack.pushPathByName('themeEditor', new ThemeEditorRoute(draft.document.id, draft));
+      } else if (uris.length > 1) {
+        const saved: number = await ThemePackageService.importPackages(context, uris);
+        this.getUIContext().getPromptAction().showToast({
+          message: $r('app.string.theme_import_result', saved, uris.length - saved)
+        });
       }
     } catch (_error) {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.theme_editor_failed') });

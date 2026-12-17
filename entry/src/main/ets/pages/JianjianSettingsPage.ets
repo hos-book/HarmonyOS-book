@@ -12,6 +12,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 @ComponentV2
 export struct JianjianSettingsPage {
   @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
+  @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
@@ -110,7 +111,7 @@ export struct JianjianSettingsPage {
               interactive: this.ready && !this.saving, controlId: 'jianjian-night-care-toggle',
               onToggle: (value: boolean): void => { this.saveToggle(false, value); } })
           }.width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
-          if (this.jianjianPlugin.active || this.rolesPlugin.active) {
+          if (this.jianjianPlugin.active || (this.speechPlugin.active && this.rolesPlugin.active)) {
             Column() {
               this.routeRow($r('app.string.jianjian_ai_settings'), 'jianjianAiSettings')
               if (this.jianjianPlugin.active) {

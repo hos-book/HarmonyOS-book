@@ -6613,6 +6613,14 @@
       "value": "回到底部"
     },
     {
+      "name": "ranking_plugin_title",
+      "value": "全网榜单"
+    },
+    {
+      "name": "ranking_plugin_hint",
+      "value": "启用后首页展示各平台排行，点击作品后匹配已导入的书源。停用或移除插件后恢复书源发现榜单。"
+    },
+    {
       "name": "ranking_settings_title",
       "value": "全网榜单设置"
     },
@@ -6626,7 +6634,7 @@
     },
     {
       "name": "ranking_settings_desc",
-      "value": "选择要显示的作品类型，上下移动可调整分区顺序。"
+      "value": "选择要显示的分区，上下移动可调整分区顺序。"
     },
     {
       "name": "ranking_settings_save_failed",
@@ -9194,7 +9202,7 @@
     },
     {
       "name": "model_pack_help",
-      "value": "插件使用 .jtplugin，漫画着色使用 .jtmodel，智能字幕和情感音色使用配套 ZIP。"
+      "value": "支持 .jtplugin、.jtmodel 和 ZIP 文件。直接选择 ZIP 合集，即可勾选导入。"
     },
     {
       "name": "model_pack_space",

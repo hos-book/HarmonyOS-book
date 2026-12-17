@@ -12,6 +12,8 @@ export class MatchaTtsService {
   synthesize(modelId: string, text: string, cancelled: () => boolean): Promise<MatchaWorkerResponse> {
     const task = this.chain.then(async (): Promise<MatchaWorkerResponse> => {
       if (cancelled()) throw new Error('TTS cancelled');
+      const speech = text.replace(/^[ \t]*(?:`{3,}|~{3,})[ \t]*[\w.+#-]*[ \t]*$/gm, '').trim();
+      if (!/[\p{L}\p{N}]/u.test(speech)) return new MatchaWorkerResponse();
       const directory = MatchaModelService.instance.directory(modelId);
       const host = await this.acquireHost(modelId);
       if (cancelled()) throw new Error('TTS cancelled');
@@ -27,7 +29,7 @@ export class MatchaTtsService {
           reject(new Error('matcha_worker_closed'));
         };
         const request = new MatchaWorkerRequest();
-        request.directory = directory; request.text = text;
+        request.directory = directory; request.text = speech;
         host.postMessage(request);
       });
       if (cancelled()) throw new Error('TTS cancelled');

@@ -15,14 +15,14 @@ class ReaderTurnFrame extends FrameCallback {
   onFrame(_time: number): void { this.draw(); }
 }
 
-class ReaderTurnLayoutFrame extends FrameCallback {
+export class ReaderTurnLayoutFrame extends FrameCallback {
   private complete: () => void;
   constructor(complete: () => void) { super(); this.complete = complete; }
   onFrame(_time: number): void {}
   onIdle(_time: number): void { this.complete(); }
 }
 
-/** 只保留最近一次输入；交接时仍能接收该次滑动的移动、松手和取消。 */
+/** 每次点击保留方向，交接中的滑动继续接收位移和松手。 */
 class ReaderTurnInput {
   forward: boolean;
   tap: boolean;
@@ -134,7 +134,7 @@ export struct ReaderPageTurnComponent {
   private released: boolean = false;
   private commitOnRelease: boolean = false;
   private feedbackOnConfirm: boolean = false;
-  private pendingTurn: ReaderTurnInput | null = null;
+  private pendingTurns: ReaderTurnInput[] = [];
   private settleAccelerated: boolean = false;
   private touchBlocked: boolean = false;
   private touchStartedAt: number = 0;
@@ -223,14 +223,14 @@ export struct ReaderPageTurnComponent {
   }
 
   /** 只预热当前静止页的一张原尺寸截图，不缓存邻页或正文数据。 */
-  private scheduleWarmSnapshot(): void {
+  private scheduleWarmSnapshot(delay: number = 300): void {
     if (!this.canWarmSnapshot() || this.phase !== 'idle' || this.warmSnapshot !== null ||
       this.warmPending !== null || this.warmTimer >= 0) return;
     this.warmTimer = setTimeout((): void => {
       this.warmTimer = -1;
       if (!this.canWarmSnapshot() || this.phase !== 'idle') return;
       this.warmPending = this.prepareWarmSnapshot();
-    }, 300);
+    }, delay);
   }
 
   private async prepareWarmSnapshot(): Promise<void> {
@@ -254,6 +254,14 @@ export struct ReaderPageTurnComponent {
     }
   }
 
+  private takeWarmSnapshot(): image.PixelMap | null {
+    const bitmap = this.warmSnapshot;
+    if (bitmap === null || !this.canWarmSnapshot() || this.warmKey !== this.snapshotKey()) return null;
+    this.warmSnapshot = null;
+    this.warmKey = '';
+    return bitmap;
+  }
+
   private async acquireSnapshot(): Promise<image.PixelMap> {
     const trace = PerformanceTrace.begin('ReaderTurn.Acquire');
     try {
@@ -261,13 +269,8 @@ export struct ReaderPageTurnComponent {
       this.warmTimer = -1;
       // 已开始的静止页截图可直接交给该次手势，避免同时申请两张整页位图。
       if (this.canWarmSnapshot() && this.warmPending !== null) await this.warmPending;
-      const bitmap = this.warmSnapshot;
-      const valid = this.canWarmSnapshot() && this.warmKey === this.snapshotKey();
-      if (bitmap !== null && valid) {
-        this.warmSnapshot = null;
-        this.warmKey = '';
-        return bitmap;
-      }
+      const bitmap = this.takeWarmSnapshot();
+      if (bitmap !== null) return bitmap;
       this.clearWarmSnapshot();
       return await this.capturePage();
     } finally { PerformanceTrace.end('ReaderTurn.Acquire', trace); }
@@ -310,7 +313,7 @@ export struct ReaderPageTurnComponent {
     if (this.settleTimer >= 0) clearTimeout(this.settleTimer);
     this.settleTimer = -1;
     this.cancelContentPan();
-    this.pendingTurn = null;
+    this.pendingTurns.length = 0;
     if (this.phase === 'completing') return;
     const wasActive = this.phase !== 'idle';
     this.serial++;
@@ -335,7 +338,7 @@ export struct ReaderPageTurnComponent {
     const trace = PerformanceTrace.begin('ReaderTurn.Commit');
     try { await this.onComplete(commit); }
     catch (e) {
-      this.pendingTurn = null;
+      this.pendingTurns.length = 0;
       hilog.warn(0, 'ReaderPageTurn', 'page completion failed: %{public}s',
         e instanceof Error ? e.message : String(e));
     }
@@ -356,15 +359,19 @@ export struct ReaderPageTurnComponent {
           // 最后一个 Canvas 帧仍可能引用纹理，交给渲染线程消费后再关闭。
           setTimeout((): void => texture?.close(), 100);
         }
-        this.drawRestingSpine();
+        if (this.mode !== PageTurnMode.Cover || this.spread) this.drawRestingSpine();
         this.releaseSnapshot();
         // 先提交父页面的位置及截图移除，避免截到旧页或被迟到的 revision 撤销。
-        if (this.mode === PageTurnMode.Cover && this.canvasReady) await this.pageFrame(100);
+        if (this.canvasReady && (this.mode === PageTurnMode.Cover ||
+          (this.nativePagePreview && this.mode !== PageTurnMode.Simulation && this.pendingTurns.length > 0))) {
+          await this.pageFrame(100);
+        }
         if (ticket === this.serial) {
           this.phase = 'idle';
           this.onActiveChanged(false);
           this.startPendingTurn();
-          this.scheduleWarmSnapshot();
+          // 原生覆盖翻页已等待正文布局，立即预热以衔接连续手势。
+          this.scheduleWarmSnapshot(this.nativePagePreview && this.mode === PageTurnMode.Cover ? 0 : 300);
         }
       }
     }
@@ -379,26 +386,35 @@ export struct ReaderPageTurnComponent {
     }
     if (!this.canQueueTurn(tap) || this.phase === 'dragging' ||
       (this.phase === 'preparing' && !this.released)) return false;
-    this.pendingTurn = new ReaderTurnInput(forward, tap, anchorY);
-    if (this.canQueueTurn(tap) && this.phase === 'settling' && !this.settleAccelerated && !this.liveImagePreview) {
+    if (!this.nativePagePreview) this.pendingTurns.length = 0;
+    this.pendingTurns.push(new ReaderTurnInput(forward, tap, anchorY));
+    const handoff = this.nativePagePreview && (tap || this.mode === PageTurnMode.Cover);
+    if (this.phase === 'settling' && (handoff || !this.settleAccelerated) && !this.liveImagePreview) {
       const running = this.animator;
       this.animator = null;
       if (running !== null) running.cancel();
+      if (handoff) {
+        if (this.mode === PageTurnMode.Cover) this.drawFrame(this.commitOnRelease ? 1 : 0);
+        this.finishTurn(this.commitOnRelease, this.serial);
+        return true;
+      }
       this.animateSettle(this.commitOnRelease, true);
     }
     return true;
   }
 
   private startPendingTurn(): void {
-    const input = this.pendingTurn;
-    this.pendingTurn = null;
-    if (input === null || !this.canQueueTurn(input.tap) || this.selectionActive ||
-      (!input.tap && input.released && !input.commit)) return;
-    this.beginTurn(input.forward, input.tap, input.anchorY, input);
+    if (this.selectionActive) this.pendingTurns.length = 0;
+    while (this.pendingTurns.length > 0) {
+      const input = this.pendingTurns.shift();
+      if (!input || !this.canQueueTurn(input.tap) || (!input.tap && input.released && !input.commit)) continue;
+      this.beginTurn(input.forward, input.tap, input.anchorY, input);
+      return;
+    }
   }
 
-  private canQueueTurn(_tap: boolean): boolean {
-    return this.mode === PageTurnMode.Cover || this.mode === PageTurnMode.Simulation;
+  private canQueueTurn(tap: boolean): boolean {
+    return this.mode === PageTurnMode.Cover || this.mode === PageTurnMode.Simulation || (this.nativePagePreview && tap);
   }
 
   private panTravel(size: number): number {
@@ -433,13 +449,16 @@ export struct ReaderPageTurnComponent {
     // 点击反馈先于截图、跨章加载和动画；拖动则等确认翻页再反馈。
     if (tap) this.onTurnFeedback(forward);
     try {
-      if (this.mode === PageTurnMode.None && tap) {
+      // 连点积压时中间页直接交接，最后一次点击保留翻页动画。
+      if (tap && (this.mode === PageTurnMode.None || (this.nativePagePreview && this.pendingTurns.length > 0))) {
         const prepared = await this.preparePage(forward);
         if (ticket !== this.serial) return;
         await this.finishTurn(prepared, ticket);
         return;
       }
-      const bitmap = await this.acquireSnapshot();
+      const nativeCover = this.nativePagePreview && this.mode === PageTurnMode.Cover;
+      const warm = nativeCover ? this.takeWarmSnapshot() : null;
+      const bitmap = warm ?? await this.acquireSnapshot();
       if (ticket !== this.serial) {
         bitmap.release().catch((): void => {});
         return;
@@ -449,13 +468,12 @@ export struct ReaderPageTurnComponent {
         this.coverOffset = 0;
         this.coverSnapshot = bitmap;
         this.coverRaised = true;
-        this.canvas.clearRect(0, 0, this.pageWidth, this.pageHeight);
+        if (this.spread) this.canvas.clearRect(0, 0, this.pageWidth, this.pageHeight);
       } else {
         this.snapshotImage = new ImageBitmap(bitmap);
       }
       this.drawFrame(0);
       // 纯文字仿真在同一帧提交原页 Canvas 和正文预览，随后等待目标页布局与渲染。
-      const nativeCover = this.nativePagePreview && this.mode === PageTurnMode.Cover;
       let textSimulation = this.nativePagePreview && this.mode === PageTurnMode.Simulation && !this.stableSurface;
       if (!nativeCover && !textSimulation) await this.pageFrame();
       if (ticket !== this.serial) return;
@@ -468,7 +486,8 @@ export struct ReaderPageTurnComponent {
       pagePrepared = prepared;
       if (ticket !== this.serial) return;
       if (!prepared) {
-        this.cancelTurn();
+        if (this.nativePagePreview && this.pendingTurns.length > 0) await this.finishTurn(false, ticket);
+        else this.cancelTurn();
         return;
       }
       if (!nativeCover) await this.pageFrame(32, textSimulation);
@@ -485,9 +504,11 @@ export struct ReaderPageTurnComponent {
         if (ticket !== this.serial) return;
       }
       this.phase = 'dragging';
-      // 快划可能在截图/目标页准备期间已结束，从已显示的纸面接续，不跳过卷起阶段。
-      if (this.released) this.settle(this.commitOnRelease);
-      else this.drawFrame(this.progress);
+      // 覆盖快划从最新手势位置接续，仿真从已显示的卷页位置接续。
+      if (this.released) {
+        if (nativeCover && !tap) this.drawFrame(this.progress);
+        this.settle(this.commitOnRelease);
+      } else this.drawFrame(this.progress);
     } catch (e) {
       if (ticket === this.serial) {
         hilog.warn(0, 'ReaderPageTurn', 'page capture/animation failed: %{public}s',
@@ -683,8 +704,8 @@ export struct ReaderPageTurnComponent {
       content.latest = event;
       return;
     }
-    const pending = this.pendingTurn;
-    if (pending !== null && !pending.tap && !pending.released) {
+    const pending = this.pendingTurns[this.pendingTurns.length - 1];
+    if (pending && !pending.tap && !pending.released) {
       pending.progress = Math.max(0, Math.min(1,
         (pending.forward ? -event.offsetX : event.offsetX) / this.panTravel(this.pageWidth)));
       pending.verticalDrag = event.offsetY;
@@ -717,8 +738,8 @@ export struct ReaderPageTurnComponent {
       }
       return;
     }
-    const pending = this.pendingTurn;
-    if (pending !== null && !pending.tap && !pending.released) {
+    const pending = this.pendingTurns[this.pendingTurns.length - 1];
+    if (pending && !pending.tap && !pending.released) {
       this.updatePagePan(event);
       const velocity = pending.forward ? -event.velocityX : event.velocityX;
       pending.released = true;
@@ -737,8 +758,9 @@ export struct ReaderPageTurnComponent {
 
   private handlePanCancel(): void {
     this.cancelContentPan();
-    if (this.pendingTurn !== null && !this.pendingTurn.tap) {
-      this.pendingTurn = null;
+    const pending = this.pendingTurns[this.pendingTurns.length - 1];
+    if (pending && !pending.tap) {
+      this.pendingTurns.pop();
       return;
     }
     // 系统返回桌面的 Cancel 不得撤销已经松手确认、正在收尾的翻页。
@@ -770,11 +792,11 @@ export struct ReaderPageTurnComponent {
       this.onTurnFeedback(this.forward);
     }
     if (commit) this.onConfirm();
-    if (this.mode === PageTurnMode.None) {
+    if (this.mode === PageTurnMode.None || (this.nativePagePreview && this.pendingTurns[0]?.tap)) {
       this.finishTurn(commit, this.serial);
       return;
     }
-    this.animateSettle(commit, this.canQueueTurn(true) && this.pendingTurn !== null);
+    this.animateSettle(commit, this.canQueueTurn(true) && this.pendingTurns.length > 0);
   }
 
   private animateSettle(commit: boolean, accelerated: boolean): void {
@@ -816,7 +838,8 @@ export struct ReaderPageTurnComponent {
       if (ticket !== this.serial || this.animator !== animation) return;
       this.animator = null;
       this.progress = end;
-      this.drawFrame(end);
+      // 仿真末帧由 finishTurn 统一绘制。
+      if (!simulation) this.drawFrame(end);
       this.finishTurn(commit, ticket);
     };
     animation.onFinish = finish;
@@ -832,7 +855,7 @@ export struct ReaderPageTurnComponent {
     this.getUIContext().postFrameCallback(new ReaderTurnFrame((): void => {
       if (ticket !== this.serial) return;
       this.frameQueued = false;
-      if (this.phase === 'dragging' || this.phase === 'settling') this.drawFrame(this.progress);
+      if (this.phase === 'dragging') this.drawFrame(this.progress);
     }));
   }
 
@@ -1233,7 +1256,8 @@ export struct ReaderPageTurnComponent {
     })
     .onTouch((event: TouchEvent): void => this.handleTouch(event))
     .gesture(PanGesture({ fingers: 1, direction: this.ignoreChildGestures ? PanDirection.None :
-      this.mode === PageTurnMode.Vertical ? PanDirection.Vertical : PanDirection.Horizontal, distance: 8 })
+      this.mode === PageTurnMode.Vertical ? PanDirection.Vertical : PanDirection.Horizontal,
+      distance: this.nativePagePreview && this.mode === PageTurnMode.Cover ? 3 : 8 })
         .onActionStart((event: GestureEvent): void => this.handlePanStart(event))
         .onActionUpdate((event: GestureEvent): void => this.handlePanUpdate(event))
         .onActionEnd((event: GestureEvent): void => this.handlePanEnd(event))

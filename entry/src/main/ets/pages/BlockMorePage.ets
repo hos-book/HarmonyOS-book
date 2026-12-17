@@ -17,6 +17,7 @@ import { BookDataSource } from '../utils/BookDataSource';
 import { BookCard } from '../components/BookCard';
 import { WindowUtils } from '../utils/WindowUtils';
 import { PlaybackStore } from '../service/PlaybackStore';
+import { PreferenceService } from '../service/PreferenceService';
 import { BookIdentity } from '../utils/BookIdentity';
 import { CoverPrefetcher } from '../service/CoverPrefetcher';
 
@@ -35,7 +36,7 @@ export struct BlockMorePage {
 
   @Local books: Book[] = [];
   @Local bookColumns: number = 3;
-  @Local listMode: boolean = false;
+  @Local listMode: boolean = PreferenceService.getBlockMoreListMode();
   @Local loading: boolean = true;
   @Local loadingMore: boolean = false;
   @Local hasMore: boolean = true;
@@ -92,6 +93,7 @@ export struct BlockMorePage {
   private toggleLayout(): void {
     if (this.books.length > 0) this.scroller.scrollEdge(Edge.Top);
     this.listMode = !this.listMode;
+    PreferenceService.setBlockMoreListMode(this.listMode);
   }
 
   @Builder

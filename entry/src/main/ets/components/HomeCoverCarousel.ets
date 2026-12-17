@@ -29,9 +29,9 @@ export struct HomeCoverCarousel {
       openCover: true,
       physicalCover: true,
       onCoverChange: (cover: string): void => this.onCoverChange(cover),
-      onChoose: (item: BookPosterItem, nodeId: string, radius: number): void => {
+      onChoose: (id: string, nodeId: string, radius: number): void => {
         const book = this.books.find((entry: SearchResult): boolean =>
-          entry.sourceUrl + '#' + entry.bookUrl === item.id);
+          entry.sourceUrl + '#' + entry.bookUrl === id);
         if (book !== undefined) this.onBookTap(book, nodeId, radius);
       }
     })

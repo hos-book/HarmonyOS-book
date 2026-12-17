@@ -356,6 +356,8 @@ export default class EntryAbility extends UIAbility {
       try {
         const selected = await PreferenceService.getWidgetPlayerSnapshot();
         if (selected?.playbackKind === 'tts') {
+          await ReadingPluginService.instance.initialize(this.context);
+          if (!ReadingPluginService.instance.speech.active) return;
           let book = await DataService.getBookById(this.context, selected.bookId);
           if (!book || book.contentType !== 'text') return;
           if (book.chapters.length === 0) book.chapters = await DataService.getChaptersForBook(book.id);

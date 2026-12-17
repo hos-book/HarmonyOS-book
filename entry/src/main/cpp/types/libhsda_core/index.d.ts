@@ -34,6 +34,7 @@ export const readSpeechPcm: (stream: Object, buffer: ArrayBuffer) => number;
 export const speechStreamStatus: (stream: Object) => NativeSpeechStreamStatus;
 /** Background ZIP reads; each entry supplies offset, compressed size, expanded size and method. */
 export const readEpubEntries: (fd: number, fileSize: number, entries: number[]) => Promise<ArrayBuffer[]>;
+export const extractZipEntry: (fd: number, fileSize: number, entry: number[], destination: number) => Promise<ArrayBuffer[]>;
 /** Native asynchronous work; each handle belongs to one sequential import. */
 export const createMobiHuff: (records: Uint8Array[], capacity: number) => Promise<Object>;
 export const decodeMobiBatch: (records: Uint8Array[], capacity: number,

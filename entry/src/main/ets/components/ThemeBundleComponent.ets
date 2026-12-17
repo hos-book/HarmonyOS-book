@@ -195,7 +195,8 @@ export struct ThemeBundleComponent {
   private previewSheet() {
     Scroll() {
       this.previewCard(ThemeBundles.resolve(this.previewId))
-    }.width('100%').height('100%').padding({ left: AppSpace.Md, right: AppSpace.Md, bottom: AppSpace.Lg })
+    }.width('100%').height('100%')
+    .padding({ top: 18, left: AppSpace.Md, right: AppSpace.Md, bottom: AppSpace.Lg })
     .scrollBar(BarState.Off)
   }
 
@@ -260,7 +261,6 @@ export struct ThemeBundleComponent {
 
   build() {
     Column({ space: AppSpace.Md }) {
-      Text($r('app.string.theme_editor_toolbar_hint')).fontSize(12).fontColor(AppTheme.TextSecondary)
       Row({ space: AppSpace.Xs }) {
         Text($r('app.string.theme_bundle_title')).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
           .fontColor(AppTheme.TextPrimary)
@@ -274,13 +274,9 @@ export struct ThemeBundleComponent {
         }, (bundle: AppThemeBundle): string => bundle.id + ':' + this.appearance.themeRevision.toString())
       }
       if (this.isCustomized()) {
-        Column({ space: AppSpace.Xs }) {
-          Text($r('app.string.theme_bundle_customized')).fontSize(AppFont.Caption)
-            .fontColor(AppTheme.TextSecondary)
-          Button($r('app.string.theme_bundle_reset_overrides'))
-            .fontSize(AppFont.Body).fontColor(AppColor.Brand).backgroundColor(SecondaryPageTheme.surface())
-            .enabled(!this.applying).onClick(() => this.resetOverrides())
-        }.width('100%')
+        Button($r('app.string.theme_bundle_reset_overrides'))
+          .fontSize(AppFont.Body).fontColor(AppColor.Brand).backgroundColor(SecondaryPageTheme.surface())
+          .enabled(!this.applying).onClick(() => this.resetOverrides())
       }
       if (this.appearance.themeBundleId !== 'default' || this.isCustomized()) {
         Button($r('app.string.theme_bundle_restore'))
@@ -289,7 +285,7 @@ export struct ThemeBundleComponent {
       }
     }.width('100%')
     .bindSheet($$this.showPreview, this.previewSheet(), {
-      height: '95%', preferType: SheetType.BOTTOM, dragBar: true, showClose: true,
+      height: SheetSize.LARGE, preferType: SheetType.BOTTOM, dragBar: true, showClose: true,
       backgroundColor: AppTheme.SettingsBackground,
       onDisappear: (): void => { this.showPreview = false; }
     })

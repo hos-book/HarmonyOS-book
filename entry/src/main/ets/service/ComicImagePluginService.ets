@@ -84,8 +84,10 @@ export class ComicImagePluginService {
       await this.write(`${directory}/parameters.json`, new util.TextEncoder().encodeInto(pack.parameters));
       if (this.store !== null) {
         await this.store.put(`${id}.version`, pack.version);
+        await this.store.put(`${id}.active`, true);
         await this.store.flush();
       }
+      plugin.active = true;
       plugin.installed = true; plugin.version = pack.version; plugin.bytes = wasm.byteLength;
       this.changed();
     } finally { this.state.busyId = ''; }

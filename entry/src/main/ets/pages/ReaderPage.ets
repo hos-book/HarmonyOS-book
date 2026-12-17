@@ -89,7 +89,7 @@ import { AppAppearance } from '../model/AppAppearance';
 import { ThemeBundles } from '../theme/ThemeBundles';
 import { ReaderBackground } from '../components/ReaderBackground';
 import { ReaderContinuousComponent } from '../components/ReaderContinuousComponent';
-import { ReaderPageTurnComponent } from '../components/ReaderPageTurnComponent';
+import { ReaderPageTurnComponent, ReaderTurnLayoutFrame } from '../components/ReaderPageTurnComponent';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
 import { ReaderSettingsPopup } from '../components/ReaderSettingsPopup';
 import { ChapterSegmentGrid } from '../components/ChapterSegmentGrid';
@@ -152,6 +152,7 @@ class ReaderOnlineTextTurnPreview {
 @ComponentV2
 export struct ReaderPage {
   @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
+  @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
   @Param bookId: string = '';
@@ -176,6 +177,8 @@ export struct ReaderPage {
   @Local switchingComic: boolean = false;
   @Local replaceSample: string = '';
   private textDocuments: Map<number, ReaderTextDocument> = new Map();
+  private chapterPages: Map<number, OnlineTextPage[]> = new Map();
+  private pagedTextRequests: Map<number, Promise<string>> = new Map();
   private textRulesGeneration: number = 0;
   @Local selectingText: boolean = false;
   @Local textSelectionRevision: number = 0;
@@ -421,8 +424,8 @@ export struct ReaderPage {
   private systemTypographyKey: string = '';
   private sessionTimer: number = -1;
   private sessionOpenedAt: number = 0;
-  private originalProgressTimer: number = -1;
-  private originalProgressSavedAt: number = 0;
+  private progressTimer: number = -1;
+  private progressSavedAt: number = 0;
   @Local readingForeground: boolean = true;
   private readingTime: ReadingTimeTracker = new ReadingTimeTracker();
   private foregroundHandler = (): void => {
@@ -971,7 +974,7 @@ export struct ReaderPage {
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text')) })
         .onClick((): void => this.openExcerpts()).id('reader-excerpts')
       if (this.isOnlineTextBook()) {
-        if (this.rolesPlugin.active) {
+        if (this.speechPlugin.active && this.rolesPlugin.active) {
           MenuItem({ content: $r('app.string.role_cast_title'),
             symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.person')) })
             .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
@@ -1199,6 +1202,7 @@ export struct ReaderPage {
         this.completeOnlineTextTurn(false);
         this.textRulesGeneration++;
         this.textDocuments.clear();
+        this.chapterPages.clear();
         await this.loadOnlineTextChapter(this.currentResourceIndex, offset, 0, false, this.readerError.length > 0);
       }
     })
@@ -1215,12 +1219,14 @@ export struct ReaderPage {
       await ReaderToolsService.render(this.context, book.id, raw) : ReaderTextDocument.original(raw);
     await LocalTextImageSizing.prepare(document.content);
     if (generation !== this.textRulesGeneration) return this.getOnlineTextChapterContent(book, resourceIndex);
+    this.chapterPages.delete(resourceIndex);
     this.textDocuments.set(resourceIndex, document);
     this.displayComments.set(resourceIndex, ReaderCommentContent.display(this.chapterComments.get(resourceIndex) ?? [], document));
     if (this.textDocuments.size > 8) {
       for (const key of this.textDocuments.keys()) {
-        if (key !== this.currentResourceIndex && key !== resourceIndex) {
+        if (key !== this.currentResourceIndex && key !== resourceIndex && !this.chapterPages.has(key)) {
           this.textDocuments.delete(key); this.epubStyles.delete(key);
+          this.chapterPages.delete(key);
           this.chapterComments.delete(key); this.displayComments.delete(key); break;
         }
       }
@@ -1367,6 +1373,7 @@ export struct ReaderPage {
     this.completeOnlineTextTurn(this.onlineTextTurnConfirmed);
     if (!this.isOnlineTextBook() || this.onlineTextContent.length === 0) return;
     const charOffset = this.currentOnlineTextCharOffset();
+    this.chapterPages.clear();
     const pages = this.paginateOnlineTextContent(this.onlineTextContent);
     this.onlineTextPages = pages;
     this.onlineTextPageIndex = OnlineTextPaginator.pageIndexForOffset(pages, charOffset);
@@ -1374,6 +1381,10 @@ export struct ReaderPage {
     this.updateOnlineTextPosition(false, charOffset);
     this.updateSpeechPageEnds();
     if (this.pageTurnMode === PageTurnMode.Vertical) this.continuousRevision++;
+    else {
+      this.chapterPages.set(this.currentResourceIndex, pages);
+      this.scheduleAdjacentPagination();
+    }
   }
 
   private updateContinuousPosition(chapterIndex: number, offset: number, content: string, persist: boolean): void {
@@ -1411,11 +1422,62 @@ export struct ReaderPage {
     if (persist) this.saveProgress();
   }
 
+  /** 预读和翻页共享同一份替换结果、段评位置和插图尺寸。 */
+  private async pagedTextContent(book: Book, index: number): Promise<string> {
+    const document = this.textDocuments.get(index);
+    if (document) return document.content;
+    const pending = this.pagedTextRequests.get(index);
+    if (pending) return pending;
+    const request = this.getOnlineTextChapterContent(book, index);
+    this.pagedTextRequests.set(index, request);
+    try { return await request; }
+    finally { this.pagedTextRequests.delete(index); }
+  }
+
+  private canPaginateAdjacent(): boolean {
+    return !this.leaving && !this.epubOriginalEnabled && this.pageTurnMode !== PageTurnMode.Vertical &&
+      !this.readerReflowPending && this.readerSettingsRefreshTimerId < 0;
+  }
+
+  /** 每个空闲帧排一章。连续点击期间也优先准备阅读方向的下一章。 */
+  private scheduleAdjacentPagination(): void {
+    const book = this.book;
+    if (!book || !this.canPaginateAdjacent()) return;
+    const current = this.currentResourceIndex;
+    const step = PreferenceService.isTocDescending(book) ? -1 : 1;
+    for (const index of [current + step, current - step]) {
+      if (this.chapterPages.has(index) || !this.textDocuments.has(index)) continue;
+      this.getUIContext().postFrameCallback(new ReaderTurnLayoutFrame((): void => {
+        if (!this.canPaginateAdjacent() || this.currentResourceIndex !== current || this.chapterPages.has(index)) return;
+        const document = this.textDocuments.get(index);
+        if (!document) return;
+        this.chapterPages.set(index, this.paginateOnlineTextContent(document.content, index));
+        this.scheduleAdjacentPagination();
+      }));
+      return;
+    }
+  }
+
   private prefetchAdjacentOnlineTextChapters(resourceIndex: number): void {
     const currentBook = this.book;
     if (currentBook === null || !this.isOnlineTextBook()) return;
-    this.textPreloader.start(resourceIndex, currentBook.chapters.length, async (index: number): Promise<void> => {
-      await this.getRawOnlineTextChapterContent(currentBook, index);
+    for (const key of this.chapterPages.keys()) {
+      if (Math.abs(key - resourceIndex) > 1) this.chapterPages.delete(key);
+    }
+    const paged = this.pageTurnMode !== PageTurnMode.Vertical;
+    if (paged) {
+      this.chapterPages.set(resourceIndex, this.onlineTextPages);
+      this.scheduleAdjacentPagination();
+    }
+    const current = paged ? PreferenceService.chapterDisplayIndex(currentBook, resourceIndex) : resourceIndex;
+    this.textPreloader.start(current, currentBook.chapters.length, async (position: number): Promise<void> => {
+      const index = paged ? PreferenceService.chapterDisplayIndex(currentBook, position) : position;
+      if (paged && position === current + 1 && !this.epubOriginalEnabled) {
+        await this.pagedTextContent(currentBook, index);
+        this.scheduleAdjacentPagination();
+      } else {
+        await this.getRawOnlineTextChapterContent(currentBook, index);
+      }
     }, (): boolean => !this.leaving && this.book === currentBook && this.currentResourceIndex === resourceIndex);
   }
 
@@ -1583,10 +1645,17 @@ export struct ReaderPage {
     this.hideReaderBar();
   }
 
+  /** 翻页和滚动即时更新字符位置，停下后合并写入进度、历史和桌面卡片。 */
+  private scheduleProgressSave(): void {
+    if (this.progressTimer >= 0) clearTimeout(this.progressTimer);
+    this.progressTimer = setTimeout((): void => this.saveProgress(),
+      Math.min(500, Math.max(0, 5000 - (Date.now() - this.progressSavedAt))));
+  }
+
   private saveProgress(): void {
-    if (this.originalProgressTimer >= 0) clearTimeout(this.originalProgressTimer);
-    this.originalProgressTimer = -1;
-    this.originalProgressSavedAt = Date.now();
+    if (this.progressTimer >= 0) clearTimeout(this.progressTimer);
+    this.progressTimer = -1;
+    this.progressSavedAt = Date.now();
     this.readingTime.checkpoint(this.book, this.readerVisible && this.readingForeground && !this.leaving &&
       !this.loading && !this.onlineTextLoading && !this.speechState.playing);
     if (!this.context || !this.currentPosition) return;
@@ -2024,7 +2093,12 @@ export struct ReaderPage {
     }
     this.completeOnlineTextTurn(this.onlineTextTurnConfirmed);
     const offset = this.currentOnlineTextCharOffset();
+    const wasVertical = this.pageTurnMode === PageTurnMode.Vertical;
     this.pageTurnMode = TextReadingSettings.normalizePageTurnMode(mode);
+    if (wasVertical !== (this.pageTurnMode === PageTurnMode.Vertical)) {
+      this.repaginateOnlineText();
+      this.prefetchAdjacentOnlineTextChapters(this.currentResourceIndex);
+    }
     this.onlineTextPageIndex = OnlineTextPaginator.pageIndexForOffset(this.onlineTextPages, offset);
     this.updateOnlineTextPosition(true, offset);
     this.saveReadingSettings();
@@ -2220,12 +2294,20 @@ export struct ReaderPage {
     preview.pages = this.onlineTextPages;
     try {
       if (target.chapterIndex !== this.currentResourceIndex) {
-        this.onlineTextTurnLoading = true;
-        this.onlineTextLoading = true;
-        this.jumpingResourceIndex = target.chapterIndex;
-        preview.content = await this.getOnlineTextChapterContent(currentBook, target.chapterIndex);
-        if (this.leaving || ticket !== this.onlineTextTurnSerial) return false;
-        preview.pages = this.paginateOnlineTextContent(preview.content, target.chapterIndex);
+        const pages = this.chapterPages.get(target.chapterIndex);
+        const document = this.textDocuments.get(target.chapterIndex);
+        if (pages && document) {
+          preview.content = document.content;
+          preview.pages = pages;
+        } else {
+          this.onlineTextTurnLoading = true;
+          this.onlineTextLoading = true;
+          this.jumpingResourceIndex = target.chapterIndex;
+          preview.content = await this.pagedTextContent(currentBook, target.chapterIndex);
+          if (this.leaving || ticket !== this.onlineTextTurnSerial) return false;
+          preview.pages = this.paginateOnlineTextContent(preview.content, target.chapterIndex);
+          this.chapterPages.set(target.chapterIndex, preview.pages);
+        }
       }
       if (this.leaving || ticket !== this.onlineTextTurnSerial) return false;
       preview.pageIndex = target.openLastPage ? Math.max(0, preview.pages.length - 1) : target.pageIndex;
@@ -2266,15 +2348,19 @@ export struct ReaderPage {
       this.jumpingResourceIndex = -1;
     }
     if (commit && preview !== null && !this.leaving) {
-      this.onlineTextContent = preview.content;
-      this.onlineTextPages = preview.pages;
+      const chapterChanged = this.currentResourceIndex !== preview.chapterIndex;
+      if (chapterChanged) {
+        this.onlineTextContent = preview.content;
+        this.onlineTextPages = preview.pages;
+        this.currentResourceIndex = preview.chapterIndex;
+        this.currentChapterTitle = this.chapterTitle(preview.chapterIndex);
+      }
       this.onlineTextPageIndex = preview.pageIndex;
-      this.currentResourceIndex = preview.chapterIndex;
-      this.currentChapterTitle = this.chapterTitle(preview.chapterIndex);
-      this.updateOnlineTextPosition(true);
+      this.updateOnlineTextPosition(false);
+      this.scheduleProgressSave();
       this.autoPage.restart();
       this.followReadingWithSpeech();
-      this.prefetchAdjacentOnlineTextChapters(preview.chapterIndex);
+      if (chapterChanged) this.prefetchAdjacentOnlineTextChapters(preview.chapterIndex);
     }
   }
 
@@ -2351,6 +2437,7 @@ export struct ReaderPage {
       this.epubOriginalEnabled = enabled;
       this.refreshPalette();
       this.textDocuments.clear();
+      this.chapterPages.clear();
       this.textRulesGeneration++;
       const loaded = enabled || await this.loadOnlineTextChapter(this.currentResourceIndex, offset, 0, false, false);
       this.updateSpeechPageEnds();
@@ -2378,15 +2465,7 @@ export struct ReaderPage {
     this.epubOriginalPage = page; this.epubOriginalPageCount = count;
     this.currentPosition = TextReadingPosition.atChar(this.book.id, chapter, '', offset, 0, this.currentChapterTitle);
     if (this.pageTurnMode !== PageTurnMode.Vertical) this.saveProgress();
-    else {
-      // Keep the displayed position current, but merge progress/history/widget writes.
-      // All existing leave/background save points flush this pending position immediately.
-      if (this.originalProgressTimer >= 0) clearTimeout(this.originalProgressTimer);
-      this.originalProgressTimer = setTimeout((): void => {
-        this.originalProgressTimer = -1;
-        this.saveProgress();
-      }, Math.min(500, Math.max(0, 5000 - (Date.now() - this.originalProgressSavedAt))));
-    }
+    else this.scheduleProgressSave();
     if (this.speechScrollPending) {
       this.speechScrollPending = false;
       if (chapter !== this.speechScrollChapter || offset !== this.speechScrollOffset) this.followReadingWithSpeech();
@@ -2968,7 +3047,7 @@ export struct ReaderPage {
 
   private readerFloatingStyle(): HdsTabsFloatingStyle | undefined {
     if (!PlatformCompat.floatingTabs) return undefined;
-    const width = Math.max(1, this.readerControlWidthVp() - (this.isOnlineTextBook() ? 48 + 8 : 0));
+    const width = Math.max(1, this.readerControlWidthVp() - (this.speechPlugin.active && this.isOnlineTextBook() ? 48 + 8 : 0));
     return {
       barWidth: { smallWidth: width, mediumWidth: width, largeWidth: width },
       barSideMargin: 0,
@@ -3001,7 +3080,7 @@ export struct ReaderPage {
           .onTabBarClick((index: number): void => this.handleReaderTabClick(index))
           .onContentWillChange((): boolean => false)
         }.layoutWeight(1).height(READER_BAR_HEIGHT).attributeModifier(new ReaderControlClip())
-        if (this.isOnlineTextBook()) {
+        if (this.speechPlugin.active && this.isOnlineTextBook()) {
           ReaderSpeechFloating({ playing: this.speechState.playing && this.speechState.bookId === this.bookId,
             onOpen: (): void => { this.openSpeechPlayer(); } })
         }
@@ -3228,6 +3307,9 @@ export struct ReaderPage {
     PreferenceService.saveTocOrder(book.id, book.chaptersDescending).catch((): void => {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.chapter_order_save_failed') });
     });
+    if (!this.epubOriginalEnabled && this.pageTurnMode !== PageTurnMode.Vertical) {
+      this.prefetchAdjacentOnlineTextChapters(this.currentResourceIndex);
+    }
     this.filterReaderChapters(this.chapterQuery);
     this.chapterTopRequest++;
   }
@@ -4229,7 +4311,7 @@ export struct ReaderPage {
       autoPageAvailable: this.autoPageAvailable(),
       onAutoPageInterval: (seconds: number): void => this.setAutoPageInterval(seconds),
       onAutoPageToggle: (): void => this.toggleAutoPage(),
-      supportsSpeech: this.isOnlineTextBook(),
+      supportsSpeech: this.speechPlugin.active && this.isOnlineTextBook(),
       onSpeechSettings: (): void => { this.openSpeechSheet(); },
       fontPanel: this.fontPanel, fontWeight: this.previewFontWeight || this.fontWeight,
       fonts: this.importedFonts, fontPath: this.fontPath,

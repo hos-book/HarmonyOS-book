@@ -2,6 +2,7 @@ import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { common, sendableContextManager } from '@kit.AbilityKit';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
+import { SettingsHintButton } from '../components/SettingsHintButton';
 import { ManagementBatchBar } from '../components/ManagementBatchBar';
 import { ReaderFontService, ReaderImportedFont } from '../service/text/ReaderFontService';
 import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSource';
@@ -11,6 +12,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 @ComponentV2
 export struct FontManagementPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param importFileUri: string = '';
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local fonts: ReaderImportedFont[] = [];
   @Local ready: boolean = false;
@@ -29,7 +31,9 @@ export struct FontManagementPage {
     const context = this.getUIContext().getHostContext();
     if (context) this.context = sendableContextManager.convertToUIAbilityContext(
       sendableContextManager.convertFromContext(context));
-    this.load();
+    this.load().then((): void => {
+      if (this.alive && this.ready && this.importFileUri) this.importFonts(this.importFileUri);
+    });
   }
 
   aboutToDisappear(): void { this.alive = false; }
@@ -57,11 +61,12 @@ export struct FontManagementPage {
     if (this.alive) this.getUIContext().getPromptAction().showToast({ message });
   }
 
-  private async importFonts(): Promise<void> {
+  private async importFonts(uri: string = ''): Promise<void> {
     if (!this.context || this.busy) return;
     this.busy = true;
     try {
-      const result = await ReaderFontService.pick(this.context);
+      const result = uri ? await ReaderFontService.importUris(this.context, [uri]) :
+        await ReaderFontService.pick(this.context);
       this.updateFonts(await ReaderFontService.list(this.context));
       if (result.failures.length > 0) {
         this.toast($r('app.string.reader_font_partial', result.fonts.length, result.failures.length));
@@ -188,12 +193,9 @@ export struct FontManagementPage {
         if (this.ready) {
           List({ space: 6 }) {
             ListItem() {
-              Column({ space: 4 }) {
-                Text($r('app.string.reading_font_import_hint', this.fonts.length))
-                  .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary)
-                Text($r('app.string.reader_import_font_hint')).fontSize(AppFont.Caption)
-                  .fontColor(AppTheme.TextSecondary)
-              }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 4, bottom: 8 })
+              Text($r('app.string.reading_font_import_hint', this.fonts.length))
+                .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary)
+                .width('100%').padding({ top: 4, bottom: 8 })
             }
             if (this.fonts.length === 0) {
               ListItem() {
@@ -221,9 +223,13 @@ export struct FontManagementPage {
             SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(24).fontColor([AppTheme.TextPrimary])
           }.width(40).height(40).backgroundColor(Color.Transparent)
             .accessibilityText($r('app.string.common_back')).onClick((): void => { this.navStack.pop(); })
-          Text($r('app.string.reader_font_management')).fontSize(AppFont.Title)
-            .fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary).layoutWeight(1)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Row() {
+            Text($r('app.string.reader_font_management')).fontSize(AppFont.Title)
+              .fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary).flexShrink(1)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            SettingsHintButton({ title: $r('app.string.reader_font_management'),
+              message: $r('app.string.reader_import_font_hint') })
+          }.layoutWeight(1)
           if (!this.managing) {
             Button($r('app.string.reader_import_font')).height(32).fontSize(AppFont.Caption)
               .fontColor(AppColor.Brand).backgroundColor(SecondaryPageTheme.surface()).padding({ left: 10, right: 10 })

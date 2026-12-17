@@ -4,7 +4,13 @@
     { "name": "ai_generated_text_notice", "value": "内容由 AI 生成，仅供参考。" },
     { "name": "ai_role_generation_notice", "value": "角色分析由 AI 生成。" },
     { "name": "reading_plugin_import", "value": "导入" },
+    { "name": "bundle_title", "value": "导入扩展包（%d 项）" },
+    { "name": "bundle_confirm", "value": "确认导入 %1$d 项 · %2$s" },
+    { "name": "bundle_progress", "value": "正在导入 %1$d / %2$d" },
+    { "name": "bundle_result", "value": "成功导入 %1$d 项，失败 %2$d 项" },
     { "name": "reading_plugin_assistant", "value": "简简" },
+    { "name": "reading_plugin_speech", "value": "电子书朗读" },
+    { "name": "reading_plugin_speech_hint", "value": "启用后，点阅读页的「听」或选中文字从此段朗读。音色与朗读显示可在阅听设置中调整。多角色朗读需同时启用对应插件。" },
     { "name": "reading_plugin_assistant_hint", "value": "简简聊天、书籍问答与回顾、AI 字典和章节总结。所选内容和问题会发送至词元配置中的 AI 服务。" },
     { "name": "reading_plugin_roles_hint", "value": "角色识别、人物配音和多章预识别。正文与音色资料会发送至所配置的 AI 服务。朗读开关位于阅听设置中的智能多角色朗读。" },
     { "name": "reading_plugin_version", "value": "已安装 · 版本 %d" }

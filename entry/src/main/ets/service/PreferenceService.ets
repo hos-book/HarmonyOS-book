@@ -1370,6 +1370,17 @@ export class PreferenceService {
     book.chaptersDescending = await PreferenceService.getTocOrder(book.id);
   }
 
+  static async getRankingPluginActive(): Promise<boolean> {
+    const store = await PreferenceService.ensureStore();
+    return await store.get('ranking_plugin_active', true) === true;
+  }
+
+  static async setRankingPluginActive(active: boolean): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    await store.put('ranking_plugin_active', active);
+    await store.flush();
+  }
+
   static async getRankingCategories(): Promise<string> {
     const s = await PreferenceService.ensureStore();
     const value = await s.get('ranking_categories_v1', '');
@@ -1544,6 +1555,16 @@ export class PreferenceService {
     const store = await PreferenceService.ensureStore();
     const value = await store.get('shelf_selected_group', '');
     return typeof value === 'string' ? value : '';
+  }
+
+  static getBlockMoreListMode(): boolean {
+    return PreferenceService.store?.getSync('block_more_list_mode', false) === true;
+  }
+
+  static async setBlockMoreListMode(listMode: boolean): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    store.putSync('block_more_list_mode', listMode);
+    await store.flush();
   }
 
   static async getShelfViewMode(): Promise<number> {

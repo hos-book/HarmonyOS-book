@@ -1,9 +1,11 @@
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { common, sendableContextManager } from '@kit.AbilityKit';
 import { ComicImagePlugin, ComicImagePluginState } from '../model/ComicImagePlugin';
-import { ReadingPlugin, ReadingPluginPackage, JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
+import { ReadingPlugin, ReadingPluginPackage, JIANJIAN_PLUGIN, EBOOK_SPEECH_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
 import { ReadingPluginService } from '../service/ReadingPluginService';
-import { PluginFilePicker } from '../service/PluginFilePicker';
+import { PluginFilePicker, PluginImportItem } from '../service/PluginFilePicker';
+import { RankingPlugin, RANKING_PLUGIN } from '../service/ranking/RankingPlugin';
+import { RankingPreferences } from '../service/ranking/RankingPreferences';
 import { ShengqiaoPluginService } from '../service/text/ShengqiaoPluginService';
 import { TextToSpeechService } from '../service/text/TextToSpeechService';
 import { RoleSpeechService } from '../service/text/RoleSpeechService';
@@ -62,6 +64,12 @@ export struct PluginManagementPage {
   @Local state: ComicImagePluginState = ComicImagePluginService.instance.state;
   @Local loading: boolean = true;
   @Local picking: boolean = false;
+  @Local showBundle: boolean = false;
+  @Local items: PluginImportItem[] = [];
+  @Local selected: PluginImportItem[] = [];
+  @Local current: number = 0;
+  @Local rankingVersion: number = 0;
+  @Local rankingActive: boolean = false;
   @Local failed: boolean = false;
   @Local modelChanging: boolean = false;
   @Local shengqiaoChanging: boolean = false;
@@ -71,6 +79,7 @@ export struct PluginManagementPage {
   private modelController: AiModelPackController = new AiModelPackController();
   private matchaController: MatchaModelController = new MatchaModelController();
   @Local assistant: ReadingPlugin = this.reading.jianjian;
+  @Local narration: ReadingPlugin = this.reading.speech;
   @Local roles: ReadingPlugin = this.reading.roles;
 
   @Computed
@@ -87,6 +96,9 @@ export struct PluginManagementPage {
     try {
       await this.reading.initialize(context);
       await this.service.initialize(context);
+      await RankingPlugin.open(context.filesDir);
+      this.rankingVersion = RankingPlugin.version();
+      this.rankingActive = RankingPlugin.active;
       this.failed = false;
     }
     catch (_error) { this.failed = true; }
@@ -102,9 +114,22 @@ export struct PluginManagementPage {
     try {
       const ui = sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(context));
       const uris = await PluginFilePicker.pick(ui, expectedId.length > 0);
+      const items: PluginImportItem[] = [];
+      const types: string[] = [];
+      for (const uri of uris) types.push(await PluginFilePicker.identify(uri, items));
+      if (items.length > 0) {
+        for (let i = 0; i < uris.length; i++) {
+          if (types[i] !== 'bundle') items.push(await PluginFilePicker.selected(uris[i], types[i]));
+        }
+        this.items = items;
+        this.selected = items.slice();
+        this.showBundle = true;
+        return;
+      }
       const voices: string[] = [];
-      for (const uri of uris) {
-        const type = await PluginFilePicker.identify(uri);
+      for (let i = 0; i < uris.length; i++) {
+        const uri = uris[i];
+        const type = types[i];
         if (type === 'plugin') await this.installPlugin(ui, uri, expectedId);
         else if (type === 'matcha') voices.push(uri);
         else await this.modelController.importFile?.(type, uri);
@@ -114,11 +139,46 @@ export struct PluginManagementPage {
     finally { this.picking = false; }
   }
 
-  private async installPlugin(ui: common.UIAbilityContext, uri: string, expectedId: string): Promise<void> {
+  private async importBundle(): Promise<void> {
+    const context = this.getUIContext().getHostContext();
+    if (!context || this.busy) return;
+    this.picking = true;
+    this.showBundle = false;
+    const ui = sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(context));
+    let failed = 0;
+    try {
+      for (const item of this.selected) {
+        this.current++;
+        try {
+          await item.importWith(ui.cacheDir, async (type: string, uri: string): Promise<void> => {
+            if (type === 'plugin') {
+              await this.installPlugin(ui, uri, '', true);
+              return;
+            }
+            const imported = type === 'matcha' ? await this.matchaController.importFiles?.([uri], true) :
+              await this.modelController.importFile?.(type, uri, true);
+            if (!imported) failed++;
+          });
+        } catch (_error) { failed++; }
+      }
+      this.toast($r('app.string.bundle_result', this.selected.length - failed, failed));
+    } finally {
+      this.current = 0;
+      this.picking = false;
+      this.items = [];
+      this.selected = [];
+    }
+  }
+
+  private async installPlugin(ui: common.UIAbilityContext, uri: string, expectedId: string, batch: boolean = false): Promise<void> {
     const raw = await PluginFilePicker.readPlugin(uri);
     const pack: ReadingPluginPackage = JSON.parse(raw);
     if (expectedId && expectedId !== pack.id) throw new Error('plugin_id');
-    if (pack.id === JIANJIAN_PLUGIN || pack.id === ROLE_SPEECH_PLUGIN) {
+    if (pack.id === RANKING_PLUGIN) {
+      await RankingPreferences.changePlugin(ui.filesDir, raw);
+      this.rankingVersion = RankingPlugin.version();
+      this.rankingActive = RankingPlugin.active;
+    } else if (pack.id === EBOOK_SPEECH_PLUGIN || pack.id === JIANJIAN_PLUGIN || pack.id === ROLE_SPEECH_PLUGIN) {
       await this.reading.install(pack);
     } else if (pack.id === 'shengqiao') {
       const speech = TextToSpeechService.getInstance();
@@ -128,7 +188,7 @@ export struct PluginManagementPage {
     } else {
       await this.service.install(pack.id, JSON.parse(raw));
     }
-    this.toast($r('app.string.comic_plugin_imported'));
+    if (!batch) this.toast($r('app.string.comic_plugin_imported'));
   }
 
   private async changeReadingPlugin(plugin: ReadingPlugin, active?: boolean): Promise<void> {
@@ -137,7 +197,11 @@ export struct PluginManagementPage {
       const changingRoles = plugin.id === ROLE_SPEECH_PLUGIN && plugin.active !== (active === true);
       if (active === undefined) await this.reading.remove(plugin);
       else await this.reading.setActive(plugin, active);
-      if (changingRoles) {
+      if (plugin === this.narration && !plugin.active) {
+        RoleSpeechService.getInstance().cancel();
+        const speech = TextToSpeechService.getInstance();
+        if (speech.state.selected || speech.state.active) speech.stop(false, true);
+      } else if (changingRoles) {
         const roles = RoleSpeechService.getInstance();
         roles.cancel();
         const speech = TextToSpeechService.getInstance();
@@ -151,7 +215,8 @@ export struct PluginManagementPage {
     const resources = this.getUIContext().getHostContext()?.resourceManager;
     if (!resources) return;
     const description = resources.getStringSync(plugin.id === JIANJIAN_PLUGIN ?
-      $r('app.string.reading_plugin_assistant_hint').id : $r('app.string.reading_plugin_roles_hint').id);
+      $r('app.string.reading_plugin_assistant_hint').id : plugin.id === EBOOK_SPEECH_PLUGIN ?
+      $r('app.string.reading_plugin_speech_hint').id : $r('app.string.reading_plugin_roles_hint').id);
     const status = resources.getStringSync($r('app.string.reading_plugin_version').id, plugin.pack?.version);
     this.getUIContext().showAlertDialog({ title, message: description + '\n\n' + status,
       confirm: { value: $r('app.string.common_ok'), action: (): void => {} } });
@@ -168,13 +233,75 @@ export struct PluginManagementPage {
   }
 
   private async removePlugin(id: string): Promise<void> {
-    try { await this.service.remove(id); }
+    try {
+      if (id === RANKING_PLUGIN) {
+        const context = this.getUIContext().getHostContext();
+        if (!context) return;
+        await RankingPreferences.changePlugin(context.filesDir);
+        this.rankingVersion = 0;
+      } else {
+        await this.service.remove(id);
+      }
+    }
     catch (_error) { this.toast($r('app.string.comic_plugin_operation_error')); }
   }
 
   private async setActive(id: string, active: boolean): Promise<void> {
-    try { await this.service.setActive(id, active); }
+    try {
+      if (id === RANKING_PLUGIN) {
+        await RankingPreferences.setPluginActive(active);
+        this.rankingActive = RankingPlugin.active;
+      } else {
+        await this.service.setActive(id, active);
+      }
+    }
     catch (_error) { this.toast($r('app.string.comic_plugin_operation_error')); }
+  }
+
+  private sizeLabel(size: number): string {
+    if (size < 1024) return `${size} B`;
+    if (size < 1048576) return `${Math.ceil(size / 1024)} KB`;
+    if (size < 1073741824) return `${(size / 1048576).toFixed(1)} MB`;
+    return `${(size / 1073741824).toFixed(2)} GB`;
+  }
+
+  private selectionSize(): string {
+    let total = 0;
+    for (const item of this.selected) total += item.size;
+    return this.sizeLabel(total);
+  }
+
+  @Builder
+  bundleSheet() {
+    Column({ space: AppSpace.Sm }) {
+      Row() {
+        Text($r('app.string.bundle_title', this.items.length)).fontSize(19).fontWeight(FontWeight.Bold)
+          .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+        Button(this.selected.length === this.items.length ? $r('app.string.rule_source_deselect_all') :
+          $r('app.string.rule_source_select_all')).backgroundColor(Color.Transparent).fontColor(AppColor.Brand)
+          .onClick((): void => { this.selected = this.selected.length === this.items.length ? [] : this.items.slice(); })
+      }.width('100%')
+      Scroll() {
+        Column() {
+          ForEach(this.items, (item: PluginImportItem) => {
+            Row({ space: AppSpace.Sm }) {
+              Checkbox().select(this.selected.includes(item)).selectedColor(AppColor.Brand)
+                .hitTestBehavior(HitTestMode.None)
+              Text(item.path).layoutWeight(1).fontColor(AppTheme.TextPrimary).maxLines(2)
+                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(this.sizeLabel(item.size)).fontSize(13).fontColor(AppTheme.TextSecondary)
+            }.width('100%').constraintSize({ minHeight: 48 })
+              .onClick((): void => {
+                this.selected = this.selected.includes(item) ?
+                  this.selected.filter((other: PluginImportItem): boolean => other !== item) : this.selected.concat(item);
+              })
+          }, (item: PluginImportItem): string => item.uri + '|' + item.path)
+          Button($r('app.string.bundle_confirm', this.selected.length, this.selectionSize()))
+            .width('100%').backgroundColor(AppColor.Brand).enabled(this.selected.length > 0)
+            .onClick((): void => { this.importBundle(); }).margin({ top: AppSpace.Md })
+        }.padding({ bottom: WindowUtils.getBottomSafeVp() + AppSpace.Md })
+      }.layoutWeight(1).align(Alignment.Top)
+    }.width('100%').height('100%').padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Md })
   }
 
   build() {
@@ -186,8 +313,27 @@ export struct PluginManagementPage {
           } else if (this.failed) {
             Text($r('app.string.comic_plugin_operation_error')).fontColor(AppTheme.TextSecondary)
           } else {
+            if (this.rankingVersion > 0) {
+              ModelManagementRow({ itemId: RANKING_PLUGIN, label: $r('app.string.ranking_plugin_title'),
+                showSwitch: true, switchEnabled: true, active: this.rankingActive,
+                onActive: (active: boolean): void => { this.setActive(RANKING_PLUGIN, active); },
+                blocked: this.busy, removable: true, importLabel: $r('app.string.comic_plugin_replace'),
+                onInfo: (): void => {
+                  const resources = this.getUIContext().getHostContext()?.resourceManager;
+                  if (!resources) return;
+                  const version = resources.getStringSync($r('app.string.reading_plugin_version').id, this.rankingVersion);
+                  this.getUIContext().showAlertDialog({ title: $r('app.string.ranking_plugin_title'),
+                    message: resources.getStringSync($r('app.string.ranking_plugin_hint').id) + '\n\n' + version,
+                    confirm: { value: $r('app.string.common_ok'), action: (): void => {} } });
+                },
+                onImport: (): void => { this.importFiles(RANKING_PLUGIN); },
+                onRemove: (): void => { this.removePlugin(RANKING_PLUGIN); } })
+            }
             if (this.assistant.pack) {
               this.readingRow(this.assistant, $r('app.string.reading_plugin_assistant'))
+            }
+            if (this.narration.pack) {
+              this.readingRow(this.narration, $r('app.string.reading_plugin_speech'))
             }
             if (this.roles.pack) {
               this.readingRow(this.roles, $r('app.string.role_speech_title'))
@@ -228,8 +374,17 @@ export struct PluginManagementPage {
             .accessibilityText($r('app.string.reading_plugin_import'))
             .enabled(!this.busy && !this.loading && !this.failed)
             .onClick((): void => { this.importFiles(); }).id('model-management-import')
+            .bindSheet($$this.showBundle, this.bundleSheet(), { height: '76%', dragBar: true, showClose: false })
         }.width('100%').padding({ left: AppSpace.Sm, right: AppSpace.Md,
           top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm, bottom: AppSpace.Sm })
+      }
+      if (this.current > 0) {
+        Column({ space: AppSpace.Md }) {
+          InfinityLoadingIndicator({ indicatorSize: 32 })
+          Text($r('app.string.bundle_progress', this.current, this.selected.length)).fontColor(AppTheme.TextPrimary)
+          Text(this.selected[this.current - 1]?.path ?? '').fontColor(AppTheme.TextSecondary).maxLines(2)
+        }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(AppSpace.Md)
+          .backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground)).hitTestBehavior(HitTestMode.Block)
       }
     }.width('100%').height('100%').backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

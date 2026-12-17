@@ -1,8 +1,18 @@
+import { RankingBook } from '../model/Ranking';
 import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from './PhysicalBookCover';
 import { CoverImage } from './CoverImage';
 import { BookRatingBadge } from './BookRatingBadge';
 import { AppColor, AppRadius, AppTheme, AppCurve, AppMotion } from '../theme/Theme';
 import { OneShotCoverState, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
+type PosterBook = BookPosterItem | RankingBook;
+
+function posterAuthor(book: PosterBook): string {
+  return book instanceof RankingBook ? book.author || book.narrator : book.author;
+}
+
+function posterRatio(book: PosterBook): number {
+  return book instanceof RankingBook ? (book.contentType === 'audio' ? 1 : 0.75) : book.aspectRatio;
+}
 
 export const BOOK_POSTER_HEIGHT: number = 232;
 export const BOOK_POSTER_DECK_HEIGHT: number = 208;
@@ -54,33 +64,33 @@ export struct BookPosterSkeleton {
 
 @ComponentV2
 struct BookPosterIntroduction {
-  @Require @Param item: BookPosterItem;
-  @Event onChoose: (item: BookPosterItem, nodeId: string, radius: number) => void = () => {};
+  @Require @Param item: PosterBook;
+  @Event onChoose: () => void = () => {};
   build() {
     Column({ space: 9 }) {
       Text(this.item.title).fontSize(23).fontWeight(FontWeight.Bold).maxLines(2)
         .fontColor($r('sys.color.font_primary')).textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text(this.item.author).fontSize(12).maxLines(1)
+      Text(posterAuthor(this.item)).fontSize(12).maxLines(1)
         .fontColor($r('sys.color.font_secondary')).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.item.intro.trim().length > 0) {
         Text(this.item.intro).fontSize(12).lineHeight(19).maxLines(4)
           .fontColor($r('sys.color.font_secondary')).textOverflow({ overflow: TextOverflow.Ellipsis })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).onClick(() => this.onChoose(this.item, '', AppRadius.Sm))
+    }.width('100%').alignItems(HorizontalAlign.Start).onClick(() => this.onChoose())
   }
 }
 
 @ComponentV2
 export struct BookPosterCarousel {
-  @Param items: BookPosterItem[] = [];
-  @Local deckItems: BookPosterItem[] = [];
+  @Param items: PosterBook[] = [];
+  @Param categoryId: string = '';
   @Param autoPlay: boolean = false;
   @Param openCover: boolean = false;
   @Param physicalCover: boolean = false;
   @Param hiddenId: string = '';
   @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
   private nodePrefix: string = OneShotTransitionIds.nextSourceId('poster');
-  @Event onChoose: (item: BookPosterItem, nodeId: string, radius: number) => void = () => {};
+  @Event onChoose: (id: string, nodeId: string, radius: number) => void = () => {};
   @Event onCoverChange: (cover: string) => void = () => {};
   @Event onVerticalScroll: (offset: number) => void = () => {};
   @Event onVerticalFling: (velocity: number) => void = () => {};
@@ -110,26 +120,19 @@ export struct BookPosterCarousel {
   aboutToAppear(): void { this.alive = true; this.resetDeck(); }
   aboutToDisappear(): void { this.alive = false; this.revision++; this.stopTimer(); }
 
-  @Monitor('items')
+  @Computed
+  get deckKey(): string {
+    return JSON.stringify([this.categoryId, ...this.items.map((book: PosterBook): string => book.id)]);
+  }
+
+  @Computed
+  get currentCover(): string { return this.items[this.current]?.coverUrl ?? ''; }
+
+  @Monitor('currentCover')
+  syncCover(): void { this.onCoverChange(this.currentCover); }
+
+  @Monitor('deckKey')
   resetDeck(): void {
-    if (this.items.length === this.deckItems.length && this.items.every(
-      (item: BookPosterItem, index: number): boolean => item.id === this.deckItems[index].id)) {
-      // 补封面/评分不换牌、不重启动画；稳定对象仅刷新真正变化的文字和图片。
-      for (let index: number = 0; index < this.items.length; index++) {
-        const source = this.items[index];
-        const target = this.deckItems[index];
-        target.title = source.title;
-        target.author = source.author;
-        target.intro = source.intro;
-        target.coverUrl = source.coverUrl;
-        target.aspectRatio = source.aspectRatio;
-        target.rating = source.rating;
-      }
-      this.onCoverChange(this.deckItems[this.current]?.coverUrl ?? '');
-      return;
-    }
-    this.deckItems = this.items.map((item: BookPosterItem): BookPosterItem => new BookPosterItem(
-      item.id, item.title, item.author, item.intro, item.coverUrl, item.aspectRatio, item.rating));
     this.revision++;
     this.current = 0;
     this.dragX = 0;
@@ -196,7 +199,6 @@ export struct BookPosterCarousel {
         this.returnProgress = 0;
         this.current = (this.current + 1) % this.items.length;
         this.dragX = 0;
-        this.onCoverChange(this.items[this.current].coverUrl);
         this.getUIContext().animateTo({ duration: 300, curve: Curve.EaseInOut,
           onFinish: (): void => {
             if (!this.alive || revision !== this.revision) return;
@@ -273,21 +275,21 @@ export struct BookPosterCarousel {
   private choose(): void {
     if (!this.turning && !this.dragging && Date.now() - this.lastSwipe > 350 && this.items[this.current] !== undefined) {
       if (this.physicalCover) this.stopTimer();
-      this.onChoose(this.items[this.current], this.transitionNodeId(this.items[this.current]),
+      this.onChoose(this.items[this.current].id, this.transitionNodeId(this.items[this.current]),
         this.physicalCover ? PHYSICAL_BOOK_COVER_RADIUS : AppRadius.Sm);
     }
   }
 
 
-  private coverNodeId(item: BookPosterItem): string { return this.nodePrefix + '-' + item.id; }
+  private coverNodeId(item: PosterBook): string { return this.nodePrefix + '-' + item.id; }
 
-  private transitionNodeId(item: BookPosterItem): string {
+  private transitionNodeId(item: PosterBook): string {
     return this.coverNodeId(item) + (this.physicalCover ? '-surface' : '');
   }
 
   @Monitor('hiddenId', 'current')
   private syncIntroVisibility(): void {
-    const current: BookPosterItem | undefined = this.items[this.current];
+    const current: PosterBook | undefined = this.items[this.current];
     const hidden: boolean = current !== undefined &&
       (current.id === this.hiddenId || this.coverNodeId(current) === this.hiddenId);
     const opacity: number = hidden ? 0 : 1;
@@ -302,22 +304,22 @@ export struct BookPosterCarousel {
     Column() {
       Row({ space: 16 }) {
         if (this.items[this.current] !== undefined) {
-          BookPosterIntroduction({ item: this.deckItems[this.current],
+          BookPosterIntroduction({ item: this.items[this.current],
             onChoose: (): void => this.choose() }).layoutWeight(1)
             .opacity(this.introOpacity)
         }
         Stack({ alignContent: Alignment.Center }) {
-          ForEach(this.deckItems, (item: BookPosterItem, index: number) => {
+          ForEach(this.items, (item: PosterBook, index: number) => {
             Column() {
               Stack({ alignContent: Alignment.BottomEnd }) {
                 if (this.physicalCover) {
-                  PhysicalBookCover({ url: item.coverUrl, title: item.title, author: item.author,
+                  PhysicalBookCover({ url: this.items[index].coverUrl, title: this.items[index].title, author: posterAuthor(this.items[index]),
                     imgWidth: BOOK_POSTER_COVER_WIDTH })
                 } else {
-                  CoverImage({ url: item.coverUrl, title: AppTheme.IllustratedPlaceholders ? item.title : '', author: item.author,
-                    imgWidth: BOOK_POSTER_COVER_WIDTH, aspectRatioValue: item.aspectRatio,
+                  CoverImage({ url: this.items[index].coverUrl, title: AppTheme.IllustratedPlaceholders ? this.items[index].title : '', author: posterAuthor(this.items[index]),
+                    imgWidth: BOOK_POSTER_COVER_WIDTH, aspectRatioValue: posterRatio(this.items[index]),
                     useOriginalRatio: false, maxOriginalHeight: 160,
-                    radius: AppRadius.Sm, compositeEdges: true, imageFit: ImageFit.Contain })
+                    radius: AppRadius.Sm, compositeEdges: true, imageFit: ImageFit.Cover })
                 }
                 BookRatingBadge({ rating: item.rating, sizeScale: 0.85,
                   coverWidth: BOOK_POSTER_COVER_WIDTH })
@@ -339,7 +341,7 @@ export struct BookPosterCarousel {
             .zIndex(this.items.length - this.depth(index))
             .hitTestBehavior(HitTestMode.None)
             .accessibilityLevel('no')
-          }, (item: BookPosterItem): string => item.id)
+          }, (item: PosterBook): string => this.deckKey + item.id)
         }.width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_DECK_HEIGHT)
         .onAreaChange((_old: Area, area: Area): void => {
           this.deckWidth = Number(area.width);
@@ -352,11 +354,11 @@ export struct BookPosterCarousel {
         .onClick((): void => { if (this.openCover) this.choose(); })
       }.width('100%').layoutWeight(1).padding({ left: 24, right: 42, top: 8 })
       Row({ space: 5 }) {
-        ForEach(this.items, (indicatorItem: BookPosterItem, index: number) => {
+        ForEach(this.items, (indicatorItem: PosterBook, index: number) => {
           Row().width(index === this.current ? 16 : 5).height(5).borderRadius(3)
             .id('ranking-poster-dot-' + indicatorItem.id)
             .backgroundColor(index === this.current ? $r('sys.color.font_secondary') : AppColor.Divider)
-        }, (item: BookPosterItem): string => item.id)
+        }, (item: PosterBook): string => this.deckKey + item.id)
       }.height(16).justifyContent(FlexAlign.Center)
     }.height(BOOK_POSTER_HEIGHT).width('100%').clip(true)
     .onTouch((event: TouchEvent): void => this.handleTouch(event))

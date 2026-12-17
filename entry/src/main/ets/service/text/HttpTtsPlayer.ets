@@ -261,6 +261,7 @@ export class HttpTtsPlayer {
   private preparation: Promise<void> | null = null;
   private preparedAudio: ArrayBuffer | null = null;
   private pcmDurationMs: number = 0;
+  private skipSegment: boolean = false;
   private shengqiao: ShengqiaoSynthesis | null = null;
   private matcha: MatchaSynthesis | null = null;
   private stream: SpeechAudioStream | null = null;
@@ -276,7 +277,7 @@ export class HttpTtsPlayer {
     this.retries = retries;
   }
 
-  get ready(): boolean { return (this.preparedAudio !== null || this.streamReady) && !this.cancelled; }
+  get ready(): boolean { return (this.skipSegment || this.preparedAudio !== null || this.streamReady) && !this.cancelled; }
   get complete(): boolean { return this.synthesisComplete; }
   get durationMs(): number { return this.stream?.status().duration || this.pcmDurationMs; }
   get consumed(): boolean { return this.streamConsumed; }
@@ -332,6 +333,12 @@ export class HttpTtsPlayer {
           try {
             const result = await this.matcha.synthesize(config.modelId, text);
             this.check();
+            if (result.pcm.byteLength === 0) {
+              this.skipSegment = true;
+              this.stream?.cancel();
+              this.stream = null;
+              return;
+            }
             this.pcmDurationMs = result.pcm.byteLength * 1000 / (result.sampleRate * 2);
             if (this.stream !== null) this.acceptAudio(result.pcm, result.sampleRate, 1);
             else this.preparedAudio = shengqiaoWave(new Uint8Array(result.pcm), result.sampleRate);
@@ -525,7 +532,8 @@ export class HttpTtsPlayer {
     output.setPlaybackSpeed(playbackSpeed);
     const preparation = this.prepare(config, text, speed);
     // Shengqiao retries finish before this segment enters audible output; following segments synthesize ahead.
-    if (config.provider === SHENGQIAO_PROVIDER) await preparation;
+    if (config.provider === SHENGQIAO_PROVIDER || config.provider === MATCHA_PROVIDER) await preparation;
+    if (this.skipSegment) return;
     if (this.stream !== null) {
       preparation.catch((): void => {});
       while (!this.streamReady) {

@@ -112,7 +112,7 @@ export class ShengqiaoPluginService {
         throw new Error('shengqiao_package');
       }
       await this.store?.put('package', JSON.stringify(pack));
-      await this.store?.flush();
+      await this.setActive(true);
       this.publish(pack);
     } finally { this.state.busy = false; }
   }

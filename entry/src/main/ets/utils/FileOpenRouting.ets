@@ -30,6 +30,10 @@ export class FileOpenRouting {
     const dot = name.lastIndexOf('.');
     if (dot >= 0 && dot < name.length - 1) return name.substring(dot).toLowerCase();
     switch (fileType.split(';')[0].trim().toLowerCase()) {
+      case 'general.truetype-font':
+      case 'font/ttf': return '.ttf';
+      case 'general.opentype-font':
+      case 'font/otf': return '.otf';
       case 'com.huan.listenbook.jttheme':
       case 'application/x-jianting-theme': return '.jttheme';
       case 'general.json':
@@ -62,6 +66,7 @@ export class FileOpenRouting {
     const uri = want.uri ?? '';
     if (!uri.startsWith('file://') && !uri.startsWith('content://')) return '';
     const ext = FileOpenRouting.extension(uri, want.type ?? '');
+    if (ext === '.ttf' || ext === '.otf') return 'fontImport';
     if (ext === '.jttheme') return 'themeImport';
     if (ext === '.json') return 'ruleSourceImport';
     return ext === '.zip' || FileOpenRouting.TEXT_EXTS.includes(ext) ? 'localBookImport' : '';

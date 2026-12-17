@@ -1,5 +1,6 @@
 import { worker, MessageEvents } from '@kit.ArkTS';
-import { OfflineTts, OfflineTtsConfig, TtsInput } from 'sherpa_onnx';
+import { OfflineTts, OfflineTtsConfig } from 'sherpa_onnx';
+import { generateMatchaPcm } from 'libsubtitle_audio.so';
 import { MatchaWorkerRequest, MatchaWorkerResponse } from '../model/MatchaWorkerMessage';
 
 const port = worker.workerPort;
@@ -27,17 +28,8 @@ port.onmessage = (event: MessageEvents): void => {
       config.ruleFsts = `${directory}/date.fst,${directory}/number.fst,${directory}/phone.fst`;
       engine = new OfflineTts(config);
     }
-    const input = new TtsInput();
-    input.text = request.text; input.sid = 0; input.speed = 1; input.enableExternalBuffer = false;
-    const audio = engine.generate(input);
-    response.pcm = new ArrayBuffer(audio.samples.length * 2);
-    const samples = new Int16Array(response.pcm);
-    for (let index = 0; index < samples.length; index++) {
-      const sample = Math.max(-1, Math.min(1, audio.samples[index]));
-      samples[index] = Math.round(sample * (sample < 0 ? 32768 : 32767));
-    }
-    response.sampleRate = audio.sampleRate;
-    if (samples.length === 0) throw new Error('matcha_audio_empty');
+    response.pcm = generateMatchaPcm(engine, request.text);
+    response.sampleRate = engine.sampleRate;
   } catch (error) { response.error = error instanceof Error ? error.message : 'matcha_synthesis_failed'; }
   port.postMessage(response, [response.pcm]);
 };

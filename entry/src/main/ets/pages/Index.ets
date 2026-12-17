@@ -356,6 +356,10 @@ struct Index {
       this.openThemePackage(bookId);
       return;
     }
+    if (target === 'fontImport') {
+      this.navStack.pushPathByName('fontManagement', new LocalImportRouteParams(bookId, fileType), false);
+      return;
+    }
     if (target === 'localBookImport') {
       this.navStack.pushPathByName('import', new LocalImportRouteParams(bookId, fileType), false);
       return;
@@ -960,7 +964,7 @@ struct Index {
       }
     } else if (name === 'fontManagement') {
       ProfileMenuDestination() {
-        FontManagementPage({ navStack: this.navStack })
+        FontManagementPage({ navStack: this.navStack, importFileUri: this.resolveParam(param, 'uri') })
       }
     } else if (name === 'voiceManagement') {
       ProfileMenuDestination() {

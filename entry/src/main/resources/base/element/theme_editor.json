@@ -885,6 +885,10 @@
       "value": "主题已导出"
     },
     {
+      "name": "theme_import_result",
+      "value": "主题导入成功 %1$d 个，失败 %2$d 个"
+    },
+    {
       "name": "theme_editor_failed",
       "value": "操作遇到问题，请重试"
     },
