@@ -45,7 +45,8 @@ const THEME_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.star_fill'), $r('
 const TRANSFER_ITEMS: ProfileItem[] = [
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.profile_local_import'), 'import', '#34C759'),
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.booklist_import'), 'bookListImport', '#69977A'),
-  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.booklist_export'), 'bookListExport', '#4E8FC6')
+  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.booklist_export'), 'bookListExport', '#4E8FC6'),
+  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.web_article_profile_entry'), 'webArticle', '#A45BB0')
 ];
 const READING_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.book'), $r('app.string.reading_settings_title'),
   'readingSettings', '#4E8FC6');
@@ -129,6 +130,8 @@ export struct ProfilePage {
       this.navStack.pushPathByName('import', '');
     } else if (id === 'bookListImport' || id === 'bookListExport') {
       this.navStack.pushPathByName(id, '');
+    } else if (id === 'webArticle') {
+      this.navStack.pushPathByName('webArticle', '');
     } else if (id === 'cloudDrives') {
       this.navStack.pushPathByName('cloudDrives', '');
     } else if (id === 'guide') {

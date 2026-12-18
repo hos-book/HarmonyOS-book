@@ -1,4 +1,5 @@
 import { AppLocale } from '../utils/AppLocale';
+import { WebArticleRoute } from '../model/WebArticle';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { ImmersiveMenu } from '../utils/ImmersiveMenu';
 import { ImmersiveMenuHeader } from '../components/ImmersiveMenuHeader';
@@ -568,6 +569,10 @@ export struct SearchPage {
   private async doSearch(): Promise<void> {
     if (this.leavingPage) return;
     const keyword = this.keyword.trim();
+    if (keyword.startsWith('http://') || keyword.startsWith('https://')) {
+      this.navStack.pushPathByName('webArticle', WebArticleRoute.of(keyword));
+      return;
+    }
     if (!keyword) {
       this.clearSearch();
       return;

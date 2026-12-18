@@ -37,6 +37,8 @@ import { AccountPage } from './AccountPage';
 import { AchievementPage } from './AchievementPage';
 import { GuidePage } from './GuidePage';
 import { ImportPage } from './ImportPage';
+import { WebArticlePage } from './WebArticlePage';
+import { WebArticleRoute } from '../model/WebArticle';
 import { BookListPage } from './BookListPage';
 import { CloudDrivePage } from './CloudDrivePage';
 import { CloudDriveAddPage } from './CloudDriveAddPage';
@@ -1060,6 +1062,13 @@ struct Index {
           navStack: this.navStack,
           importFileUri: param ? this.resolveParam(param, 'uri') : '',
           importFileType: param ? this.resolveParam(param, 'fileType') : ''
+        })
+      }
+    } else if (name === 'webArticle') {
+      ProfileMenuDestination() {
+        WebArticlePage({
+          navStack: this.navStack,
+          initialUrl: param instanceof WebArticleRoute ? param.url : this.resolveParam(param, 'url')
         })
       }
     } else if (name === 'stats') {

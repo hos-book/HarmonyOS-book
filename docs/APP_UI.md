@@ -1,5 +1,14 @@
 # 简听当前交互说明
 
+2026-12-18：新增“网页阅读模式”。入口在“我的”页顶部快捷入口行的“网页阅读”（与本地导入、书单导入、书单导出同行），图标为文档符号；页面延续二级页样式，标题栏含返回与“网页阅读”，正文区宽 720vp 居中，底部避让由滚动内容承担。输入框提示以 http:// 或 https:// 开头的链接，右侧“粘贴”按钮读取系统剪贴板；剪贴板为空时以 Toast 提示。点击“开始阅读”后展示加载指示与阶段文字（打开网页、加载网页内容、提取正文与配图、保存配图及张数），并排“取消”按钮；完成后直接替换当前路由进入阅读页，取消、超时、网页关闭都以资源文案提示并可重试。搜索框粘贴网页链接时跳过搜索，直接进入该页并自动开始。隐身 Web 宿主以 1×1、近全透明方式随页面挂载，离页时释放会话租约。
+
+验证：`WebArticleRuntime`、`WebArticleImportService`、`WebArticleFetchService`、`WebArticleHost`、`WebArticlePage` 与 `WebArticle` 通过 ArkTS 静态检查，提示项均为“函数可能抛出异常”类警告；Release SDK 26.0.0.105 的 `default/release` 构建通过。`hdc list targets` 当前返回空结果，实机安装与画面查看待设备接入后补充。
+2026-12-18：书架新增“书房时间线”，参考 `design-preview/shelf-style-5.html`。左侧细线串联主题色分组节点，右侧为名称、数量及“全部”入口；书籍使用 74vp 实体书封，书名与作者各占一行，超出显示省略号，每组横向滚动。书列两端采用 18vp 原生滚动渐隐，叠加半径 4 的前景渐变模糊；模糊强度向中部平缓减至零，首尾各留 18vp 空间，使完整书卡保持清晰。“全部”复用分组弹层。顶部搜索框、类型与状态筛选、分组、导入、更新和主题背景继续使用现有组件；布局菜单文字左对齐、对勾靠右；底部避让由滚动内容内部承担。App 与网页主题预览共用相应呈现规则。
+
+验证：八个相关 ArkTS 文件静态检查为零错误，最终时间线组件为零诊断，编译规则扫描为零项。网页制作器生产构建通过；Release SDK 26.0.0.105 的 `default/release` 混淆构建通过，HAP 元数据为 Release、release、debug=false、最低 API 20、目标 API 26。已覆盖安装到 Mate 80，实机查看了三组十五本书、主题主色节点、单行书名与作者，以及布局菜单右侧对勾；最终 18vp 窄幅渐隐已查看首屏静止与横滑后的两端画面，中间完整书卡保持清晰，边缘书封与文字平滑淡出。顶部按钮及搜索展开避让沿用前轮查看结果。深色切换和制作器运行画面待进一步查看。浏览器连接被既有会话占用，网页本轮依据为生产构建；Windows 沿用同一页面实现。自动审批审核以策略限制拦截临时目录删除，临时图片与日志清理待完成。
+
+八项 `timeline.*` 配色与 `button.shelf.viewTimeline` 支持浅深主题，接入解析、导出、App 制作器及网页／Windows 共用预览。节点颜色留空时跟随套装主色，其余颜色沿用套装语义色。实现参考本轮已读取的在线 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[ArkTS 语法技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-knowledge-retriever/SKILL.md)和[深浅色适配技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-dark-light-adaptation/SKILL.md)。在线目录与所选技能已读取，执行结果另附。
+
 扩展管理支持直接选择标准 ZIP 合集。外层可放入 .jtplugin、.jtmodel 和原装模型 ZIP。勾选清单展示文件名、大小与选中总量，确认后按项解压导入，显示当前文件、进度及成功和失败数量。单独选择模型 ZIP 沿用原导入流程。
 
 首页推荐与轮播、分类、搜索、详情、书架、书单、阅听记录、下载、摘录、导入和选书弹层共用 `PhysicalBookCover`，宽高比为 0.7，封面等比裁切，左侧呈现书脊光影，右侧显示纸页厚度。加载占位与封面转场沿用实体书比例和圆角，主题与背景设置中的书籍预览同步展示实体长封面。全网榜单及播放器相关封面保持现有样式。

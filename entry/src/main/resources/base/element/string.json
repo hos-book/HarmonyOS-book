@@ -10255,6 +10255,102 @@
     {
       "name": "reader_paragraph_comment_icons",
       "value": "段评图标"
+    },
+    {
+      "name": "web_article_title",
+      "value": "网页阅读"
+    },
+    {
+      "name": "web_article_intro",
+      "value": "粘贴文章链接，自动提取正文与配图，隐藏导航与广告，用简听阅读器重新排版。"
+    },
+    {
+      "name": "web_article_url_hint",
+      "value": "粘贴以 http:// 或 https:// 开头的链接"
+    },
+    {
+      "name": "web_article_paste",
+      "value": "粘贴"
+    },
+    {
+      "name": "web_article_start",
+      "value": "开始阅读"
+    },
+    {
+      "name": "web_article_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "web_article_url_invalid",
+      "value": "请输入以 http:// 或 https:// 开头的网页链接"
+    },
+    {
+      "name": "web_article_paste_empty",
+      "value": "请先在剪贴板放入网页链接"
+    },
+    {
+      "name": "web_article_note",
+      "value": "阅读模式收录正文与配图；视频、音频与评论保持隐藏。"
+    },
+    {
+      "name": "web_article_phase_open",
+      "value": "正在打开网页"
+    },
+    {
+      "name": "web_article_phase_save",
+      "value": "正在保存正文"
+    },
+    {
+      "name": "web_article_profile_entry",
+      "value": "网页阅读"
+    },
+    {
+      "name": "web_article_phase_load",
+      "value": "正在加载网页内容"
+    },
+    {
+      "name": "web_article_phase_extract",
+      "value": "正在提取正文与配图"
+    },
+    {
+      "name": "web_article_phase_images",
+      "value": "正在保存配图"
+    },
+    {
+      "name": "web_article_phase_images_progress",
+      "value": "正在保存配图 %d/%d"
+    },
+    {
+      "name": "web_article_error_busy",
+      "value": "网页抽取正在进行，请稍候"
+    },
+    {
+      "name": "web_article_error_cancelled",
+      "value": "已取消网页抽取"
+    },
+    {
+      "name": "web_article_error_closed",
+      "value": "网页阅读环境已关闭"
+    },
+    {
+      "name": "web_article_error_engine",
+      "value": "网页引擎尚未就绪，请重试"
+    },
+    {
+      "name": "web_article_error_timeout",
+      "value": "正文提取超时，请重试"
+    },
+    {
+      "name": "web_article_error_empty",
+      "value": "这个页面没有识别到正文"
+    },
+    {
+      "name": "web_article_error_mode",
+      "value": "这个页面暂时无法进入阅读模式"
+    },
+    {
+      "name": "web_article_untitled",
+      "value": "网页文章"
     }
   ]
 }
