@@ -77,6 +77,14 @@
       "value": "本地音色操作失败，请重新选择对应模型压缩包"
     },
     {
+      "name": "matcha_preview_failed",
+      "value": "本地音色试听失败，请重试"
+    },
+    {
+      "name": "matcha_playback_failed",
+      "value": "本地音色播放失败，请重试"
+    },
+    {
       "name": "matcha_synthesis_failed",
       "value": "本地音色合成失败，请检查模型或重新导入"
     }

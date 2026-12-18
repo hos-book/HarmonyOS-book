@@ -565,7 +565,7 @@ export class TextToSpeechService {
     this.state.customTtsConfigs = catalog;
   }
 
-  private mergeInstalledVoices(): void {
+  private mergeInstalledVoices(importedMatchaIds: string[] = []): void {
     const available = new Map<string, CustomTtsConfig>();
     for (const voice of ShengqiaoPluginService.instance.voices()) available.set(voice.id, voice);
     for (const voice of MatchaModelService.instance.voices()) available.set(voice.id, voice);
@@ -574,7 +574,7 @@ export class TextToSpeechService {
       if (saved.provider !== SHENGQIAO_PROVIDER && saved.provider !== MATCHA_PROVIDER) { catalog.push(saved); continue; }
       const voice = available.get(saved.id);
       if (!voice || this.pluginHidden.has(saved.id)) continue;
-      voice.enabled = saved.enabled;
+      voice.enabled = saved.enabled || (voice.provider === MATCHA_PROVIDER && importedMatchaIds.includes(voice.modelId));
       voice.voiceGender = saved.voiceGender; voice.voiceAges = saved.voiceAges;
       voice.voiceDescription = saved.voiceDescription; voice.voiceTraitsSource = saved.voiceTraitsSource;
       catalog.push(voice); available.delete(saved.id);
@@ -608,11 +608,11 @@ export class TextToSpeechService {
     return this.state.customTtsId.length > 0;
   }
 
-  async refreshMatchaVoices(importedIds: string[] = []): Promise<void> {
+  async refreshMatchaVoices(visibleIds: string[] = [], imported: boolean = false): Promise<void> {
     PlaybackCoordinator.stopPreview?.();
     this.pause(false, false, 'refresh-matcha-voices');
-    for (const id of importedIds) this.pluginHidden.delete(`matcha:${id}`);
-    this.mergeInstalledVoices();
+    for (const id of visibleIds) this.pluginHidden.delete(`matcha:${id}`);
+    this.mergeInstalledVoices(imported ? visibleIds : []);
     await this.saveCustomTtsCatalog(this.state.customTtsConfigs);
     for (const id of Array.from(this.unavailableVoices.keys())) {
       if (id.startsWith('matcha:')) this.unavailableVoices.delete(id);
@@ -692,7 +692,7 @@ export class TextToSpeechService {
       catch (error) {
         DiagnosticLogService.failure('tts.speed.failed', error, `speed=${next}`);
         this.pause(false, false, 'speed-failed');
-        this.state.error = this.message($r('app.string.tts_custom_play_error')); this.notify(); return;
+        this.state.error = this.httpFailureMessage('playback', config.provider); this.notify(); return;
       }
       this.state.speed = next;
       if (this.usesDurationPrefetch(config.provider) && this.state.playing) this.prefetchHttp(config, this.generation, true);
@@ -1964,7 +1964,7 @@ export class TextToSpeechService {
           if (error instanceof HttpTtsFailure && error.kind === 'voice') {
             this.unavailableVoices.set(config.id, Date.now() + 5 * 60 * 1000);
           }
-          this.state.error = this.httpFailureMessage(error instanceof HttpTtsFailure ? error.kind : 'playback');
+          this.state.error = this.httpFailureMessage(error instanceof HttpTtsFailure ? error.kind : 'playback', config.provider);
           this.notify();
         }
       } finally {
@@ -1973,8 +1973,9 @@ export class TextToSpeechService {
     });
   }
 
-  private httpFailureMessage(kind: string): string {
+  private httpFailureMessage(kind: string, provider: string): string {
     if (kind === 'matcha_synthesis_failed') return this.message($r('app.string.matcha_synthesis_failed'));
+    if (provider === MATCHA_PROVIDER) return this.message($r('app.string.matcha_playback_failed'));
     if (kind === 'shengqiao_login_required') return this.message($r('app.string.shengqiao_login_required'));
     if (kind === 'shengqiao_login_failed') return this.message($r('app.string.shengqiao_login_failed'));
     if (kind === 'shengqiao_enable_required') return this.message($r('app.string.shengqiao_enable_required'));

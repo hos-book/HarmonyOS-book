@@ -238,7 +238,7 @@
     },
     {
       "name": "desktop_lyric_needs_model",
-      "value": "Please import the Smart subtitle model package in the local model management of settings"
+      "value": "Import the smart subtitle model package in Model Management."
     },
     {
       "name": "reader_auto_page_title",
@@ -5042,7 +5042,7 @@
     },
     {
       "name": "tts_custom_hint",
-      "value": "Import up to 50 web TTS JSON files at a time. For offline sounds, please first go to \"My → Local Model Management\" to import the local TTS model package. After importing, you can select it here, and it can also be used for multi-character reading."
+      "value": "Import up to 50 web TTS JSON files at a time. For offline voices, first import a local TTS model package in \"My → Model Management\". You can then select the voices here or use them for multi-character reading."
     },
     {
       "name": "tts_custom_import_success",
@@ -9138,7 +9138,7 @@
     },
     {
       "name": "model_pack_manage",
-      "value": "Local model management"
+      "value": "Model Management"
     },
     {
       "name": "model_pack_color",
@@ -9162,7 +9162,7 @@
     },
     {
       "name": "model_pack_color_required",
-      "value": "The comic model has not been completely installed or is being managed. Please import the matching encrypted model package in local model management before starting coloring."
+      "value": "The comic model is still being installed or managed. Import the matching encrypted model package in Model Management before enabling coloring."
     },
     {
       "name": "model_pack_missing",
@@ -9882,7 +9882,7 @@
     },
     {
       "name": "plugin_management",
-      "value": "Local model management"
+      "value": "Model Management"
     },
     {
       "name": "comic_plugin_description",
@@ -10114,7 +10114,7 @@
     },
     {
       "name": "shengqiao_enable_required",
-      "value": "Please enable sound bridge in local model management"
+      "value": "Please enable sound bridge in Model Management."
     },
     {
       "name": "shengqiao_audio_error",

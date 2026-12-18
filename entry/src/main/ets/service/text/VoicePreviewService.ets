@@ -6,7 +6,7 @@ import { AudioService } from '../AudioService';
 import { AudioFocusService } from '../AudioFocusService';
 import { PlaybackCoordinator } from '../PlaybackCoordinator';
 import { TextToSpeechService } from './TextToSpeechService';
-import { HttpTtsAudioOutput, HttpTtsPlayer } from './HttpTtsPlayer';
+import { HttpTtsAudioOutput, HttpTtsFailure, HttpTtsPlayer } from './HttpTtsPlayer';
 import { MatchaTtsService } from './MatchaTtsService';
 import { SpeechPcmBuffer } from './SpeechPcmBuffer';
 import { RoleSpeechSample } from '../../model/RoleSpeech';
@@ -15,7 +15,7 @@ import { RoleSpeechSample } from '../../model/RoleSpeech';
 export class VoicePreviewState {
   @Trace active: boolean = false;
   @Trace loading: boolean = false;
-  @Trace error: boolean = false;
+  @Trace error: ResourceStr = '';
   @Trace errorDetail: string = '';
 }
 
@@ -84,6 +84,10 @@ export class VoicePreviewService {
 
   private valid(ticket: number): boolean { return ticket === this.generation && this.state.active; }
 
+  static failureMessage(voiceId: string): Resource {
+    return voiceId.startsWith('matcha:') ? $r('app.string.matcha_preview_failed') : $r('app.string.tts_preview_error');
+  }
+
   async play(context: common.Context, selected: TextToSpeechState, sample: string): Promise<void> {
     await this.playSequence(context, selected, [new RoleSpeechSample(sample, selected.customTtsId)]);
   }
@@ -98,10 +102,11 @@ export class VoicePreviewService {
     const ticket = this.generation;
     const configs = selected.customTtsConfigs.slice();
     const defaultVoice = selected.customTtsId;
+    let voiceId = samples[0].voiceId || defaultVoice;
     const person = selected.person;
     const language = selected.language;
     const speed = selected.speed;
-    this.state.error = false;
+    this.state.error = '';
     this.state.errorDetail = '';
     this.state.active = true;
     this.state.loading = true;
@@ -110,7 +115,7 @@ export class VoicePreviewService {
     const timeout = Math.max(5, Math.min(30, selected.synthesis.timeoutSeconds));
     this.timer = setTimeout((): void => {
       if (this.valid(ticket)) {
-        this.state.error = true;
+        this.state.error = VoicePreviewService.failureMessage(voiceId);
         this.state.errorDetail = 'TTS preview timed out';
         if (restoreSpeech) this.stopAndResume().catch((): void => {});
         else this.stop();
@@ -140,7 +145,7 @@ export class VoicePreviewService {
         const text = sample.text.trim().slice(0, budget);
         if (!text) continue;
         budget -= text.length;
-        const voiceId = sample.voiceId || defaultVoice;
+        voiceId = sample.voiceId || defaultVoice;
         const config = configs.find((item): boolean => item.id === voiceId && item.enabled);
         if (voiceId && config === undefined) throw new Error('Selected voice unavailable');
         const id = `preview${Date.now()}n${ticket}p${index++}`;
@@ -158,7 +163,8 @@ export class VoicePreviewService {
       }
     } catch (error) {
       if (this.valid(ticket)) {
-        this.state.error = true;
+        this.state.error = error instanceof HttpTtsFailure && error.kind === 'matcha_synthesis_failed' ?
+          $r('app.string.matcha_synthesis_failed') : VoicePreviewService.failureMessage(voiceId);
         this.state.errorDetail = error instanceof Error ? error.message : '';
       }
     } finally {

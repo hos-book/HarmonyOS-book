@@ -77,6 +77,14 @@
       "value": "The local tone operation failed, please select the corresponding model compressed package again."
     },
     {
+      "name": "matcha_preview_failed",
+      "value": "Local voice preview failed. Please try again."
+    },
+    {
+      "name": "matcha_playback_failed",
+      "value": "Local voice playback failed. Please try again."
+    },
+    {
       "name": "matcha_synthesis_failed",
       "value": "Local voice synthesis failed, please check the model or re-import it"
     }

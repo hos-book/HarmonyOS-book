@@ -81,9 +81,10 @@ export struct VoiceManagementPage {
       await this.preview.play(context, this.state, context.resourceManager.getStringSync($r('app.string.tts_preview_sample').id));
     } catch (_error) {
       if (this.selectedVoiceId === id) this.selectingVoice = false;
-      this.toast($r('app.string.tts_preview_error'));
+      this.toast(VoicePreviewService.failureMessage(id));
+      return;
     }
-    if (this.previewState.error) this.toast($r('app.string.tts_preview_error'));
+    if (this.previewState.error) this.toast(this.previewState.error);
   }
 
   private async initialize(): Promise<void> {

@@ -385,7 +385,8 @@ export struct FavoritePage {
     this.closeHiddenShelfPasswordDialog();
     this.hiddenShelfAuthError = '';
     this.hiddenShelfUnlocked = true;
-    this.updateShelfData(this.filteredShelfBooks);
+    this.loading = true;
+    this.scheduleInitialLoad();
   }
 
   private async prepareHiddenShelf(): Promise<void> {
@@ -1054,6 +1055,8 @@ export struct FavoritePage {
     if (!this.context || !this.alive) return;
     if (!this.shelfActive) { this.favoritesRefreshPending = true; return; }
     this.favoritesRefreshPending = false;
+    // 隐藏书架在解锁后读取书单，按当前分组和分类展示。
+    if (this.hiddenShelf && !this.hiddenShelfUnlocked) return;
     if (this.initialLoadTimer !== -1) clearTimeout(this.initialLoadTimer);
     this.initialLoadTimer = -1;
     const serial = ++this.favoritesLoadSerial;

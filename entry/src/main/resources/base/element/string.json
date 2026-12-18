@@ -238,7 +238,7 @@
     },
     {
       "name": "desktop_lyric_needs_model",
-      "value": "请在设置的本地模型管理中导入智能字幕模型包"
+      "value": "请在模型管理中导入智能字幕模型包"
     },
     {
       "name": "reader_auto_page_title",
@@ -5042,7 +5042,7 @@
     },
     {
       "name": "tts_custom_hint",
-      "value": "每次最多导入 50 个网络 TTS JSON 文件。离线音色请先到“我的 → 本地模型管理”导入本地 TTS 模型包，导入后可在此选择，也可用于多角色朗读。"
+      "value": "每次最多导入 50 个网络 TTS JSON 文件。离线音色请先到“我的 → 模型管理”导入本地 TTS 模型包，导入后可在此选择，也可用于多角色朗读。"
     },
     {
       "name": "tts_custom_import_success",
@@ -9138,7 +9138,7 @@
     },
     {
       "name": "model_pack_manage",
-      "value": "本地模型管理"
+      "value": "模型管理"
     },
     {
       "name": "model_pack_color",
@@ -9162,7 +9162,7 @@
     },
     {
       "name": "model_pack_color_required",
-      "value": "漫画模型尚未完整安装或正在管理，请先在本地模型管理中导入配套的加密模型包，再开启着色。"
+      "value": "漫画模型尚未完整安装或正在管理，请先在模型管理中导入配套的加密模型包，再开启着色。"
     },
     {
       "name": "model_pack_missing",
@@ -9882,7 +9882,7 @@
     },
     {
       "name": "plugin_management",
-      "value": "本地模型管理"
+      "value": "模型管理"
     },
     {
       "name": "comic_plugin_description",
@@ -10114,7 +10114,7 @@
     },
     {
       "name": "shengqiao_enable_required",
-      "value": "请在本地模型管理中启用声桥"
+      "value": "请在模型管理中启用声桥"
     },
     {
       "name": "shengqiao_audio_error",

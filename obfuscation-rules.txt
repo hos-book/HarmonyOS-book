@@ -23,8 +23,9 @@
   createEpubReaderBuilder
   LocalRuleQuickJsRequest
   LocalRuleQuickJsRuntime
-  # N-API export name is fixed in libsubtitle_audio.so.
+  # Fixed N-API exports from libsubtitle_audio.so.
   decodeSubtitleAudio
+  generateMatchaPcm
   # Fixed exports from libcba_archive.so and librecord_dissolve.so.
   extract
   progress
@@ -65,6 +66,7 @@
   readSpeechPcm
   speechStreamStatus
   readEpubEntries
+  extractZipEntry
   createMobiHuff
   decodeMobiBatch
   releaseMobiHuff
@@ -108,6 +110,7 @@
   LocalRuleQuickJsRequest
   LocalRuleQuickJsRuntime
   decodeSubtitleAudio
+  generateMatchaPcm
   extract
   progress
   shatterPrepare
@@ -143,6 +146,7 @@
   readSpeechPcm
   speechStreamStatus
   readEpubEntries
+  extractZipEntry
   createMobiHuff
   decodeMobiBatch
   releaseMobiHuff

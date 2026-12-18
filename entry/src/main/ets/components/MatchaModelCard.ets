@@ -63,9 +63,9 @@ export struct MatchaModelCard {
         await speech.refreshMatchaVoices(enabledIds);
       } else {
         const result = await this.service.importFiles(ability, beforeChange, id, uris);
-        if (result.imported.length > 0) await speech.refreshMatchaVoices(result.imported);
+        if (result.imported.length > 0) await speech.refreshMatchaVoices(result.imported, true);
         else if (result.failed > 0 && !batch) this.getUIContext().getPromptAction().showToast({ message: this.state.result });
-        if (result.failed > 0) return false;
+        return result.failed === 0;
       }
       this.expanded = true;
       return true;

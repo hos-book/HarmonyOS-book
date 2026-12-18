@@ -374,7 +374,9 @@ export struct PluginManagementPage {
             .accessibilityText($r('app.string.reading_plugin_import'))
             .enabled(!this.busy && !this.loading && !this.failed)
             .onClick((): void => { this.importFiles(); }).id('model-management-import')
-            .bindSheet($$this.showBundle, this.bundleSheet(), { height: '76%', dragBar: true, showClose: false })
+            .bindSheet($$this.showBundle, this.bundleSheet(), {
+              height: SheetSize.LARGE, preferType: SheetType.BOTTOM, dragBar: true, showClose: false
+            })
         }.width('100%').padding({ left: AppSpace.Sm, right: AppSpace.Md,
           top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm, bottom: AppSpace.Sm })
       }

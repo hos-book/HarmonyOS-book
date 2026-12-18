@@ -384,9 +384,12 @@ export struct RoleSpeechPanel {
       }
       await this.preview.playSequence(context, this.speech, samples, true);
     }
-    catch (_error) { this.toast($r('app.string.tts_preview_error')); }
+    catch (_error) {
+      this.toast(VoicePreviewService.failureMessage(this.editing ? this.selectedVoice : this.speech.customTtsId));
+      return;
+    }
     finally { this.saving = false; this.pendingMessage = $r('app.string.role_voice_saving'); }
-    if (this.previewState.error) this.toast($r('app.string.tts_preview_error'));
+    if (this.previewState.error) this.toast(this.previewState.error);
   }
 
   @Builder

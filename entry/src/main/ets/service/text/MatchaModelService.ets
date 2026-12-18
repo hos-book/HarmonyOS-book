@@ -32,7 +32,11 @@ export class MatchaModelService {
     const models: MatchaInstalledModel[] = [];
     for (const id of MATCHA_MODEL_IDS) {
       const directory = `${this.root}/${id}`;
-      if (await fileIo.access(`${directory}/tts.json`)) models.push(await this.readModel(directory, id));
+      if (await fileIo.access(`${directory}/tts.json`)) {
+        const model = await this.readModel(directory, id);
+        model.enabled = this.store.getSync(id, true) !== false;
+        models.push(model);
+      }
     }
     this.state.models = models;
     this.state.ready = true;
@@ -68,7 +72,6 @@ export class MatchaModelService {
     if (pack.engine !== 'matcha' || pack.name !== id || pack.voices.length !== 1) throw new Error('matcha_package');
     const model = new MatchaInstalledModel();
     model.id = id; model.name = this.names.get(id) ?? pack.voices[0].name; model.gender = pack.voices[0].gender;
-    model.enabled = this.store?.getSync(id, true) !== false;
     for (const path of await fileIo.listFile(directory, { recursion: true })) {
       const info = await fileIo.stat(`${directory}/${path}`);
       if (info.isFile()) model.bytes += info.size;
@@ -124,8 +127,18 @@ export class MatchaModelService {
         const target = `${this.root}/${id}`;
         if (await fileIo.access(target)) await fileIo.rmdir(target);
         await fileIo.rename(directory, target);
-        this.state.models = this.state.models.filter((item: MatchaInstalledModel): boolean => item.id !== id).concat([model]);
+        await this.store?.put(id, model.enabled);
+        const installed = this.state.models.find((item: MatchaInstalledModel): boolean => item.id === id);
+        if (installed) {
+          installed.name = model.name;
+          installed.gender = model.gender;
+          installed.bytes = model.bytes;
+          installed.enabled = model.enabled;
+        } else {
+          this.state.models = this.state.models.concat([model]);
+        }
       }
+      await this.store?.flush();
       return ids;
     } finally { await fileIo.rmdir(temporary); }
   }

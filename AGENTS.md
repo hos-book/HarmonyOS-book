@@ -31,7 +31,11 @@ Agents should use the provided tools, not raw `hvigorw`:
 
 1. **`arkts_check`** on changed `.ets` files — catches ArkTS strict-mode violations faster than full build
 2. **`build_project`** — incremental build by default; only pass `clean=true` if cache corruption is suspected
-3. **`start_app`** — launch on device/emulator; requires prior successful build
+3. **`start_app`** — launch on an emulator after a successful build. For physical devices, use the signed HAP workflow below.
+
+**实机安装默认使用正式版混淆。** 实机与市场上传统一使用 Release SDK、`build_mode=release` 和 `entry/build-profile.json5` 引用的根目录 `obfuscation-rules.txt`。实机通过 `build_project(product="default", build_mode="release")` 使用本机设备签名，市场上传通过 `build_project(product="release", build_mode="release")` 使用市场签名。仅在用户明确要求调试模式时使用 Debug 构建。
+
+实机构建成功后，使用对应 SDK 的 `hdc -t <设备ID> install -r entry/build/default/outputs/default/entry-default-signed.hap` 覆盖安装当次构建的 HAP，保留应用数据。安装成功后使用 `hdc -t <设备ID> shell aa start -a EntryAbility -b com.huan.listenbook` 直接启动已安装的版本。
 
 Before a release build, verify the selected SDK's `sdk/default/sdk-pkg.json` reports `releaseType: Release`. HarmonyOS Hvigor ignores `hwsdk.dir` in `local.properties`; select the SDK through `DEVECO_SDK_HOME` and use the matching IDE tools. If the MCP build tool is bound to a Beta IDE and cannot select the Release installation, use the Release IDE's Node/Hvigor CLI with `--no-daemon`. Check the produced HAR/HAP/APP metadata rather than treating build success as proof of the SDK channel.
 
