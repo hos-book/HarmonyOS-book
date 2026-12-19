@@ -10,6 +10,7 @@ import { UpdateService } from '../service/UpdateService';
 @ComponentV2
 export struct AboutPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local appVersion: string = '0.0.0';
   @Local openingMarket: boolean = false;
@@ -202,11 +203,12 @@ export struct AboutPage {
           SymbolGlyph($r('sys.symbol.chevron_left'))
             .fontSize(24).fontColor([AppTheme.TextPrimary])
             .onClick(() => this.navStack.pop())
+          .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
           Text(AppLocale.text($r('app.string.localized_about_page_002'))).fontSize(AppFont.Title).fontColor(AppTheme.TextPrimary)
             .fontWeight(FontWeight.Bold).margin({ left: AppSpace.Sm })
-        }.width('100%').padding({
-          top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
-          left: AppSpace.Md, right: AppSpace.Md, bottom: AppSpace.Md
+        }.width('100%').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({
+          top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm,
+          left: this.profileRoot ? 20 : AppSpace.Md, right: this.profileRoot ? 60 : AppSpace.Md, bottom: AppSpace.Md
         })
       }
     }

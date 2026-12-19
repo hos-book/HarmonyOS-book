@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "shelf_mode_timeline",
+      "value": "书房时间线"
+    },
+    {
+      "name": "shelf_timeline_all",
+      "value": "全部"
+    },
+    {
+      "name": "shelf_timeline_summary",
+      "value": "%d 个分组 · %d 本"
+    }
+  ]
+}

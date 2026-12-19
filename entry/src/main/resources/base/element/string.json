@@ -6381,6 +6381,10 @@
       "value": "主题模式"
     },
     {
+      "name": "settings_follow_system_rotation",
+      "value": "跟随系统旋转"
+    },
+    {
       "name": "settings_interaction_group",
       "value": "布局与交互"
     },
@@ -7069,6 +7073,14 @@
       "value": "智感握姿"
     },
     {
+      "name": "settings_hide_bottom_bar_on_scroll",
+      "value": "下滑隐藏底栏"
+    },
+    {
+      "name": "settings_hide_bottom_bar_on_scroll_desc",
+      "value": "开启后，向下浏览时平滑隐藏底部导航栏与迷你播放栏，向上浏览时一起显示；自动记住开关状态"
+    },
+    {
       "name": "settings_swipe_switch_tabs",
       "value": "横滑切换底部 Tab"
     },
@@ -7663,6 +7675,10 @@
     {
       "name": "subtitle_mode_off",
       "value": "字幕 · 关"
+    },
+    {
+      "name": "tts_show_text",
+      "value": "显示朗读正文"
     },
     {
       "name": "subtitle_switch_cover",
@@ -9142,7 +9158,7 @@
     },
     {
       "name": "model_pack_color",
-      "value": "漫画着色"
+      "value": "漫画上色"
     },
     {
       "name": "model_pack_subtitle",
@@ -9150,7 +9166,7 @@
     },
     {
       "name": "model_pack_color_hint",
-      "value": "用于黑白漫画自动着色。请选择当前版本配套的 .jtmodel 加密模型包，无需解压或输入密码。导入后在本机运行，支持替换和删除。"
+      "value": "在本机为黑白漫画自动上色。可导入新版 .jtplugin 或原有 .jtmodel 加密包，直接选择文件即可。"
     },
     {
       "name": "model_pack_subtitle_hint",
@@ -9930,7 +9946,7 @@
     },
     {
       "name": "comic_plugin_imported",
-      "value": "插件已导入，请开启所需插件"
+      "value": "插件已导入"
     },
     {
       "name": "comic_plugin_import_error",

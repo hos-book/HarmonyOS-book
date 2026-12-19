@@ -22,7 +22,11 @@ export class ThemeDocumentResolver {
     if (card) bundle.visual.background.profileCardImage = card;
     bundle.visual.background.readerImage = ThemeDocumentResolver.asset(tokens, 'background.reader.image', directory);
     for (const scene of ['common', 'home', 'shelf', 'record', 'profile', 'player']) {
-      bundle.visual.pages.set(scene, ThemeDocumentResolver.backdrop(tokens, scene, directory));
+      const page = ThemeDocumentResolver.backdrop(tokens, scene, directory);
+      if (document.id === 'winter-fleece' && page.mode === 'layered' && page.layerCenter) {
+        page.winterScene = scene;
+      }
+      bundle.visual.pages.set(scene, page);
     }
     ThemeDocumentResolver.icon(bundle, tokens, ThemeIconRole.Home, 'tab.home.normal', directory, false);
     ThemeDocumentResolver.icon(bundle, tokens, ThemeIconRole.Home, 'tab.home.selected', directory, true);
@@ -46,6 +50,15 @@ export class ThemeDocumentResolver {
     progress.thumbColor = ThemeDocument.value(tokens, 'player.progress.thumbColor') || progress.thumbColor;
     progress.thumbImage = ThemeDocumentResolver.asset(tokens, 'player.progress.thumbImage', directory);
     progress.trackThickness = Number(ThemeDocument.value(tokens, 'player.progress.trackThickness')) || progress.trackThickness;
+    const timeline = bundle.visual.timeline;
+    timeline.lineColor = ThemeDocument.value(tokens, 'timeline.lineColor') || timeline.lineColor;
+    timeline.nodeColor = ThemeDocument.value(tokens, 'timeline.nodeColor') || timeline.nodeColor;
+    timeline.titleColor = ThemeDocument.value(tokens, 'timeline.titleColor') || timeline.titleColor;
+    timeline.countColor = ThemeDocument.value(tokens, 'timeline.countColor') || timeline.countColor;
+    timeline.moreColor = ThemeDocument.value(tokens, 'timeline.moreColor') || timeline.moreColor;
+    timeline.bookTitleColor = ThemeDocument.value(tokens, 'timeline.bookTitleColor') || timeline.bookTitleColor;
+    timeline.authorColor = ThemeDocument.value(tokens, 'timeline.authorColor') || timeline.authorColor;
+    timeline.summaryColor = ThemeDocument.value(tokens, 'timeline.summaryColor') || timeline.summaryColor;
     const folder = bundle.visual.folder;
     folder.backImage = ThemeDocumentResolver.asset(tokens, 'folder.backImage', directory) || folder.backImage;
     folder.frontImage = ThemeDocumentResolver.asset(tokens, 'folder.frontImage', directory) || folder.frontImage;
@@ -89,7 +102,6 @@ export class ThemeDocumentResolver {
       result.layerFrame = ThemeDocumentResolver.asset(tokens, prefix + 'layerFrame', directory);
       result.layerAvatar = ThemeDocumentResolver.asset(tokens, prefix + 'layerAvatar', directory);
       result.layerAccount = ThemeDocumentResolver.asset(tokens, prefix + 'layerAccount', directory);
-      result.layerMember = ThemeDocumentResolver.asset(tokens, prefix + 'layerMember', directory);
     }
     if (result.mode === 'image' && result.image.length > 0) {
       result.heroHeight = Number(ThemeDocument.value(tokens, prefix + 'heroHeight', '0'));

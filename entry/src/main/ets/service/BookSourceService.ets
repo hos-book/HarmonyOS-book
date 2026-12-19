@@ -655,24 +655,19 @@ export class BookSourceService {
       if (onBatch !== undefined) onBatch(items);
       return items;
     }
+    const localSource = await BookSourceService.resolveLocalSource(source);
+    if (request?.isCancelled() || localSource === undefined) return [];
+    const items = await LocalRuleDispatcher.getBookToc(
+      localSource, tocUrl, BookSourceService.copyVariables(_variables), request);
     const seen = new Set<string>();
     const unique: TocItem[] = [];
-    const append = (batch: TocItem[]): void => {
-      const added: TocItem[] = [];
-      for (const item of batch) {
-        if (!item.url || seen.has(item.url)) continue;
-        seen.add(item.url);
-        if (bookName) item.name = ChapterTitleFormatter.stripBookPrefix(item.name, bookName);
-        unique.push(item);
-        added.push(item);
-      }
-      if (added.length > 0 && onBatch !== undefined) onBatch(added);
-    };
-    const localSource = await BookSourceService.resolveLocalSource(source);
-    if (request?.isCancelled()) return [];
-    const items: TocItem[] = localSource === undefined ? [] : await LocalRuleDispatcher.getBookToc(
-      localSource, tocUrl, BookSourceService.copyVariables(_variables), onBatch === undefined ? undefined : append, request);
-    append(items);
+    for (const item of items) {
+      if (!item.url || seen.has(item.url)) continue;
+      seen.add(item.url);
+      if (bookName) item.name = ChapterTitleFormatter.stripBookPrefix(item.name, bookName);
+      unique.push(item);
+    }
+    if (unique.length > 0 && onBatch !== undefined) onBatch(unique);
     return unique;
   }
 

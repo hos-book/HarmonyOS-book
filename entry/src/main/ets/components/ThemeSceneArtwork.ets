@@ -1,4 +1,5 @@
 import { ThemePageBackdrop } from '../model/ThemeDocument';
+import { WinterArtwork } from './WinterArtwork';
 
 @ComponentV2
 export struct ThemeSceneArtwork {
@@ -6,6 +7,15 @@ export struct ThemeSceneArtwork {
   @Require @Param artHeight: number;
 
   build() {
+    if (this.backdrop.winterScene) {
+      WinterArtwork({ scene: this.backdrop.winterScene, source: this.backdrop.layerCenter, artHeight: this.artHeight })
+    } else {
+      this.layers()
+    }
+  }
+
+  @Builder
+  layers() {
     Row() {
       Row() {
         if (this.backdrop.layerLeft) {

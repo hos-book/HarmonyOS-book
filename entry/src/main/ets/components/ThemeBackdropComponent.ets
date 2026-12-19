@@ -43,6 +43,17 @@ export struct ThemeBackdropComponent {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.backdrop.mode === 'layered' && this.backdrop.image.length > 0) {
         Image(this.backdrop.image).width('100%').height('100%').objectFit(ImageFit.Fill)
+        if (this.backdrop.winterScene) {
+          Stack() {
+            Image(this.backdrop.layerCenter).width('110%').height('115%').objectFit(ImageFit.Fill).blur(36)
+            Column().width('100%').height('100%')
+              .linearGradient({ direction: GradientDirection.Bottom,
+                colors: [['#25FFFFFF', 0], ['#66FFFFFF', 0.56], ['#00FFFFFF', 1]] })
+              .blendMode(BlendMode.DST_IN)
+          }.width('100%').height(this.bannerTop() +
+            this.backdrop.layerHeight(this.viewportWidth, this.viewportHeight) * 0.56)
+          .clip(true).blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
+        }
       } else if (this.backdrop.mode === 'image' && this.backdrop.image.length > 0) {
         Image(this.backdrop.image).width(this.imageWidth()).height(this.imageHeight()).objectFit(ImageFit.Fill)
           .syncLoad(this.eagerLoad)

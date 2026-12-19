@@ -407,6 +407,13 @@ export class ChapterCacheService {
     return this.restoreFileCacheEntry(chapterId, safePageUrl, legacyPath);
   }
 
+  /** 详情页只解析目标章节的地址，播放时复用现有预加载队列。 */
+  preloadAudioAddress(book: Book, chapter: Chapter): void {
+    if (!this.isPreloadEnabled() || this.preloadSuspended || this.isPreloadCoolingDown(chapter.id) ||
+      this.getFreshAudioEntry(chapter.id) || this.isAudioChapterCached(book, chapter)) return;
+    this.enqueue(chapter.id, () => this.resolveAudioAndDownload(book, chapter, false));
+  }
+
   preloadAudioChapters(book: Book, currentIndex: number, currentAudioUrl: string = '',
     currentHeaders: Record<string, string> = {}): void {
     if (!book.sourceUrl || !this.isPreloadEnabled() || this.preloadSuspended) return;
@@ -572,7 +579,7 @@ export class ChapterCacheService {
 
   /* ───────────── 内部：解析 + 下载 ───────────── */
 
-  private async resolveAudioAndDownload(book: Book, chapter: Chapter): Promise<void> {
+  private async resolveAudioAndDownload(book: Book, chapter: Chapter, download: boolean = true): Promise<void> {
     const myClearGen = this.clearGen;
     const myPreloadGen = this.preloadGen;
     if (!this.getFreshAudioEntry(chapter.id)) {
@@ -589,6 +596,7 @@ export class ChapterCacheService {
         if (this.audioResolves.get(chapter.id) === task) this.audioResolves.delete(chapter.id);
       }
     }
+    if (!download) return;
     const cached = this.getFreshAudioEntry(chapter.id);
     if (cached && this.isResolveCurrent(chapter.id, myClearGen, myPreloadGen)) {
       await this.downloadFileCheckGen(book, chapter, cached.resolvedUrl, cached.headers, myClearGen);

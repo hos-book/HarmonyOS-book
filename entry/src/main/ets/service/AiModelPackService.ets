@@ -1,5 +1,5 @@
 import { common } from '@kit.AbilityKit';
-import { fileIo, picker, statfs } from '@kit.CoreFileKit';
+import { fileIo, statfs } from '@kit.CoreFileKit';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { util } from '@kit.ArkTS';
 import { AiModelAsset, AiModelPack, AiModelPackManifest, AiModelPackState, AiModelPackUsage,
@@ -64,16 +64,6 @@ export class AiModelPackService {
     return usage;
   }
 
-  async pick(context: common.UIAbilityContext, id: string, active: () => boolean,
-    beforeMutation: () => Promise<void>): Promise<boolean> {
-    if (this.state.busyId) return false;
-    const options = new picker.DocumentSelectOptions();
-    options.maxSelectNumber = 1;
-    options.fileSuffixFilters = AiModelPackService.pack(id).encrypted ? ['JTMODEL|.jtmodel'] : ['ZIP|.zip'];
-    const uris = await new picker.DocumentViewPicker(context).select(options);
-    if (!active() || uris.length === 0) return false;
-    return this.importFile(context, id, uris[0], active, beforeMutation);
-  }
 
   async importFile(context: common.Context, id: string, uri: string, active: () => boolean,
     beforeMutation: () => Promise<void>): Promise<boolean> {

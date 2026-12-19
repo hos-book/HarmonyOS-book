@@ -1,7 +1,22 @@
-import { UIContext } from '@kit.ArkUI';
+import { curves, FrameCallback, UIContext } from '@kit.ArkUI';
+import { systemDateTime } from '@kit.BasicServicesKit';
 import { image } from '@kit.ImageKit';
-import { OneShotRect, OneShotTransitionIds, OneShotTransitionCoordinator, OneShotLayoutCallback } from './OneShotTransition';
+import { playerMotion } from 'libhsda_core.so';
+import { OneShotRect, OneShotTransitionIds, OneShotTransitionCoordinator } from './OneShotTransition';
 import { WindowUtils } from './WindowUtils';
+
+class PlayerMotionFrame extends FrameCallback {
+  private action: (timeMs: number) => void;
+
+  constructor(action: (timeMs: number) => void) {
+    super();
+    this.action = action;
+  }
+
+  onFrame(timeInNano: number): void {
+    this.action(timeInNano / 1000000);
+  }
+}
 
 export class PlayerDragOrigin {
   sourceNodeId: string = 'mini-player-bar';
@@ -21,12 +36,19 @@ export class PlayerDragOrigin {
   snapshot: image.PixelMap | undefined = undefined;
 }
 
+export enum PlayerPreviewPass {
+  Pending,
+  Drawing,
+  Done
+}
+
 @ObservedV2
 export class PlayerDragState {
   @Trace dismissing: boolean = false;
-  @Trace backdropSnapshot: image.PixelMap | undefined = undefined;
+  @Trace returningToMini: boolean = false;
   @Trace previewing: boolean = false;
   @Trace previewBookId: string = '';
+  @Trace previewPass: PlayerPreviewPass = PlayerPreviewPass.Pending;
   @Trace sourceNodeId: string = 'mini-player-bar';
   @Trace viewportWidth: number = 0;
   @Trace viewportHeight: number = 0;
@@ -43,10 +65,10 @@ export class PlayerDragState {
   @Trace coverRadius: number = 0;
   @Trace contentOpacity: number = 1;
   @Trace compactOpacity: number = 0;
-  @Trace miniBarRevealed: boolean = false;
-  @Trace miniBarScaleX: number = 1;
-  @Trace miniBarScaleY: number = 1;
+  @Trace settling: boolean = false;
+  @Trace barStretch: number = 0;
   @Trace miniBarHeight: number = 0;
+  @Trace miniBarWidth: number = 0;
   @Trace miniBarCollapsed: boolean = false;
   @Trace miniBarVertical: boolean = false;
   @Trace miniBarCompactControls: boolean = false;
@@ -80,6 +102,11 @@ export class PlayerDragTransition {
   private returnGeometry: PlayerDragOrigin | undefined = undefined;
   private dismissOrigin: PlayerDragOrigin | undefined = undefined;
   private opening: boolean = false;
+  private finishExpansion: (() => void) | undefined = undefined;
+  private interruptExpansion: (() => void) | undefined = undefined;
+  private finishReturn: ((interrupted: boolean) => void) | undefined = undefined;
+  private gestureStartY: number = 0;
+  private velocityY: number = 0;
 
   static getInstance(): PlayerDragTransition {
     return PlayerDragTransition.instance;
@@ -162,21 +189,6 @@ export class PlayerDragTransition {
     this.returnRadius = 0;
     this.returnPage = '';
     this.returnGeometry = undefined;
-    OneShotTransitionCoordinator.releaseSnapshot(this.state.backdropSnapshot);
-    this.state.backdropSnapshot = undefined;
-  }
-
-  async captureBackdrop(uiContext: UIContext): Promise<void> {
-    const origin = this.returnGeometry;
-    try {
-      const backdrop = await uiContext.getComponentSnapshot().get('main-page-root', { scale: 0.5 });
-      if (this.returnGeometry !== origin) {
-        OneShotTransitionCoordinator.releaseSnapshot(backdrop);
-        return;
-      }
-      OneShotTransitionCoordinator.releaseSnapshot(this.state.backdropSnapshot);
-      this.state.backdropSnapshot = backdrop;
-    } catch (_error) { /* 当前底页继续由原导航容器呈现。 */ }
   }
 
   canReturnTo(page: string): boolean {
@@ -216,9 +228,10 @@ export class PlayerDragTransition {
     this.state.coverImageOpacity = origin.snapshot === undefined && this.state.coverSource.length > 0 ? 1 : 0;
     this.state.coverRevealed = false;
     this.state.contentOpacity = 0;
+    this.state.miniBarWidth = origin.width;
     this.state.miniBarHeight = origin.height;
     this.state.compactOpacity = origin.sourceNodeId === 'mini-player-bar' ? 1 : 0;
-    this.state.miniBarRevealed = false;
+    this.gestureStartY = origin.top;
     this.state.active = true;
     console.info(`[PlayerTransition] open source=${origin.sourceNodeId}` +
       ` rect=${origin.left},${origin.top},${origin.width},${origin.height}`);
@@ -241,6 +254,12 @@ export class PlayerDragTransition {
       if (this.state.previewBookId.length === 0) return;
       this.previewCoverSource = source;
       this.previewCoverDecodeSize = decodeSize;
+      if (!this.state.active) {
+        // 预览与转场共用同一个运动封面节点。
+        this.state.coverDecodeSize = decodeSize;
+        this.state.coverSource = source;
+        this.state.coverImageOpacity = 1;
+      }
       if (!this.state.previewing) return;
     }
     if (!this.opening || !this.state.active) return;
@@ -273,9 +292,11 @@ export class PlayerDragTransition {
       this.state.snapshot = snapshot;
       this.state.sourceNodeId = origin.sourceNodeId;
       this.state.contentOpacity = 1;
+      this.state.miniBarWidth = origin.width;
       this.state.miniBarHeight = origin.height;
       this.state.compactOpacity = 0;
-      this.state.miniBarRevealed = false;
+      this.dismissCover = cover;
+      this.dismissViewport = viewport;
       this.state.active = true;
       console.info(`[PlayerTransition] return target=${origin.left},${origin.top},${origin.width},${origin.height}`);
       return origin;
@@ -302,6 +323,7 @@ export class PlayerDragTransition {
     this.state.coverRadius = origin.sourceNodeId === 'mini-player-bar'
       ? Math.min(origin.coverWidth, origin.coverHeight) / 2 : origin.radius;
     // 自绘文字、进度环与播控随面板一起收拢，complete() 完成原生栏交接。
+    this.state.miniBarWidth = origin.width;
     this.state.miniBarHeight = origin.height;
     this.state.compactOpacity = origin.sourceNodeId === 'mini-player-bar' ? 1 : 0;
     if (hideContent) this.state.contentOpacity = 0;
@@ -333,6 +355,23 @@ export class PlayerDragTransition {
     return this.state.previewBookId === bookId && this.previewCoverSource.length > 0;
   }
 
+  // 让首个预览在首页背后绘制一帧材质、运动封面和正文同时可见的交接画面。
+  warmPreview(uiContext: UIContext, bookId: string): void {
+    if (this.state.previewPass !== PlayerPreviewPass.Pending) return;
+    uiContext.postFrameCallback(new PlayerMotionFrame((): void => {
+      if (this.state.previewPass !== PlayerPreviewPass.Pending || this.state.active ||
+        this.state.previewBookId !== bookId) return;
+      const origin = this.capture(uiContext, false);
+      if (!origin) return;
+      this.state.previewPass = PlayerPreviewPass.Drawing;
+      this.applyGestureGeometry(origin, 0.18, this.previewCover, this.previewViewport);
+      uiContext.postFrameCallback(new PlayerMotionFrame((): void => {
+        this.state.previewPass = PlayerPreviewPass.Done;
+        if (!this.state.active && this.state.previewBookId === bookId) this.collapseToBar(origin);
+      }));
+    }));
+  }
+
   preparePreview(bookId: string, origin: PlayerDragOrigin): void {
     if (this.state.active) return;
     if (this.state.previewBookId !== bookId) this.clearPreparedPreview();
@@ -345,6 +384,7 @@ export class PlayerDragTransition {
 
   clearPreparedPreview(): void {
     this.state.previewBookId = '';
+    if (!this.state.active) this.state.coverSource = '';
     this.previewCover = undefined;
     this.previewViewport = undefined;
     this.previewCoverSource = '';
@@ -370,12 +410,43 @@ export class PlayerDragTransition {
     if (this.state.previewing) this.update(this.previewOffsetY);
   }
 
-  collapsePreview(): void {
-    if (this.previewOrigin !== undefined) this.collapseToBar(this.previewOrigin);
+  // 在原生栏上再次触摸时，沿用移动面板当前帧与封面。
+  resumePreview(height: number, offsetY: number, commit: () => void,
+    cancelAnimation: (finish: () => void) => void): void {
+    this.generation++;
+    this.opening = true;
+    this.returnGeometry = this.previewOrigin;
+    this.state.settling = false;
+    this.gestureStartY = this.state.frameY;
+    this.distance = height;
+    this.gestureCommit = commit;
+    this.previewCancel = cancelAnimation;
+    this.update(offsetY);
+  }
+
+  resumeTap(): void {
+    this.generation++;
+    this.opening = true;
+    this.returnGeometry = this.previewOrigin;
+    this.state.settling = false;
+    this.state.previewing = false;
+    this.previewOrigin = undefined;
+    this.clearPreparedPreview();
   }
 
   beginDismissGesture(uiContext: UIContext, offsetY: number, commit: () => void,
     cancelAnimation: (finish: () => void) => void): void {
+    if (this.state.settling && !this.state.previewing) {
+      this.interruptExpansion?.();
+      this.generation++;
+      this.state.settling = false;
+      this.gestureStartY = this.state.frameY;
+      this.gestureCommit = commit;
+      this.previewCancel = cancelAnimation;
+      this.state.dismissing = true;
+      this.update(offsetY);
+      return;
+    }
     if (this.state.active || offsetY <= 0) return;
     this.opening = false;
     try {
@@ -408,9 +479,10 @@ export class PlayerDragTransition {
       this.state.snapshot = snapshot;
       this.state.contentOpacity = 1;
       this.state.sourceNodeId = this.dismissOrigin.sourceNodeId;
+      this.state.miniBarWidth = this.dismissOrigin.width;
       this.state.miniBarHeight = this.dismissOrigin.height;
       this.state.compactOpacity = 0;
-      this.state.miniBarRevealed = false;
+      this.gestureStartY = 0;
       this.state.dismissing = true;
       this.state.active = true;
       this.update(offsetY);
@@ -428,8 +500,8 @@ export class PlayerDragTransition {
   update(offsetY: number): void {
     if (this.gestureCommit === undefined) return;
     if (this.state.dismissing) {
-      const offset: number = Math.max(0, offsetY);
-      this.progress = Math.min(1, offset / this.distance);
+      const offset: number = Math.max(0, this.gestureStartY + offsetY);
+      this.progress = Math.min(1, Math.max(0, offsetY / this.distance));
       const origin = this.dismissOrigin;
       if (origin !== undefined) {
         const fraction: number = 1 - Math.min(1, offset / Math.max(1, origin.top));
@@ -442,7 +514,7 @@ export class PlayerDragTransition {
     const origin = this.previewOrigin;
     if (origin === undefined) return;
     // 顶缘与手指等距移动，宽度、圆角和封面随展开比例插值，不在移动时压栈。
-    const fraction: number = Math.min(1, Math.max(0, -offsetY / Math.max(1, origin.top)));
+    const fraction: number = Math.min(1, Math.max(0, 1 - (this.gestureStartY + offsetY) / Math.max(1, origin.top)));
     this.applyGestureGeometry(origin, fraction, this.previewCover, this.previewViewport);
   }
 
@@ -457,6 +529,10 @@ export class PlayerDragTransition {
     const contentProgress: number = Math.min(1, Math.max(0, (fraction - 0.08) / 0.72));
     this.state.contentOpacity = contentProgress * contentProgress * (3 - 2 * contentProgress);
     if (origin.sourceNodeId === 'mini-player-bar') {
+      // 形变只取决于当前位置，回拖沿原路径复位，落点的形变与斜率均为零。
+      const phase = Math.min(1, fraction / 0.09);
+      const pulse = 4 * phase * (1 - phase);
+      this.state.barStretch = pulse * pulse;
       // 靠近迷你栏时交接文字与播控；上下拖动共用进度，回拖和取消也连续恢复。
       const compactProgress: number = Math.min(1, Math.max(0, fraction / 0.3));
       this.state.compactOpacity = 1 - compactProgress * compactProgress * (3 - 2 * compactProgress);
@@ -489,12 +565,12 @@ export class PlayerDragTransition {
     this.update(offsetY);
     if (this.state.dismissing) {
       this.finishGesture(velocityY > -650 &&
-        (this.progress >= 0.18 || (offsetY >= 24 && velocityY >= 900)));
+        (this.progress >= 0.18 || (offsetY >= 24 && velocityY >= 900)), velocityY);
       return;
     }
     // 长拖或明确的向上甩动展开；往回拖/向下甩则取消，手抖不误打开。
     this.finishGesture(velocityY < 650 &&
-      (this.progress >= 0.18 || (offsetY <= -24 && velocityY <= -900)));
+      (this.progress >= 0.18 || (offsetY <= -24 && velocityY <= -900)), velocityY);
   }
 
   cancel(): boolean {
@@ -502,17 +578,20 @@ export class PlayerDragTransition {
       this.finishGesture(false);
       return true;
     }
-    return this.state.active;
+    return this.state.active && !this.state.settling;
   }
 
-  private finishGesture(open: boolean): void {
+  private finishGesture(open: boolean, velocityY: number = 0): void {
     const commit = this.gestureCommit;
+    this.velocityY = this.state.active || open ? velocityY : 0;
     this.gestureCommit = undefined;
     this.generation++;
     this.progress = 0;
     if (this.state.dismissing) {
-      if (open) commit?.();
-      else {
+      if (open) {
+        this.finishMiniExpansion();
+        commit?.();
+      } else {
         const settle = this.previewCancel;
         if (settle !== undefined) settle((): void => this.complete());
         else this.complete();
@@ -527,47 +606,154 @@ export class PlayerDragTransition {
         return;
       }
       // 保留手指松开处的几何和快照，目的页从这里继续展开。
+      this.resumeTap();
       commit?.();
-      this.state.previewing = false;
-      this.previewOrigin = undefined;
-      this.clearPreparedPreview();
       this.previewCancel = undefined;
       return;
     }
     if (open) commit?.();
   }
 
-  /** 落位时整条迷你栏轻压回弹，稳定后提交原生栏可见帧。 */
-  finishAtMiniBar(uiContext: UIContext, finish: () => void): void {
-    if (this.state.sourceNodeId !== 'mini-player-bar') {
-      finish();
+  // 关键帧共用跟手几何。起步密集取样，保留迷你栏舒展和紧凑内容交接。
+  private animateExpansion(uiContext: UIContext, origin: PlayerDragOrigin,
+    cover: OneShotRect | undefined, viewport: OneShotRect | undefined, timeScale: number): void {
+    const travel = Math.max(1, origin.top);
+    const startY = this.state.frameY;
+    // Rust 弹簧以 500ms 为时间轴，按相同比例换算初速、关键帧和手势接管速度。
+    const startVelocity = this.velocityY * timeScale;
+    const generation = ++this.generation;
+    const keyframes: KeyframeState[] = [];
+    let previousTime = 0;
+    let previous = playerMotion(startY, startVelocity, travel, true, 0);
+    for (const sample of [35, 65, 95, 135, 175, 225, 275, 335, 410, 500]) {
+      const time = Math.round(sample * timeScale);
+      const motion = playerMotion(startY, startVelocity, travel, true, time / timeScale);
+      const duration = time - previousTime;
+      const deltaY = (previous.fraction - motion.fraction) * travel;
+      // 横向控制点等分时间，纵向控制点取两端速度，保持相邻段的速度连续。
+      const factor = deltaY === 0 ? 0 : duration / (3000 * deltaY * timeScale);
+      keyframes.push({
+        duration: duration,
+        curve: curves.cubicBezierCurve(1 / 3, previous.velocityY * factor, 2 / 3, 1 - motion.velocityY * factor),
+        event: (): void => this.applyGestureGeometry(origin, motion.fraction, cover, viewport)
+      });
+      previousTime = time;
+      previous = motion;
+    }
+
+    this.state.settling = true;
+    const started = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP);
+    this.interruptExpansion = (): void => {
+      this.interruptExpansion = undefined;
+      this.generation++;
+      // 系统提交关键帧时状态已指向终点，接管时按同一条弹簧轨迹还原当前帧。
+      const elapsed = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP) - started;
+      const motion = playerMotion(startY, startVelocity, travel, true, elapsed / timeScale);
+      this.velocityY = motion.velocityY / timeScale;
+      uiContext.animateTo({ duration: 0 }, (): void => {
+        this.applyGestureGeometry(origin, motion.fraction, cover, viewport);
+      });
+    };
+    uiContext.keyframeAnimateTo({
+      expectedFrameRateRange: { min: 60, expected: 120, max: 120 },
+      onFinish: (): void => {
+        if (generation !== this.generation) return;
+        this.complete();
+        uiContext.postFrameCallback(new PlayerMotionFrame((): void => this.finishMiniExpansion()));
+      }
+    }, keyframes);
+  }
+
+  settleMiniPlayer(uiContext: UIContext, expand: boolean, timeScale: number = 1): void {
+    const origin = this.previewOrigin ?? this.dismissOrigin;
+    if (origin === undefined) {
+      this.complete();
       return;
     }
-    uiContext.keyframeAnimateTo({
-      onFinish: (): void => {
-        this.state.miniBarRevealed = true;
-        uiContext.postFrameCallback(new OneShotLayoutCallback((): void => {
-          uiContext.postFrameCallback(new OneShotLayoutCallback(finish));
-        }));
+    const cover = this.state.previewing ? this.previewCover : this.dismissCover;
+    const viewport = this.state.previewing ? this.previewViewport : this.dismissViewport;
+    if (expand) {
+      this.animateExpansion(uiContext, origin, cover, viewport, timeScale);
+      return;
+    }
+    // 收起按显示帧时间采样，保留反向点击和上拉时的当前位置与速度。
+    const travel = Math.max(1, origin.top);
+    const startY = this.state.frameY;
+    const startVelocity = this.velocityY;
+    const generation = ++this.generation;
+    this.state.settling = true;
+    let started: number = -1;
+    const frame: PlayerMotionFrame = new PlayerMotionFrame((timeMs: number): void => {
+      if (generation !== this.generation) return;
+      if (started < 0) started = timeMs;
+      const motion = playerMotion(startY, startVelocity, travel, false, timeMs - started);
+      this.velocityY = motion.velocityY;
+      this.applyGestureGeometry(origin, motion.fraction, cover, viewport);
+      if (motion.finished) {
+        // 原播放页保持在迷你栏尺寸，末帧提交后再由导航释放页面。
+        if (this.state.returningToMini) {
+          uiContext.postFrameCallback(new PlayerMotionFrame((): void => {
+            if (generation === this.generation) this.finishReturn?.(false);
+          }));
+          return;
+        }
+        this.complete();
+        return;
       }
-    }, [
-      { duration: 80, curve: Curve.EaseOut, event: (): void => {
-        this.state.miniBarScaleX = 1.012;
-        this.state.miniBarScaleY = 0.95;
-      } },
-      { duration: 120, curve: Curve.EaseInOut, event: (): void => {
-        this.state.miniBarScaleX = 0.994;
-        this.state.miniBarScaleY = 1.025;
-      } },
-      { duration: 150, curve: Curve.EaseOut, event: (): void => {
-        this.state.miniBarScaleX = 1;
-        this.state.miniBarScaleY = 1;
-      } }
-    ]);
+      uiContext.postFrameCallback(frame);
+    });
+    uiContext.postFrameCallback(frame);
+  }
+
+  finishMiniExpansion(): void {
+    const finish = this.finishExpansion;
+    this.finishExpansion = undefined;
+    finish?.();
+  }
+
+  startMiniExpansion(uiContext: UIContext, cover: OneShotRect, viewport: OneShotRect, finish: () => void): void {
+    this.finishExpansion = finish;
+    this.dismissOrigin = this.returnGeometry;
+    this.dismissCover = cover;
+    this.dismissViewport = viewport;
+    this.distance = Math.min(this.state.viewportHeight, 480);
+    this.settleMiniPlayer(uiContext, true, 0.9);
+  }
+
+  startMiniReturn(uiContext: UIContext, origin: PlayerDragOrigin, finish: (interrupted: boolean) => void): void {
+    this.interruptExpansion?.();
+    this.opening = false;
+    this.returnGeometry = origin;
+    this.dismissOrigin = origin;
+    this.state.miniBarWidth = origin.width;
+    this.state.miniBarHeight = origin.height;
+    this.state.dismissing = false;
+    this.state.returningToMini = true;
+    this.finishReturn = finish;
+    this.settleMiniPlayer(uiContext, false);
+  }
+
+  // 仅在原生栏收到反向操作时，把当前几何交给下一次上拉或点击。
+  takeOverMiniReturn(bookId: string): void {
+    if (!this.state.returningToMini) return;
+    this.previewOrigin = this.dismissOrigin;
+    this.previewCover = this.dismissCover;
+    this.previewViewport = this.dismissViewport;
+    this.state.previewBookId = bookId;
+    this.state.previewing = true;
+    this.state.returningToMini = false;
+    const finish = this.finishReturn;
+    this.finishReturn = undefined;
+    finish?.(true);
   }
 
   complete(): void {
     this.generation++;
+    this.interruptExpansion = undefined;
+    this.finishReturn = undefined;
+    this.state.returningToMini = false;
+    this.velocityY = 0;
+    this.state.barStretch = 0;
     this.opening = false;
     this.gestureCommit = undefined;
     this.progress = 0;
@@ -581,9 +767,7 @@ export class PlayerDragTransition {
     this.state.active = false;
     this.state.contentOpacity = 1;
     this.state.compactOpacity = 0;
-    this.state.miniBarRevealed = false;
-    this.state.miniBarScaleX = 1;
-    this.state.miniBarScaleY = 1;
+    this.state.settling = false;
     this.state.coverSource = '';
     this.state.coverImageOpacity = 0;
     this.state.coverRevealed = false;

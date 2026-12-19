@@ -235,9 +235,10 @@ napi_value WhiteBorder(napi_env env, napi_callback_info info) {
     });
 }
 
-napi_value SearchBatch(napi_env env, napi_callback_info info) {
+template<typename Run>
+napi_value TextBatch(napi_env env, napi_callback_info info, size_t argc, Run run) {
     return Call(env, [&]() {
-        auto args = Args(env, info, 3);
+        auto args = Args(env, info, argc);
         uint32_t count = 0;
         Check(napi_get_array_length(env, args[0], &count) == napi_ok);
         std::vector<std::u16string> texts;
@@ -250,14 +251,31 @@ napi_value SearchBatch(napi_env env, napi_callback_info info) {
             texts.push_back(Text(env, value));
             input.push_back({reinterpret_cast<const uint16_t *>(texts.back().data()), texts.back().size()});
         }
+        return run(input, args);
+    });
+}
+
+napi_value PackedOffsets(napi_env env, HsdaBuffer<uint32_t> offsets) {
+    napi_value result;
+    try { result = Bytes(env, offsets.data, offsets.len * sizeof(uint32_t), false); }
+    catch (...) { hsda_offsets_free(offsets); throw; }
+    hsda_offsets_free(offsets);
+    return result;
+}
+
+napi_value SearchBatch(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 3, [env](const auto &input, const auto &args) {
         auto keyword = Text(env, args[1]);
-        auto offsets = hsda_search_batch(input.data(), input.size(), reinterpret_cast<const uint16_t *>(keyword.data()),
-            keyword.size(), Uint(env, args[2]));
-        napi_value result;
-        try { result = Bytes(env, offsets.data, offsets.len * sizeof(uint32_t), false); }
-        catch (...) { hsda_offsets_free(offsets); throw; }
-        hsda_offsets_free(offsets);
-        return result;
+        return PackedOffsets(env, hsda_search_batch(input.data(), input.size(),
+            reinterpret_cast<const uint16_t *>(keyword.data()), keyword.size(), Uint(env, args[2])));
+    });
+}
+
+napi_value ComicImageRows(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 2, [env](const auto &input, const auto &args) {
+        auto flags = Typed(env, args[1], napi_uint8_array);
+        Check(flags.length == input.size());
+        return PackedOffsets(env, hsda_comic_images(input.data(), input.size(), static_cast<const uint8_t *>(flags.data)));
     });
 }
 
@@ -852,6 +870,17 @@ template<typename T> struct RustOwned {
     ~RustOwned() { release(value); }
 };
 
+napi_value DialogueOffsets(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto text = Text(env, args[0]), pairs = Text(env, args[1]);
+        RustOwned<HsdaBuffer<uint32_t>> result {hsda_dialogue_offsets(
+            reinterpret_cast<const uint16_t *>(text.data()), text.size(),
+            reinterpret_cast<const uint16_t *>(pairs.data()), pairs.size()), hsda_offsets_free};
+        return Bytes(env, result.value.data, result.value.len * sizeof(uint32_t), false);
+    });
+}
+
 napi_value Property(napi_env env, napi_value object, const char *name) {
     napi_value value;
     Check(napi_get_named_property(env, object, name, &value) == napi_ok);
@@ -898,23 +927,72 @@ void SetBoolean(napi_env env, napi_value object, const char *name, bool flag) {
     Set(env, object, name, value);
 }
 
+napi_value PlayerMotion(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 5);
+        const auto frame = hsda_player_motion(Number(env, args[0]), Number(env, args[1]),
+            Number(env, args[2]), Boolean(env, args[3]), Number(env, args[4]));
+        napi_value output;
+        Check(napi_create_object(env, &output) == napi_ok);
+        SetNumber(env, output, "fraction", frame.fraction);
+        SetNumber(env, output, "velocityY", frame.velocityY);
+        SetBoolean(env, output, "finished", frame.finished);
+        return output;
+    });
+}
+
+napi_value ReplaceReaderLiterals(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 2, [env](const auto &rules, const auto &args) {
+        auto text = Text(env, args[1]);
+        RustOwned<HsdaReaderDisplay> result {hsda_reader_replace(reinterpret_cast<const uint16_t *>(text.data()),
+            text.size(), rules.data(), rules.size()), hsda_reader_display_free};
+        Check(result.value.text.status == 0, "reader_replace_limit");
+        const auto &ranges = result.value.indents;
+        napi_value output;
+        Check(napi_create_array_with_length(env, 2, &output) == napi_ok);
+        Check(napi_set_element(env, output, 0, TxtText(env, result.value.text)) == napi_ok);
+        Check(napi_set_element(env, output, 1, Bytes(env, ranges.data, ranges.len * sizeof(uint32_t), false)) == napi_ok);
+        return output;
+    });
+}
+
 napi_value ReaderIndent(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 2);
         auto input = Text(env, args[0]);
         RustOwned<HsdaReaderDisplay> result {hsda_reader_indent(
             reinterpret_cast<const uint16_t *>(input.data()), input.size(), Uint(env, args[1])), hsda_reader_display_free};
-        napi_value output, indents;
-        Check(napi_create_object(env, &output) == napi_ok &&
-            napi_create_array_with_length(env, result.value.indents.len, &indents) == napi_ok, "rust_core_output");
+        napi_value output;
+        Check(napi_create_object(env, &output) == napi_ok, "rust_core_output");
         Set(env, output, "text", TxtText(env, result.value.text));
-        for (uint32_t i = 0; i < result.value.indents.len; ++i) {
-            napi_value value;
-            Check(napi_create_uint32(env, result.value.indents.data[i], &value) == napi_ok &&
-                napi_set_element(env, indents, i, value) == napi_ok, "rust_core_output");
-        }
-        Set(env, output, "indents", indents);
+        const auto &indents = result.value.indents;
+        Set(env, output, "indents", Bytes(env, indents.data, indents.len * sizeof(uint32_t), false));
         return output;
+    });
+}
+
+napi_value ReaderScrollOffsets(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto lines = Typed(env, args[0], napi_float64_array);
+        auto indents = Typed(env, args[1], napi_uint32_array);
+        return PackedOffsets(env, hsda_reader_scroll_offsets(static_cast<const double *>(lines.data), lines.length,
+            static_cast<const uint32_t *>(indents.data), indents.length));
+    });
+}
+
+napi_value ReaderPageEnds(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 4);
+        auto lines = Typed(env, args[0], napi_float64_array);
+        return PackedOffsets(env, hsda_reader_page_ends(static_cast<const double *>(lines.data), lines.length,
+            Uint(env, args[1]), Number(env, args[2]), Number(env, args[3])));
+    });
+}
+
+napi_value SourceTocAnchors(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 2, [env](const auto &input, const auto &args) {
+        return PackedOffsets(env, hsda_source_toc_anchors(input.data(), input.size(), Boolean(env, args[1])));
     });
 }
 
@@ -925,14 +1003,7 @@ napi_value SourceTagPairs(napi_env env, napi_callback_info info) {
         RustOwned<HsdaBuffer<uint32_t>> result {hsda_source_tag_pairs(
             reinterpret_cast<const uint16_t *>(input.data()), input.size(),
             reinterpret_cast<const uint16_t *>(tag.data()), tag.size()), hsda_offsets_free};
-        napi_value output;
-        Check(napi_create_array_with_length(env, result.value.len, &output) == napi_ok, "rust_core_output");
-        for (uint32_t i = 0; i < result.value.len; ++i) {
-            napi_value value;
-            const double number = result.value.data[i] == UINT32_MAX ? -1. : result.value.data[i];
-            Check(napi_create_double(env, number, &value) == napi_ok &&
-                napi_set_element(env, output, i, value) == napi_ok, "rust_core_output");
-        }
+        auto output = Bytes(env, result.value.data, result.value.len * sizeof(uint32_t), false);
         return output;
     });
 }
@@ -970,13 +1041,7 @@ napi_value SourceDocument(napi_env env, napi_callback_info info) {
         auto input = Text(env, args[0]);
         RustOwned<HsdaBuffer<uint32_t>> result {hsda_source_document(
             reinterpret_cast<const uint16_t *>(input.data()), input.size()), hsda_offsets_free};
-        napi_value output;
-        Check(napi_create_array_with_length(env, result.value.len, &output) == napi_ok, "rust_core_output");
-        for (uint32_t i = 0; i < result.value.len; ++i) {
-            napi_value value;
-            Check(napi_create_double(env, result.value.data[i] == UINT32_MAX ? -1. : result.value.data[i], &value) == napi_ok &&
-                napi_set_element(env, output, i, value) == napi_ok, "rust_core_output");
-        }
+        auto output = Bytes(env, result.value.data, result.value.len * sizeof(uint32_t), false);
         return output;
     });
 }
@@ -1094,10 +1159,14 @@ napi_value Init(napi_env env, napi_value exports) {
         {"waitRuleHostReply", nullptr, WaitRuleHostReply, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyRuleHostReply", nullptr, NotifyRuleHostReply, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"transformText", nullptr, Transform, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"playerMotion", nullptr, PlayerMotion, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"transformHtmlBounded", nullptr, BoundedHtml, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"cleanEpubHtml", nullptr, EpubBody, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"cleanHtmlBatch", nullptr, CleanBatch, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"replaceReaderLiterals", nullptr, ReplaceReaderLiterals, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"dialogueOffsets", nullptr, DialogueOffsets, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"searchOffsets", nullptr, Search, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"comicImageRows", nullptr, ComicImageRows, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"searchBatchOffsets", nullptr, SearchBatch, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"detectWhiteBorder", nullptr, WhiteBorder, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"encodeWave", nullptr, Wave, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -1112,9 +1181,12 @@ napi_value Init(napi_env env, napi_value exports) {
         {"releaseTxtImporter", nullptr, ReleaseTxt, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"parseRanking", nullptr, ParseRanking, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"indentReaderText", nullptr, ReaderIndent, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readerPageEnds", nullptr, ReaderPageEnds, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readerScrollOffsets", nullptr, ReaderScrollOffsets, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"splitSpeechText", nullptr, SpeechSplit, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"sourceTagPairs", nullptr, SourceTagPairs, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"sourceDocumentIndex", nullptr, SourceDocument, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sourceTocAnchors", nullptr, SourceTocAnchors, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createSubtitleDictionary", nullptr, SubtitleDictionary, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"joinSubtitleUnits", nullptr, SubtitleJoin, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"punctuateSubtitleUnits", nullptr, SubtitlePunctuate, nullptr, nullptr, nullptr, napi_default, nullptr},

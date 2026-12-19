@@ -13,6 +13,7 @@ import { PhysicalBookCover } from '../components/PhysicalBookCover';
 @ComponentV2
 export struct BookListPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Param exporting: boolean = false;
   @Local busy: boolean = false;
   @Local selectedIds: Set<string> = new Set<string>();
@@ -212,10 +213,11 @@ export struct BookListPage {
         Row({ space: AppSpace.Sm }) {
           SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(24).fontColor([AppTheme.TextPrimary])
             .onClick((): void => { this.navStack.pop(); })
+          .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
           Text(this.exporting ? $r('app.string.booklist_export') : $r('app.string.booklist_import'))
             .fontSize(AppFont.Title).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary).layoutWeight(1)
-        }.width('100%').padding({ left: AppSpace.Md, right: AppSpace.Md,
-          top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm, bottom: AppSpace.Sm })
+        }.width('100%').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Md, right: this.profileRoot ? 60 : AppSpace.Md,
+          top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm, bottom: AppSpace.Sm })
       }
     }.width('100%').height('100%')
       .backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground))

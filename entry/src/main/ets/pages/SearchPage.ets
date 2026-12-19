@@ -12,7 +12,8 @@ import { GeneralSettings } from '../model/GeneralSettings';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { CompatibleGridInsets, PlatformCompat } from '../utils/PlatformCompat';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AppColor, AppCurve, AppFont, AppMotion, AppRadius, AppSpace, HomeTheme, AppTheme, AppMaterial } from '../theme/Theme';
+import { AppColor, AppCurve, AppFont, AppMotion, AppRadius, AppSpace, HomeTheme, AppTheme, AppMaterial,
+  AppTitleBar } from '../theme/Theme';
 import { Book, Chapter } from '../model/Book';
 import { BookInfo, BookSource, SearchResult } from '../model/BookSource';
 import { LocalRuleSource } from '../model/LocalRuleSource';
@@ -22,7 +23,8 @@ import { HomeSourceService } from '../service/rulesource/HomeSourceService';
 import { SearchCache } from '../utils/SearchCache';
 import { SearchOptions } from '../utils/SearchOptions';
 import { BookCard } from '../components/BookCard';
-import { PhysicalBookCover } from '../components/PhysicalBookCover';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
+import { OneShotCoverState, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
 import { BookDataSource } from '../utils/BookDataSource';
 import { BookIdentity } from '../utils/BookIdentity';
 import { CoverPrefetcher } from '../service/CoverPrefetcher';
@@ -42,7 +44,8 @@ const SEARCH_TITLE_BAR_HEIGHT: number = 56;
 const SEARCH_MODE_ROW_HEIGHT: number = 36;
 const SEARCH_FULL_MODE_WIDTH: number = 19 * AppFont.Caption + 4 * (16 + AppSpace.Xxs) + 3 * AppSpace.Xs + 2 * AppSpace.Md;
 const SEARCH_HEADER_HEIGHT: number = SEARCH_TITLE_BAR_HEIGHT + SEARCH_MODE_ROW_HEIGHT;
-const SEARCH_TITLE_CONTROL_HEIGHT: number = 44;
+const SEARCH_TITLE_CONTROL_HEIGHT: number = AppTitleBar.ButtonSize;
+const SEARCH_OPTION_CHECK_SIZE: number = 18;
 const RESULT_TOOLBAR_HEIGHT: number = 48;
 const HISTORY_HEADING_HEIGHT: number = 52;
 const SEARCH_RECOMMENDATION_DELAY_MS: number = 80;
@@ -54,7 +57,7 @@ class SearchControlSurface implements AttributeModifier<CommonAttribute> {
       .backgroundEffect({ radius: 16, saturation: 1, brightness: 1,
         color: $r('app.color.shelf_toolbar_background') })
       .borderRadius(AppRadius.Pill)
-      .border({ width: 0.5, color: $r('sys.color.comp_divider') })
+      .border({ width: 0.5, color: AppTheme.Divider })
       .clip(true);
   }
 }
@@ -93,12 +96,12 @@ struct SearchOptionItem {
       Row({ space: AppSpace.Sm }) {
         Text(this.label)
           .fontSize(AppFont.Body)
-          .fontColor($r('sys.color.font_primary'))
+          .fontColor(AppTheme.TextPrimary)
           .layoutWeight(1)
           .textAlign(TextAlign.Start)
         SymbolGlyph($r('sys.symbol.checkmark'))
-          .fontSize(18)
-          .fontColor([$r('sys.color.font_primary')])
+          .fontSize(SEARCH_OPTION_CHECK_SIZE)
+          .fontColor([AppTheme.IconPrimary])
           .visibility(this.selected ? Visibility.Visible : Visibility.Hidden)
       }
       .width('100%')
@@ -126,6 +129,8 @@ export struct SearchPage {
   @Param initialKeyword: string = '';
   @Param searchTransitionProgress: number = 0;
   @Param entryTransitionReady: boolean = false;
+  @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
+  private readonly recommendationPrefix: string = OneShotTransitionIds.nextSourceId('search-row') + '-';
 
   @Local keyword: string = '';
   @Local searchCurrentSource: boolean = false;
@@ -243,7 +248,8 @@ export struct SearchPage {
     return this.historyTagsHeight + HISTORY_HEADING_HEIGHT - this.historyCollapseOffset + AppSpace.Xs;
   }
 
-  private syncHistoryCollapse(): void {
+  private syncHistoryCollapse(delta: number): void {
+    if (delta > 0 && this.historyCollapseOffset >= HISTORY_HEADING_HEIGHT - 0.5) return;
     const offset: number = Math.max(0, Math.min(HISTORY_HEADING_HEIGHT,
       this.recommendationScroller.currentOffset().yOffset));
     if (Math.abs(offset - this.historyCollapseOffset) > 0.5) {
@@ -251,7 +257,8 @@ export struct SearchPage {
     }
   }
 
-  private syncSearchCollapse(): void {
+  private syncSearchCollapse(delta: number): void {
+    if (delta > 0 && this.searchCollapseOffset >= SEARCH_HEADER_HEIGHT - 0.5) return;
     const offset = Math.max(0, Math.min(SEARCH_HEADER_HEIGHT,
       this.resultScroller.currentOffset().yOffset));
     if (Math.abs(offset - this.searchCollapseOffset) > 0.5) this.searchCollapseOffset = offset;
@@ -1018,7 +1025,14 @@ export struct SearchPage {
     return book;
   }
 
-  private openBook(book: Book): void {
+  private async openRecommendation(book: Book, nodeId: string): Promise<void> {
+    const coordinator = OneShotTransitionCoordinator.getInstance();
+    await coordinator.captureAsync(this.getUIContext(), book.id, nodeId, PHYSICAL_BOOK_COVER_RADIUS);
+    coordinator.expandBookCard(book);
+    this.openBookDetail(book);
+  }
+
+  private openBook(book: Book, recommendationId: string = ''): void {
     const group = this.resultGroups.get(this.groupKey(book));
     if (group && group.length > 1) {
       this.groupedBooks.setBooks(group.slice());
@@ -1026,7 +1040,8 @@ export struct SearchPage {
       this.resultGroupVisible = true;
       return;
     }
-    this.openBookDetail(book);
+    if (recommendationId) this.openRecommendation(book, recommendationId);
+    else this.openBookDetail(book);
   }
 
   private openBookDetail(book: Book, fromResultGroup: boolean = false): void {
@@ -1071,7 +1086,7 @@ export struct SearchPage {
       ImmersiveMenuHeader({ title: $r('app.string.search_selected_sources'),
         onClose: (): void => { this.searchOptionsVisible = false; } })
       Button($r('app.string.search_source_all'), { buttonStyle: ButtonStyleMode.TEXTUAL })
-        .fontColor($r('sys.color.font_primary')).width('100%').height(40)
+        .fontColor(AppTheme.TextPrimary).width('100%').height(40)
         .backgroundColor(ImmersiveMenu.selection(!this.sourceFilterEnabled))
         .onClick((): void => { this.sourceFilterEnabled = false; this.searchOptionsVisible = false; this.updateSearchOptions(); })
       List({ space: AppSpace.Xs }) {
@@ -1079,7 +1094,7 @@ export struct SearchPage {
           ListItem() {
             Row({ space: AppSpace.Sm }) {
               Text(source.bookSourceName).fontSize(AppFont.Body).layoutWeight(1)
-                .fontColor($r('sys.color.font_primary')).maxLines(2)
+                .fontColor(AppTheme.TextPrimary).maxLines(2)
               Checkbox({ name: source.bookSourceUrl }).select(this.selectedSourceUrls.includes(source.bookSourceUrl))
                 .selectedColor(AppColor.Brand).onChange((checked: boolean): void => {
                   this.selectedSourceUrls = checked ? this.selectedSourceUrls.concat([source.bookSourceUrl]) :
@@ -1137,14 +1152,14 @@ export struct SearchPage {
             Row({ space: 12 }) {
               PhysicalBookCover({ url: book.cover, title: book.title, author: book.author, imgWidth: 60 })
               Column({ space: 6 }) {
-                Text(book.title).fontColor($r('sys.color.font_primary')).fontSize(16)
+                Text(book.title).fontColor(AppTheme.TextPrimary).fontSize(16)
                   .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
                 this.buildResultGroupTags(book.category)
-                Text(book.narrator || book.author).fontColor($r('sys.color.font_secondary')).fontSize(13)
+                Text(book.narrator || book.author).fontColor(AppTheme.TextSecondary).fontSize(13)
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
                 if (book.latestChapterTitle) {
                   Text($r('app.string.source_latest_chapter', book.latestChapterTitle))
-                    .fontSize(12).fontColor($r('sys.color.font_secondary'))
+                    .fontSize(12).fontColor(AppTheme.TextSecondary)
                     .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
                 }
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -1166,7 +1181,7 @@ export struct SearchPage {
       .textOverflow({ overflow: TextOverflow.Ellipsis }).textAlign(TextAlign.Center)
       .width(this.historyItemWidth(keyword)).height(34)
       .padding({ left: AppSpace.Xs, right: AppSpace.Xs })
-      .borderRadius(AppRadius.Md).backgroundColor($r('sys.color.comp_background_tertiary'))
+      .borderRadius(AppRadius.Md).backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
       .onClick((): void => this.submitHistoryKeyword(keyword))
       .margin({ right: AppSpace.Xs, bottom: AppSpace.Xs })
@@ -1180,7 +1195,7 @@ export struct SearchPage {
           Text($r('app.string.search_history'))
             .fontSize(AppFont.Title)
             .fontWeight(FontWeight.Bold)
-            .fontColor($r('sys.color.font_primary'))
+            .fontColor(AppTheme.TextPrimary)
             .layoutWeight(1)
 
           Text($r('app.string.search_clear_history'))
@@ -1229,7 +1244,7 @@ export struct SearchPage {
         ListItem() {
           Text($r('app.string.search_recommendations'))
             .fontSize(AppFont.Title).fontWeight(FontWeight.Bold)
-            .fontColor($r('sys.color.font_primary')).width('100%')
+            .fontColor(AppTheme.TextPrimary).width('100%')
             .padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Md, bottom: AppSpace.Md })
         }
         if (this.recommendationBooks.length === 0) {
@@ -1238,18 +1253,18 @@ export struct SearchPage {
               Row({ space: AppSpace.Xs }) {
                 InfinityLoadingIndicator({ indicatorSize: 20 })
                 Text($r('app.string.search_recommend_loading')).fontSize(AppFont.Caption)
-                  .fontColor($r('sys.color.font_tertiary'))
+                  .fontColor(AppTheme.TextTertiary)
               }.width('100%').height(72).justifyContent(FlexAlign.Center)
             } else {
               Text($r('app.string.search_recommend_empty')).fontSize(AppFont.Caption)
-                .fontColor($r('sys.color.font_tertiary')).width('100%').height(56)
+                .fontColor(AppTheme.TextTertiary).width('100%').height(56)
                 .textAlign(TextAlign.Center)
             }
           }
         }
         LazyForEach(this.recommendationDataSource, (book: Book) => {
           ListItem() {
-            Column() { this.buildListItem(book, true) }.width('100%')
+            Column() { this.buildListItem(book, this.recommendationPrefix + book.id) }.width('100%')
               .padding({ left: AppSpace.Md, right: AppSpace.Md })
           }
         }, (book: Book): string => book.id)
@@ -1259,7 +1274,7 @@ export struct SearchPage {
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     .align(Alignment.Top)
-    .onDidScroll(() => this.syncHistoryCollapse())
+    .onDidScroll((offset: number): void => this.syncHistoryCollapse(offset))
     .contentEndOffset(WindowUtils.getFloatingTabBottomVp() + AppSpace.Lg)
   }
 
@@ -1268,12 +1283,12 @@ export struct SearchPage {
     Row({ space: AppSpace.Xxs }) {
       Text(label)
         .fontSize(12)
-        .fontColor(this.searchTab === index ? HomeTheme.Accent : $r('sys.color.font_secondary'))
+        .fontColor(this.searchTab === index ? HomeTheme.Accent : AppTheme.TextSecondary)
         .fontWeight(this.searchTab === index ? FontWeight.Medium : FontWeight.Regular)
       Text((index === 0 ? this.audioCount + this.textCount + this.comicCount :
         (index === 1 ? this.audioCount : index === 2 ? this.textCount : this.comicCount)).toString())
         .fontSize(11)
-        .fontColor(this.searchTab === index ? HomeTheme.Accent : $r('sys.color.font_tertiary'))
+        .fontColor(this.searchTab === index ? HomeTheme.Accent : AppTheme.TextTertiary)
     }
     .padding({ left: 9, right: 9, top: 5, bottom: 5 })
     .borderRadius(AppRadius.Pill)
@@ -1301,7 +1316,7 @@ export struct SearchPage {
               .margin({ left: AppSpace.Xs })
             Text(`${this.searchedSourceCount}/${this.searchSourceTotal}`)
               .fontSize(11)
-              .fontColor($r('sys.color.font_secondary'))
+              .fontColor(AppTheme.TextSecondary)
               .maxLines(1)
               .margin({ left: AppSpace.Xxs })
           }
@@ -1330,12 +1345,12 @@ export struct SearchPage {
         InfinityLoadingIndicator({ indicatorSize: 40 })
         Text(`${this.searchedSourceCount}/${this.searchSourceTotal}`)
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
       }
       Text($r('app.string.search_loading'))
         .fontSize(AppFont.Body)
-        .fontColor($r('sys.color.font_tertiary'))
+        .fontColor(AppTheme.TextTertiary)
     }
     .layoutWeight(1)
     .width('100%')
@@ -1347,14 +1362,14 @@ export struct SearchPage {
     Column({ space: AppSpace.Xs }) {
       SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
         .fontSize(48)
-        .fontColor([$r('sys.color.font_tertiary')])
+        .fontColor([AppTheme.TextTertiary])
       Text($r('app.string.search_no_result'))
         .fontSize(AppFont.Body)
-        .fontColor($r('sys.color.font_tertiary'))
+        .fontColor(AppTheme.TextTertiary)
         .margin({ top: AppSpace.Xs })
       Text($r('app.string.search_try_another'))
         .fontSize(AppFont.Caption)
-        .fontColor($r('sys.color.font_tertiary'))
+        .fontColor(AppTheme.TextTertiary)
     }
     .layoutWeight(1)
     .width('100%')
@@ -1384,7 +1399,7 @@ export struct SearchPage {
         this.bookColumns = AdaptiveLayout.bookColumns(size.width);
       }
     })
-    .onDidScroll(() => this.syncSearchCollapse())
+    .onDidScroll((offset: number): void => this.syncSearchCollapse(offset))
     .onScrollStart(() => this.handleResultScrollStart())
     .onScrollStop(() => this.handleResultScrollStop())
     .columnsGap(AppSpace.Sm)
@@ -1403,13 +1418,13 @@ export struct SearchPage {
   }
 
   @Builder
-  buildListItem(book: Book, isRecommendation: boolean = false) {
+  buildListItem(book: Book, recommendationId: string = '') {
     Row({ space: AppSpace.Md }) {
       Stack({ alignContent: Alignment.TopEnd }) {
         PhysicalBookCover({ url: book.cover, title: book.title, author: book.author,
           localPlaceholder: book.id.startsWith('import_'), imgWidth: 92, highPriority: false })
         this.buildGroupBadge(book)
-        if (!isRecommendation && book.narrator) {
+        if (!recommendationId && book.narrator) {
           Text(book.narrator)
             .fontSize(10)
             .fontColor(Color.White)
@@ -1421,26 +1436,28 @@ export struct SearchPage {
             .align(Alignment.BottomStart)
         }
       }
+      .id(recommendationId)
+      .opacity(recommendationId && this.coverState.hiddenSourceId === recommendationId ? 0 : 1)
 
       Column({ space: AppSpace.Xxs }) {
         Text(book.title)
           .fontSize(AppFont.BodyL)
-          .fontColor($r('sys.color.font_primary'))
+          .fontColor(AppTheme.TextPrimary)
           .fontWeight(FontWeight.Medium)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
         Text(book.author)
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
-        if (isRecommendation) this.buildResultGroupTags(book.category)
+        if (recommendationId) this.buildResultGroupTags(book.category)
         if (book.intro) {
           Text(book.intro)
             .fontSize(AppFont.Caption)
-            .fontColor($r('sys.color.font_tertiary'))
+            .fontColor(AppTheme.TextTertiary)
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
             .width('100%')
@@ -1451,7 +1468,7 @@ export struct SearchPage {
       .justifyContent(FlexAlign.Center)
       if (book.latestChapterTitle) {
         Text($r('app.string.source_latest_chapter', book.latestChapterTitle))
-          .fontSize(AppFont.Caption).fontColor($r('sys.color.font_secondary'))
+          .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.End).width('32%')
       }
@@ -1459,7 +1476,7 @@ export struct SearchPage {
     .width('100%')
     .padding({ top: AppSpace.Sm, bottom: AppSpace.Sm })
     .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.99 })
-    .onClick(() => this.openBook(book))
+    .onClick(() => this.openBook(book, recommendationId))
   }
 
   @Builder
@@ -1480,7 +1497,7 @@ export struct SearchPage {
     .contentStartOffset(WindowUtils.getStatusBarHeightVp() + SEARCH_HEADER_HEIGHT +
       RESULT_TOOLBAR_HEIGHT + AppSpace.Sm)
     .contentEndOffset(WindowUtils.getFloatingTabBottomVp() + AppSpace.Lg)
-    .onDidScroll(() => this.syncSearchCollapse())
+    .onDidScroll((offset: number): void => this.syncSearchCollapse(offset))
     .onScrollStart(() => this.handleResultScrollStart())
     .onScrollStop(() => this.handleResultScrollStop())
     .padding({
@@ -1494,8 +1511,8 @@ export struct SearchPage {
     Row({ space: AppSpace.Xs }) {
       Stack({ alignContent: Alignment.Center }) {
         SymbolGlyph($r('sys.symbol.chevron_left'))
-          .fontSize(22)
-          .fontColor([$r('sys.color.icon_primary')])
+          .fontSize(AppTitleBar.IconSize)
+          .fontColor([AppTheme.IconPrimary])
       }
       .width(SEARCH_TITLE_CONTROL_HEIGHT)
       .height(SEARCH_TITLE_CONTROL_HEIGHT)
@@ -1510,7 +1527,7 @@ export struct SearchPage {
         Search({ value: this.keyword, placeholder: $r('app.string.search_placeholder'),
           controller: this.searchController })
           .searchButton($r('app.string.search_action'), { fontColor: HomeTheme.Accent })
-          .placeholderColor($r('sys.color.font_tertiary'))
+          .placeholderColor(AppTheme.TextTertiary)
           .placeholderFont({ size: AppFont.Body, weight: FontWeight.Regular })
           .textFont({ size: AppFont.Body, weight: FontWeight.Regular })
           .width('100%')
@@ -1539,8 +1556,8 @@ export struct SearchPage {
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph(this.viewMode === 0 ?
             $r('sys.symbol.list_bullet') : $r('sys.symbol.square_grid_2x2'))
-            .fontSize(22)
-            .fontColor([$r('sys.color.icon_primary')])
+            .fontSize(AppTitleBar.IconSize)
+            .fontColor([AppTheme.IconPrimary])
         }
         .width(SEARCH_TITLE_CONTROL_HEIGHT)
         .height(SEARCH_TITLE_CONTROL_HEIGHT)
@@ -1570,10 +1587,10 @@ export struct SearchPage {
       Row() {
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.funnel'))
-            .fontSize(22)
+            .fontSize(AppTitleBar.IconSize)
             .fontColor([this.sourceFilterEnabled || !this.searchSimplifiedTraditional || this.exactSearch ||
               this.searchByAuthor || this.searchTextOnly || this.searchAudioOnly || this.searchComicOnly
-              ? AppColor.Brand : $r('sys.color.icon_primary')])
+              ? AppColor.Brand : AppTheme.IconPrimary])
         }
           .width(SEARCH_TITLE_CONTROL_HEIGHT)
           .height(SEARCH_TITLE_CONTROL_HEIGHT)
@@ -1622,7 +1639,7 @@ export struct SearchPage {
           })
         Text($r('app.string.search_current_source'))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
           .onClick((): void => {
             this.searchCurrentSource = !this.searchCurrentSource;
@@ -1645,7 +1662,7 @@ export struct SearchPage {
           })
         Text(this.menuViewportWidth >= SEARCH_FULL_MODE_WIDTH ? $r('app.string.search_text_only') : $r('app.string.search_type_text'))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
           .onClick((): void => {
             this.searchTextOnly = !this.searchTextOnly;
@@ -1668,7 +1685,7 @@ export struct SearchPage {
           })
         Text(this.menuViewportWidth >= SEARCH_FULL_MODE_WIDTH ? $r('app.string.search_audio_only') : $r('app.string.search_type_audio'))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
           .onClick((): void => {
             this.searchAudioOnly = !this.searchAudioOnly;
@@ -1691,7 +1708,7 @@ export struct SearchPage {
           })
         Text(this.menuViewportWidth >= SEARCH_FULL_MODE_WIDTH ? $r('app.string.search_comic_only') : $r('app.string.comic_type'))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
           .onClick((): void => {
             this.searchComicOnly = !this.searchComicOnly;
@@ -1728,6 +1745,23 @@ export struct SearchPage {
         this.buildSearchOptionsMenu()
       }
     }.onTouch(ImmersiveMenu.keepOpen)
+  }
+
+  private searchOptionsMenuWidth(): number {
+    const labels: Resource[] = [
+      $r('app.string.search_selected_sources'), $r('app.string.search_simplified_traditional'),
+      $r('app.string.search_exact'), $r('app.string.search_by_author'), $r('app.string.search_text_only'),
+      $r('app.string.search_audio_only'), $r('app.string.search_comic_only')
+    ];
+    const ui = this.getUIContext();
+    const measure = ui.getMeasureUtils();
+    let widest = 0;
+    for (const label of labels) {
+      widest = Math.max(widest, measure.measureText({ textContent: label, fontSize: AppFont.Body }));
+    }
+    const padding = 2 * (AppSpace.Xxs + AppSpace.Xxs + AppSpace.Sm);
+    const width = Math.ceil(ui.px2vp(widest + ui.fp2px(SEARCH_OPTION_CHECK_SIZE))) + AppSpace.Sm + padding;
+    return ImmersiveMenu.width(this.menuViewportWidth, width);
   }
 
   @LocalBuilder
@@ -1778,8 +1812,8 @@ export struct SearchPage {
         }
       })
     }
-    .width(208)
-    .padding(4)
+    .width(this.searchOptionsMenuWidth())
+    .padding(AppSpace.Xxs)
     .onTouch(ImmersiveMenu.keepOpen)
     .id('search-options-menu')
   }

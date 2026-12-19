@@ -6,7 +6,7 @@ import { image } from '@kit.ImageKit';
 import { AppStorageV2, curves, LengthMetrics } from '@kit.ArkUI';
 import { emitter } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AppColor, AppSpace, AppFont, AppMaterial, AppTheme } from '../theme/Theme';
+import { AppColor, AppSpace, AppFont, AppMaterial, AppTheme, AppTitleBar } from '../theme/Theme';
 import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeBackgroundScene } from '../model/AppThemeVisual';
@@ -18,6 +18,7 @@ import { BookMetadataText as LocalRuleMetadataText } from '../utils/BookMetadata
 import { DataService } from '../service/DataService';
 import { PreferenceService, PlayHistoryItem } from '../service/PreferenceService';
 import { DownloadService, DownloadUpdatePayload, EVT_DOWNLOAD_UPDATED } from '../service/DownloadService';
+import { ChapterCacheService } from '../service/ChapterCacheService';
 import { DownloadStore, DownloadBookRecord } from '../service/DownloadStore';
 import { DownloadPolicy } from '../service/DownloadPolicy';
 import { SourceDataService } from '../service/SourceDataService';
@@ -50,7 +51,7 @@ const DETAIL_ACTION_HEIGHT: number = 46;
  * 正文顶部要留出等高的占位，否则首屏标题会被标题栏压住。
  */
 const DETAIL_TITLE_BAR_HEIGHT: number = 56;
-const DETAIL_TOOL_ICON_SIZE: number = 20;
+const DETAIL_TOOL_ICON_SIZE: number = AppTitleBar.IconSize;
 
 /**
  * 详情页返回拦截：目录/换源弹层打开时，返回键先关弹层而不是退整页。
@@ -92,7 +93,6 @@ export class DetailTitleBarState {
   @Trace toolsVisible: boolean = false;
   @Trace historyLabel: Resource | null = null;
   @Trace horizontalPadding: number = 16;
-  onBack: () => void = () => {};
   onRefresh: () => void = () => {};
   onSwitchSource: () => void = () => {};
   onGroup: () => void = () => {};
@@ -120,6 +120,7 @@ export class DetailTitleBarState {
  */
 @ComponentV2
 export struct DetailTitleBarActions {
+  @Event onBack: () => void = () => {};
   @Param refreshing: boolean = false;
   @Param refreshBusy: boolean = true;
   @Param toolsVisible: boolean = false;
@@ -131,27 +132,27 @@ export struct DetailTitleBarActions {
       ImmersiveCircleButton({
         icon: $r('sys.symbol.chevron_left'),
         label: $r('app.string.common_back'),
-        diameter: 40,
-        iconSize: 22,
-        onPress: (): void => { DetailTitleBarState.get().onBack(); }
+        diameter: AppTitleBar.ButtonSize,
+        iconSize: DETAIL_TOOL_ICON_SIZE,
+        onPress: (): void => this.onBack()
       })
       Blank()
       if (this.toolsVisible) {
         Row({ space: 8 }) {
           ImmersiveCircleButton({
             icon: $r('sys.symbol.arrow_left_arrow_right'), label: $r('app.string.book_detail_action_switch_source'),
-            diameter: 40, iconSize: DETAIL_TOOL_ICON_SIZE,
+            diameter: AppTitleBar.ButtonSize, iconSize: DETAIL_TOOL_ICON_SIZE,
             onPress: (): void => { DetailTitleBarState.get().onSwitchSource(); }
           })
           ImmersiveCircleButton({
             icon: $r('sys.symbol.folder'), label: $r('app.string.book_group_action'),
-            diameter: 40, iconSize: DETAIL_TOOL_ICON_SIZE,
+            diameter: AppTitleBar.ButtonSize, iconSize: DETAIL_TOOL_ICON_SIZE,
             onPress: (): void => { DetailTitleBarState.get().onGroup(); }
           })
           if (this.historyLabel !== null) {
             ImmersiveCircleButton({
               icon: $r('sys.symbol.clock'), label: this.historyLabel,
-              diameter: 40, iconSize: DETAIL_TOOL_ICON_SIZE,
+              diameter: AppTitleBar.ButtonSize, iconSize: DETAIL_TOOL_ICON_SIZE,
               onPress: (): void => { DetailTitleBarState.get().onHistory(); }
             })
           }
@@ -161,16 +162,16 @@ export struct DetailTitleBarActions {
         ImmersiveCircleButton({
           icon: $r('sys.symbol.arrow_clockwise'),
           label: this.refreshing ? $r('app.string.book_detail_refreshing') : $r('app.string.book_detail_refresh'),
-          diameter: 40,
+          diameter: AppTitleBar.ButtonSize,
           iconSize: DETAIL_TOOL_ICON_SIZE,
-          iconColor: this.refreshing ? Color.Transparent : $r('sys.color.font_primary'),
+          iconColor: this.refreshing ? Color.Transparent : AppTheme.TextPrimary,
           onPress: (): void => { DetailTitleBarState.get().onRefresh(); }
         })
         if (this.refreshing) {
           InfinityLoadingIndicator({ indicatorSize: DETAIL_TOOL_ICON_SIZE })
             .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         }
-      }.width(40).height(40).enabled(!this.refreshBusy)
+      }.width(AppTitleBar.ButtonSize).height(AppTitleBar.ButtonSize).enabled(!this.refreshBusy)
         .opacity(this.refreshBusy && !this.refreshing ? 0.45 : 1)
         .id('book-detail-refresh')
     }
@@ -222,6 +223,7 @@ export struct BookDetailPage {
   @Local tocFailed: boolean = false;
   private tocGeneration: number = 0;
   private detailActive: boolean = false;
+  private readonly refreshAction: () => void = (): void => { this.refreshBook(); };
   private detailVisible: boolean = false;
   private holdingHand: ReaderHoldingHandService = new ReaderHoldingHandService();
   @Local holdingHandLeft: boolean = false;
@@ -281,8 +283,7 @@ export struct BookDetailPage {
     DetailBackInterceptor.set((): boolean => this.handleBack());
     // 顶栏按钮画在 HDS 标题栏里（Index.ets 渲染），这里把动作和初始态挂上去。
     const titleBarState = DetailTitleBarState.get();
-    titleBarState.onBack = (): void => this.handleTopBarBack();
-    titleBarState.onRefresh = (): void => { this.refreshBook(); };
+    titleBarState.onRefresh = this.refreshAction;
     titleBarState.onSwitchSource = (): void => { this.showSourceSheet = true; };
     titleBarState.onGroup = (): void => { this.showGroupSheet = true; };
     titleBarState.onHistory = (): void => { this.openSessionHistory(); };
@@ -322,13 +323,6 @@ export struct BookDetailPage {
     titleBarState.refreshBusy = this.refreshing || this.resolvingBook || this.loadingDetail ||
       this.loadingToc || this.deferEntry || this.book === null;
     titleBarState.onChanged();
-  }
-
-  /** 顶栏返回：有弹层先关弹层，否则退页——与系统返回键同语义。 */
-  private handleTopBarBack(): void {
-    this.sheetDismissedAt = 0;
-    if (this.handleBack()) return;
-    this.navStack.pop();
   }
 
   /**
@@ -408,9 +402,10 @@ export struct BookDetailPage {
     this.cancelViewportUpdateTimer();
     emitter.off(EVT_DOWNLOAD_UPDATED, this.downloadHandler);
     emitter.off(EVT_TEXT_READING_PROGRESS_CHANGED, this.readingProgressHandler);
-    DetailBackInterceptor.set(null);
     const titleBarState = DetailTitleBarState.get();
-    titleBarState.onBack = (): void => {};
+    // 同级替换时，顶栏动作可能已交给新详情页。
+    if (titleBarState.onRefresh !== this.refreshAction) return;
+    DetailBackInterceptor.set(null);
     titleBarState.onRefresh = (): void => {};
     titleBarState.onSwitchSource = (): void => {};
     titleBarState.onGroup = (): void => {};
@@ -545,15 +540,23 @@ export struct BookDetailPage {
       DownloadService.getInstance().hydrateBookDurations(b.id).catch((_e: Error): void => {});
       this.isFavorite = await PreferenceService.isFavorite(b.id);
       this.resolveSourceName(b.sourceUrl);
-      // 加载播放历史，用于"继续播放"入口
-      this.loadHistory(b.id);
-      // 章节懒加载
-      if (this.needsAudioTocLoad(b)) {
-        this.loadTocFromSource(b);
-      } else {
+      const needsToc = this.needsAudioTocLoad(b);
+      if (!needsToc) {
         this.loadingToc = false;
         this.refreshMetadata(b, this.tocGeneration);
       }
+      this.prepareAudioStart(b, needsToc);
+    }
+  }
+
+  private async prepareAudioStart(book: Book, needsToc: boolean): Promise<void> {
+    await Promise.all([this.loadHistory(book.id), needsToc ? this.loadTocFromSource(book) : Promise.resolve()]);
+    const current = this.book;
+    if (!this.detailActive || !current || current.id !== book.id || this.tocFailed || !current.sourceUrl) return;
+    const index = this.currentChapterIndex();
+    const target = index >= 0 ? current.chapters[index] : PreferenceService.chapterAtDisplayIndex(current, 0);
+    if (target && target.source.type === 'url' && !DownloadService.getInstance().getDownloadedFilePath(current.id, target)) {
+      ChapterCacheService.getInstance().preloadAudioAddress(current, target);
     }
   }
 
@@ -1171,7 +1174,7 @@ export struct BookDetailPage {
     Column({ space: 7 }) {
       Text(this.book!.title)
         .fontSize(this.desktopLayout() ? 30 : 23)
-        .fontColor($r('sys.color.font_primary'))
+        .fontColor(AppTheme.TextPrimary)
         .fontWeight(FontWeight.Bold)
         .maxLines(2)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1179,7 +1182,7 @@ export struct BookDetailPage {
       if (this.heroSubtitle().length > 0) {
         Text(this.heroSubtitle())
           .fontSize(15)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
       }
       this.buildStatsRow()
     }
@@ -1329,17 +1332,17 @@ export struct BookDetailPage {
     Column({ space: 8 }) {
       Row({ space: 6 }) {
         Text($r('app.string.book_detail_action_chapters'))
-          .fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+          .fontSize(18).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
         Blank()
-        Text(this.countLine()).fontSize(13).fontColor($r('sys.color.font_secondary'))
-        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([$r('sys.color.font_tertiary')])
+        Text(this.countLine()).fontSize(13).fontColor(AppTheme.TextSecondary)
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([AppTheme.TextTertiary])
       }.width('100%')
       if (this.latestChapterLabel().length > 0 || this.displayUpdateShort().length > 0) {
         Row({ space: 10 }) {
-          Text(this.latestChapterLabel()).fontSize(14).fontColor($r('sys.color.font_secondary'))
+          Text(this.latestChapterLabel()).fontSize(14).fontColor(AppTheme.TextSecondary)
             .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.displayUpdateShort().length > 0) {
-            Text(this.updateLabel()).fontSize(12).fontColor($r('sys.color.font_secondary'))
+            Text(this.updateLabel()).fontSize(12).fontColor(AppTheme.TextSecondary)
           }
         }.width('100%')
       }
@@ -1369,7 +1372,7 @@ export struct BookDetailPage {
   private buildIntroBlock() {
     Column() {
       Text(this.isReadingBook() ? $r('app.string.book_detail_intro_heading') : $r('app.string.book_detail_album_heading'))
-        .fontSize(18).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+        .fontSize(18).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
       if (this.detailTags.length > 0) {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(this.detailTags, (tag: string) => {
@@ -1377,13 +1380,13 @@ export struct BookDetailPage {
               .fontSize(13).fontColor(AppColor.Brand)
               .padding({ left: 10, right: 10, top: 5, bottom: 5 })
               .borderRadius(8)
-              .backgroundColor($r('sys.color.comp_background_tertiary'))
+              .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
               .margin({ right: 7, top: 7 })
           }, (tag: string): string => tag)
         }.width('100%').margin({ top: 5 })
       }
       Text(this.displayIntro || AppLocale.text($r('app.string.home_book_intro_empty')))
-        .fontColor($r('sys.color.font_secondary'))
+        .fontColor(AppTheme.TextSecondary)
         .fontSize(15).lineHeight(META_INTRO_LINE_HEIGHT)
         .maxLines(this.introExpanded ? 100 : 6)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -1396,8 +1399,8 @@ export struct BookDetailPage {
       }
       if (this.sourceLabel().length > 0) {
         Row({ space: 10 }) {
-          Text($r('app.string.book_detail_source_heading')).fontSize(13).fontColor($r('sys.color.font_secondary'))
-          Text(this.sourceLabel()).fontSize(13).fontColor($r('sys.color.font_primary')).layoutWeight(1)
+          Text($r('app.string.book_detail_source_heading')).fontSize(13).fontColor(AppTheme.TextSecondary)
+          Text(this.sourceLabel()).fontSize(13).fontColor(AppTheme.TextPrimary).layoutWeight(1)
         }.width('100%').margin({ top: 16 })
       }
     }
@@ -1420,7 +1423,7 @@ export struct BookDetailPage {
       icon: this.isFavorite ? $r('sys.symbol.bookshelf_badge_checkmark_fill') : $r('sys.symbol.bookshelf'),
       label: this.isFavorite ? $r('app.string.book_detail_action_in_shelf') : $r('app.string.book_detail_action_add_shelf'),
       diameter: DETAIL_ACTION_HEIGHT, iconSize: 20,
-      iconColor: this.isFavorite ? AppColor.Brand : $r('sys.color.font_primary'),
+      iconColor: this.isFavorite ? AppColor.Brand : AppTheme.TextPrimary,
       onPress: (): void => { this.toggleFavorite(); }
     })
   }
@@ -1428,7 +1431,7 @@ export struct BookDetailPage {
   @Builder
   private buildControls() {
     Row({ space: 12 }) {
-      if (this.holdingHandLeft) {
+      if (!this.holdingHandLeft) {
         this.buildSaveButton()
       }
       ImmersiveActionButton({
@@ -1437,7 +1440,7 @@ export struct BookDetailPage {
         horizontalInset: 18, marqueeOnce: true, marqueeFadeout: !this.isReadingBook(),
         onPress: (): void => { this.openPrimaryAction(); }
       }).layoutWeight(1)
-      if (!this.holdingHandLeft) {
+      if (this.holdingHandLeft) {
         this.buildSaveButton()
       }
     }
@@ -1450,10 +1453,10 @@ export struct BookDetailPage {
   private buildDescription() {
     Column() {
       Column() {
-        Divider().color($r('sys.color.comp_divider'))
+        Divider().color(AppTheme.Divider)
         if (!this.inlineCatalog()) {
           this.buildCatalogEntry()
-          Divider().color($r('sys.color.comp_divider'))
+          Divider().color(AppTheme.Divider)
         }
       }.width('100%').opacity(this.bodyReveal)
         .translate({ y: 18 * (1 - this.bodyReveal) })
@@ -1495,7 +1498,7 @@ export struct BookDetailPage {
       .height('100%').layoutWeight(1).align(Alignment.Top)
       .scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
       if (this.inlineCatalog()) {
-        Divider().vertical(true).color($r('sys.color.comp_divider')).height('100%')
+        Divider().vertical(true).color(AppTheme.Divider).height('100%')
         Column() {
           this.buildChapterSheetContent()
         }
@@ -1606,7 +1609,7 @@ export struct BookDetailPage {
             InfinityLoadingIndicator({ indicatorSize: 40 })
             Text($r('app.string.book_detail_loading'))
               .fontSize(AppFont.Body)
-              .fontColor($r('sys.color.font_secondary'))
+              .fontColor(AppTheme.TextSecondary)
           }
           .width('100%')
           .layoutWeight(1)
@@ -1618,7 +1621,7 @@ export struct BookDetailPage {
               .fontColor([AppColor.Brand])
             Text($r('app.string.book_detail_load_failed'))
               .fontSize(AppFont.Body)
-              .fontColor($r('sys.color.font_secondary'))
+              .fontColor(AppTheme.TextSecondary)
             Text($r('app.string.common_retry'))
               .fontSize(AppFont.Body)
               .fontColor(AppColor.Brand)

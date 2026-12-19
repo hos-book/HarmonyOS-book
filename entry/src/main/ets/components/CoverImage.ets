@@ -139,7 +139,7 @@ export struct CoverImage {
     this.loadHandle = undefined;
     this.originalRatio = CoverAspectRatio.get(this.url, this.aspectRatioValue);
     this.showImage = true;
-    const cached = CoverPrefetcher.cached(this.url);
+    const cached = CoverPrefetcher.displayPath(this.url);
     this.imageReady = cached.length > 0;
     this.giveUp = (CoverImage.failedUntil.get(this.url) ?? 0) > Date.now();
     this.retryCount = 0;
@@ -278,7 +278,7 @@ export struct CoverImage {
   private placeholderImage() {
     // 占位素材是方图，必须填满封面框；不能跟随真实封面的 Contain 留白。
     if (this.useFixedHeight) {
-      Image(CoverTheme.placeholder(this.themeBundleId))
+      Image(CoverTheme.placeholder(this.themeBundleId, this.title))
         .draggable(false)
         .width(this.imgWidth)
         .height(this.imgHeight)
@@ -288,7 +288,7 @@ export struct CoverImage {
         .attributeModifier(new CoverEdgeAntialias(this.antialiasEdges))
         .autoResize(true)
     } else {
-      Image(CoverTheme.placeholder(this.themeBundleId))
+      Image(CoverTheme.placeholder(this.themeBundleId, this.title))
         .draggable(false)
         .width(this.displayWidth())
         .aspectRatio(this.displayRatio())
@@ -322,7 +322,10 @@ export struct CoverImage {
           .aspectRatio(this.useFixedHeight ? undefined : this.displayRatio()).objectFit(this.imageFit)
           .borderRadius(this.compositeEdges ? 0 : this.radius).autoResize(true)
           .interpolation(this.interpolationQuality)
-        .attributeModifier(new CoverEdgeAntialias(this.antialiasEdges))
+          .attributeModifier(new CoverEdgeAntialias(this.antialiasEdges))
+          .onComplete((event) => {
+            if (event?.loadingStatus === 1) this.onImageReady(this.url);
+          })
       }
     }
     .width(this.displayWidth())

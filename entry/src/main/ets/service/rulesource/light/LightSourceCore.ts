@@ -9,6 +9,8 @@ import { LightSourceImport } from './upstream/LightSourceImport';
 import { NativeSourceSpec } from './upstream/core/nativesource/NativeSourceSpec';
 import { NativeSourceService } from './upstream/core/nativesource/NativeSourceService';
 import { ChapterRuleContext } from '../ChapterRuleContext';
+import { LocalRuleContentResult, LocalRuleInteraction } from '../LocalRuleContentResult';
+import type { TocItem } from '../../../model/TocItem';
 import { NativeSourceImport } from './upstream/core/nativesource/NativeSourceImport';
 import { WebBookService } from './upstream/core/book/WebBookService';
 import { SearchCoordinator, SearchSourceResult } from './upstream/core/book/SearchCoordinator';
@@ -536,13 +538,14 @@ export class LightSourceCore {
         tocUrl: book.tocUrl, completed: BookMetadataPolicy.completed(book.status || ''), updateTime: book.updateTime, variables: {...JSON.parse(book.variable || '{}'),bookUrl:book.bookUrl,tocUrl:book.tocUrl,__lightBook:this.snapshot(book),__lightBookType:String(book.type || 0)} });
     });
   }
-  static async toc(localJson: string, url: string, context: string, request?: LightSourceRequest): Promise<string> {
+  static async toc(localJson: string, url: string, context: Record<string, string>,
+    request?: LightSourceRequest): Promise<TocItem[]> {
     const local = JSON.parse(localJson) as LocalRuleSource;
     const source = this.source(local);
     LightSourceRequestPolicy.bind(source, request);
     return LightSourceRuntime.run(source, local, async () => {
       if (request?.isCancelled()) throw new Error('目录请求已取消');
-      const book = this.book(source, url, JSON.parse(context));
+      const book = this.book(source, url, context);
       book.tocUrl = url;
       const items = await new WebBookService(() => !!request?.isCancelled()).getChapterList(source, book);
       if (request?.isCancelled()) throw new Error('目录请求已取消');
@@ -550,20 +553,25 @@ export class LightSourceCore {
       if (!items.length && failure) throw new Error(failure);
       const bookVariables = JSON.parse(book.variable || '{}') as Record<string, string>;
       delete bookVariables.__audioTocDefinition;
-      return JSON.stringify(items.map((item, index) => {
-        let nextIndex = index + 1;
-        while (nextIndex < items.length && (items[nextIndex] as BookChapter & {isVolume?:boolean}).isVolume) nextIndex++;
+      const results = new Array<TocItem>(items.length);
+      const bookType = String(book.type || 0);
+      let nextChapterUrl = '';
+      for (let index = items.length - 1; index >= 0; index--) {
+        const item = items[index];
+        const isVolume = !!(item as BookChapter & {isVolume?:boolean}).isVolume;
         const variables = ChapterRuleContext.create(item.title, item.index,
-          {...bookVariables, ...JSON.parse(item.variable || '{}'),__lightBookType:String(book.type || 0),
-            __lightNextChapterUrl:items[nextIndex]?.url || '', chapterName:item.title});
+          {...bookVariables, ...(item.variable ? JSON.parse(item.variable) : {}),
+            __lightBookType:bookType, __lightNextChapterUrl:nextChapterUrl, chapterName:item.title});
         delete variables.__audioTocDefinition;
-        return {name:item.title,url:item.url,isVip:item.isVip,isPay:item.isPay,isVolume:!!(item as BookChapter & {isVolume?:boolean}).isVolume,
+        results[index] = {name:item.title,url:item.url,isVip:item.isVip,isPay:item.isPay,isVolume,
           updateTime:String(variables.updateTime || ''),duration:Number(variables.duration || 0),variables};
-      }));
+        if (!isVolume) nextChapterUrl = item.url;
+      }
+      return results;
     });
   }
   static async content(localJson: string, url: string, context: string, timingId: number = 0,
-    request?: LightSourceRequest, deferReaderImages: boolean = false): Promise<string> {
+    request?: LightSourceRequest, deferReaderImages: boolean = false): Promise<LocalRuleContentResult> {
     const sourceStartedAt = Date.now();
     const local = JSON.parse(localJson) as LocalRuleSource;
     const source = this.source(local);
@@ -593,7 +601,8 @@ export class LightSourceCore {
       if (!content && failure) throw new Error(failure);
       const audio = BookTypeSupport.isAudio(book);
       const video = BookTypeSupport.isVideo(book);
-      const interactions: Object[] = [];
+      const result = new LocalRuleContentResult();
+      const interactions: LocalRuleInteraction[] = result.interactions;
       let cursor = 0;
       let action = ReaderActionMarker.findFirst(content, cursor);
       while (action) {
@@ -601,25 +610,32 @@ export class LightSourceCore {
         cursor = action.end;
         action = ReaderActionMarker.findFirst(content, cursor);
       }
-      const imageUrls: string[] = [];
+      const imageUrls = result.imageUrls;
       const body = ReaderActionMarker.strip(content);
       const plain = body.replace(/\[\[LEGADO_EPUB_IMAGE:[\s\S]*?\]\]/g, marker => {
-        imageUrls.push(ReaderImageMarker.parse(marker).source);
+        const image = ReaderImageMarker.parse(marker);
+        imageUrls.push(image.source);
+        if (deferReaderImages) result.imageSizes.push(image.width, image.height);
         return '';
       });
       const media = ComicImagePipeline.parse(audio || video ? content : '');
-      if (imageUrls.length > 0) await ReaderCacheService.record(imageUrls);
+      const localImages = imageUrls.filter(path => path.startsWith('/') || path.startsWith('file://'));
+      if (localImages.length > 0) await ReaderCacheService.record(localImages);
       if (audio) {
         const support = LightAudioSupport;
         media.url = support.resolveAudioUrl(content, chapter.url || book.bookUrl || source.bookSourceUrl);
         media.headers = support.audioHeaders(media.url, source, content);
         if (!media.url) throw new Error(support.invalidAudioAddressMessage(content));
       }
-      const result = JSON.stringify({ title: chapter.title, content: audio || video ? '' : plain,
-        audioUrl: audio ? media.url : '', videoUrl: video ? media.url : '', richContent: content,
-        imageUrls, nextContentUrl: '', requestHeaders: media.headers, variables: {...JSON.parse(book.variable || '{}'),__lightBookType:String(book.type || 0)},
-        interactions, hasInteractions: ReaderActionMarker.has(content), mediaType: video ? 'video' :
-          (book.type & 64) !== 0 ? 'comic' : audio ? 'audio' : 'text' });
+      result.title = chapter.title;
+      result.content = audio || video ? '' : plain;
+      result.audioUrl = audio ? media.url : '';
+      result.videoUrl = video ? media.url : '';
+      result.richContent = content;
+      result.requestHeaders = media.headers;
+      result.variables = {...JSON.parse(book.variable || '{}'), __lightBookType:String(book.type || 0)};
+      result.hasInteractions = ReaderActionMarker.has(content);
+      result.mediaType = video ? 'video' : (book.type & 64) !== 0 ? 'comic' : audio ? 'audio' : 'text';
       LightSourceTiming.end(timingId, 'media-extract-encode', mediaStartedAt);
       return result;
     }); } catch (error) {

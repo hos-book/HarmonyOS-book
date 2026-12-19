@@ -3,6 +3,8 @@ use hsda_text_core::TxtImporter;
 use std::ptr;
 use std::slice;
 mod comic_translation;
+mod comic_images;
+mod player_motion;
 
 #[repr(C)]
 pub struct Buffer<T> { pub data: *mut T, pub len: usize, pub status: u32 }
@@ -72,6 +74,12 @@ pub unsafe extern "C" fn hsda_html_bounded(input: *const u16, len: usize, encode
     let result = if encode { hsda_text_core::html_encode_bounded(borrowed(input, len), running) }
         else { hsda_text_core::html_decode_bounded(borrowed(input, len), running) };
     match result { Ok(text) => Buffer::from_text(text), Err(status) => Buffer::error(status) }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hsda_dialogue_offsets(input: *const u16, len: usize,
+    pairs: *const u16, pair_len: usize) -> Buffer<u32> {
+    Buffer::from_vec(hsda_text_core::reader::dialogue_offsets(borrowed(input, len), borrowed(pairs, pair_len)))
 }
 
 #[no_mangle]
@@ -158,6 +166,17 @@ pub unsafe extern "C" fn hsda_sections_free(buffer: Buffer<Buffer<u8>>) {
 
 #[repr(C)]
 pub struct InputText { pub data: *const u16, pub len: usize }
+
+#[no_mangle]
+pub unsafe extern "C" fn hsda_source_toc_anchors(input: *const InputText, count: usize,
+    nested: bool) -> Buffer<u32> {
+    let mut ranges = Vec::with_capacity(count * 4);
+    for item in borrowed(input, count) {
+        let html = borrowed(item.data, item.len);
+        ranges.extend(hsda_text_core::source_html::chapter_anchor(html, nested).unwrap_or([0; 4]));
+    }
+    Buffer::from_vec(ranges)
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn hsda_search_batch(input: *const InputText, count: usize,
@@ -260,6 +279,30 @@ pub unsafe extern "C" fn hsda_txt_sections_free(buffer: Buffer<TxtSection>) {
 
 #[repr(C)]
 pub struct ReaderDisplay { pub text: Buffer<u16>, pub indents: Buffer<u32> }
+
+#[no_mangle]
+pub unsafe extern "C" fn hsda_reader_replace(raw: *const u16, len: usize,
+    input: *const InputText, count: usize) -> ReaderDisplay {
+    let rules: Vec<_> = borrowed(input, count).iter().map(|v| borrowed(v.data, v.len)).collect();
+    match hsda_text_core::reader::replace_literals(borrowed(raw, len), &rules) {
+        Some(output) => ReaderDisplay {
+            text: Buffer::from_text(output.text), indents: Buffer::from_vec(output.indents),
+        },
+        None => ReaderDisplay { text: Buffer::error(1), indents: Buffer::error(1) },
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hsda_reader_page_ends(lines: *const f64, count: usize,
+    length: u32, height: f64, heading: f64) -> Buffer<u32> {
+    Buffer::from_vec(hsda_text_core::reader::page_ends(borrowed(lines, count), length, height, heading))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn hsda_reader_scroll_offsets(lines: *const f64, count: usize,
+    indents: *const u32, indent_len: usize) -> Buffer<u32> {
+    Buffer::from_vec(hsda_text_core::reader::scroll_offsets(borrowed(lines, count), borrowed(indents, indent_len)))
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn hsda_reader_indent(input: *const u16, len: usize, hidden: usize) -> ReaderDisplay {

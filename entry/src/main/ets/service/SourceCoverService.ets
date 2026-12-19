@@ -17,7 +17,7 @@ export class SourceCoverService {
   static isEncoded(raw: string): boolean { return SourceCoverUrl.isEncoded(raw); }
 
   /** 页面/书卡重建直接复用已物化文件，缓存被清理时才重新加载。 */
-  static cached(raw: string): string {
+  static displayPath(raw: string): string {
     const revision = LocalRuleSourceRepository.getCoverRevision();
     if (SourceCoverService.cacheRevision !== revision) {
       SourceCoverService.resolved.clear();
@@ -27,12 +27,16 @@ export class SourceCoverService {
     }
     const path = SourceCoverService.resolved.get(raw);
     if (path === undefined) return '';
+    SourceCoverService.resolved.delete(raw);
+    SourceCoverService.resolved.set(raw, path);
+    return path;
+  }
+
+  static cached(raw: string): string {
+    const path = SourceCoverService.displayPath(raw);
+    if (!path) return '';
     try {
-      if (fs.accessSync(path.replace(/^file:\/\//, ''))) {
-        SourceCoverService.resolved.delete(raw);
-        SourceCoverService.resolved.set(raw, path);
-        return path;
-      }
+      if (fs.accessSync(path.replace(/^file:\/\//, ''))) return path;
     } catch (_error) {}
     SourceCoverService.resolved.delete(raw);
     return '';

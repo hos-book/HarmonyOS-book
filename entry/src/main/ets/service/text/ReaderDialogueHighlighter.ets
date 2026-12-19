@@ -1,4 +1,5 @@
 import { ReaderDialogueRules } from '../../model/ReaderDialogueRules';
+import { dialogueOffsets } from 'libhsda_core.so';
 
 export class ReaderDialogueRange {
   start: number;
@@ -10,24 +11,11 @@ export class ReaderDialogueRange {
 export class ReaderDialogueHighlighter {
   static ranges(text: string, quotePairs: string = ReaderDialogueRules.DEFAULT): ReaderDialogueRange[] {
     const result: ReaderDialogueRange[] = [];
-    const pairs = ReaderDialogueRules.normalize(quotePairs).split('\n').filter((pair: string): boolean => pair.length === 2);
+    const pairs = ReaderDialogueRules.normalize(quotePairs).split('\n').join('');
     if (pairs.length === 0) return result;
-    const closings: Map<string, string> = new Map();
-    for (const pair of pairs) closings.set(pair.charAt(0), pair.charAt(1));
-    let start: number = -1;
-    let closing: string = '';
-    for (let index = 0; index < text.length; index++) {
-      const char: string = text.charAt(index);
-      if (start >= 0) {
-        if (char === closing) {
-          result.push(new ReaderDialogueRange(start, index + 1));
-          start = -1;
-          closing = '';
-        }
-      } else if (closings.has(char)) {
-        start = index;
-        closing = closings.get(char) ?? '';
-      }
+    const offsets = new Uint32Array(dialogueOffsets(text, pairs));
+    for (let index = 0; index < offsets.length; index += 2) {
+      result.push(new ReaderDialogueRange(offsets[index], offsets[index + 1]));
     }
     return result;
   }

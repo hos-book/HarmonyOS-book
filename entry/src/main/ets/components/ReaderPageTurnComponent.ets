@@ -200,9 +200,13 @@ export struct ReaderPageTurnComponent {
     this.canvasReady = false;
   }
 
+  private usesPaperImage(): boolean {
+    return this.mode === PageTurnMode.Cover || (this.mode === PageTurnMode.Slide && !this.spread);
+  }
+
   private canWarmSnapshot(): boolean {
     return this.foreground && this.canvasReady && this.prewarmSnapshot &&
-      (this.mode === PageTurnMode.Cover || this.mode === PageTurnMode.Simulation) && !this.selectionActive && this.pageWidth > 0 && this.pageHeight > 0;
+      (this.usesPaperImage() || this.mode === PageTurnMode.Simulation) && !this.selectionActive && this.pageWidth > 0 && this.pageHeight > 0;
   }
 
   private snapshotKey(): string {
@@ -245,7 +249,7 @@ export struct ReaderPageTurnComponent {
         this.warmSnapshot = bitmap;
         this.warmKey = key;
         // 静止时就在正文下方挂载 Image，首次拖动只换层级和位移。
-        if (this.mode === PageTurnMode.Cover) this.coverSnapshot = bitmap;
+        if (this.usesPaperImage()) this.coverSnapshot = bitmap;
       }
     } catch (_error) { /* 预热失败时由本次翻页正常截图。 */ }
     finally {
@@ -334,7 +338,8 @@ export struct ReaderPageTurnComponent {
     if (this.settleTimer >= 0) clearTimeout(this.settleTimer);
     this.settleTimer = -1;
     // 仿真全程只使用 Canvas 纸面，避免 Canvas 撤去后露出仍持有旧图的 Image。
-    if (this.mode === PageTurnMode.Simulation) this.drawFrame(commit ? 1 : 0);
+    const end = commit ? 1 : 0;
+    if (this.mode === PageTurnMode.Simulation && this.renderedProgress !== end) this.drawFrame(end);
     const trace = PerformanceTrace.begin('ReaderTurn.Commit');
     try { await this.onComplete(commit); }
     catch (e) {
@@ -359,10 +364,10 @@ export struct ReaderPageTurnComponent {
           // 最后一个 Canvas 帧仍可能引用纹理，交给渲染线程消费后再关闭。
           setTimeout((): void => texture?.close(), 100);
         }
-        if (this.mode !== PageTurnMode.Cover || this.spread) this.drawRestingSpine();
+        if (!this.usesPaperImage() || this.spread) this.drawRestingSpine();
         this.releaseSnapshot();
         // 先提交父页面的位置及截图移除，避免截到旧页或被迟到的 revision 撤销。
-        if (this.canvasReady && (this.mode === PageTurnMode.Cover ||
+        if (this.canvasReady && (this.usesPaperImage() ||
           (this.nativePagePreview && this.mode !== PageTurnMode.Simulation && this.pendingTurns.length > 0))) {
           await this.pageFrame(100);
         }
@@ -371,7 +376,7 @@ export struct ReaderPageTurnComponent {
           this.onActiveChanged(false);
           this.startPendingTurn();
           // 原生覆盖翻页已等待正文布局，立即预热以衔接连续手势。
-          this.scheduleWarmSnapshot(this.nativePagePreview && this.mode === PageTurnMode.Cover ? 0 : 300);
+          this.scheduleWarmSnapshot(this.nativePagePreview && this.usesPaperImage() ? 0 : 300);
         }
       }
     }
@@ -449,6 +454,11 @@ export struct ReaderPageTurnComponent {
     // 点击反馈先于截图、跨章加载和动画；拖动则等确认翻页再反馈。
     if (tap) this.onTurnFeedback(forward);
     try {
+      // 无动画手势在松手确认后直接交接正文。
+      if (!tap && this.nativePagePreview && this.mode === PageTurnMode.None) {
+        this.phase = 'dragging';
+        return;
+      }
       // 连点积压时中间页直接交接，最后一次点击保留翻页动画。
       if (tap && (this.mode === PageTurnMode.None || (this.nativePagePreview && this.pendingTurns.length > 0))) {
         const prepared = await this.preparePage(forward);
@@ -456,15 +466,15 @@ export struct ReaderPageTurnComponent {
         await this.finishTurn(prepared, ticket);
         return;
       }
-      const nativeCover = this.nativePagePreview && this.mode === PageTurnMode.Cover;
-      const warm = nativeCover ? this.takeWarmSnapshot() : null;
+      const nativePaper = this.nativePagePreview && this.usesPaperImage();
+      const warm = nativePaper ? this.takeWarmSnapshot() : null;
       const bitmap = warm ?? await this.acquireSnapshot();
       if (ticket !== this.serial) {
         bitmap.release().catch((): void => {});
         return;
       }
       this.snapshot = bitmap;
-      if (this.mode === PageTurnMode.Cover) {
+      if (this.usesPaperImage()) {
         this.coverOffset = 0;
         this.coverSnapshot = bitmap;
         this.coverRaised = true;
@@ -475,7 +485,7 @@ export struct ReaderPageTurnComponent {
       this.drawFrame(0);
       // 纯文字仿真在同一帧提交原页 Canvas 和正文预览，随后等待目标页布局与渲染。
       let textSimulation = this.nativePagePreview && this.mode === PageTurnMode.Simulation && !this.stableSurface;
-      if (!nativeCover && !textSimulation) await this.pageFrame();
+      if (!nativePaper && !textSimulation) await this.pageFrame();
       if (ticket !== this.serial) return;
       prepareStarted = true;
       const beforeImagePreview = textSimulation ? (): Promise<void> => {
@@ -490,7 +500,7 @@ export struct ReaderPageTurnComponent {
         else this.cancelTurn();
         return;
       }
-      if (!nativeCover) await this.pageFrame(32, textSimulation);
+      if (!nativePaper) await this.pageFrame(32, textSimulation);
       if (ticket !== this.serial) return;
       if (comicReturn || (!this.liveImagePreview && this.stableTurn)) {
         const target = comicReturn ? await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
@@ -506,7 +516,7 @@ export struct ReaderPageTurnComponent {
       this.phase = 'dragging';
       // 覆盖快划从最新手势位置接续，仿真从已显示的卷页位置接续。
       if (this.released) {
-        if (nativeCover && !tap) this.drawFrame(this.progress);
+        if (nativePaper && !tap) this.drawFrame(this.progress);
         this.settle(this.commitOnRelease);
       } else this.drawFrame(this.progress);
     } catch (e) {
@@ -574,10 +584,10 @@ export struct ReaderPageTurnComponent {
   }
 
   private async captureFreshPage(front: image.PixelMap, ticket: number): Promise<image.PixelMap> {
-    let source: Uint8Array[] = [];
-    try { source = await this.sampleBody(front); } catch (_error) {}
+    const sampling = this.sampleBody(front).catch((): Uint8Array[] => []);
     for (let attempt = 0; attempt <= 2; attempt++) {
       const target = await this.capturePage();
+      const source = await sampling;
       if (ticket !== this.serial || source.length === 0) return target;
       let same = false;
       try { same = this.sameBody(source, await this.sampleBody(target)); } catch (_error) {}
@@ -718,9 +728,9 @@ export struct ReaderPageTurnComponent {
     // 折线移动一份，反折纸边移动两份；仿真进度以两倍页宽为完整行程。
     this.progress = Math.max(0, Math.min(1, distance / this.panTravel(size)));
     this.verticalDrag = event.offsetY;
-    if (render && this.phase === 'dragging') {
+    if (render && this.phase === 'dragging' && this.mode !== PageTurnMode.None) {
       // Image 的位移由 ArkUI 合并提交；再排帧会让手指位置多等待一轮 VSync。
-      if (this.mode === PageTurnMode.Cover) this.drawFrame(this.progress);
+      if (this.usesPaperImage()) this.drawFrame(this.progress);
       else this.scheduleFrame();
     }
   }
@@ -786,7 +796,13 @@ export struct ReaderPageTurnComponent {
     else if (action === 1 && this.phase === 'idle') this.onCenterTap();
   }
 
-  private settle(commit: boolean): void {
+  private async settle(commit: boolean): Promise<void> {
+    if (commit && this.nativePagePreview && this.mode === PageTurnMode.None) {
+      const ticket = this.serial;
+      this.phase = 'preparing';
+      commit = await this.preparePage(this.forward);
+      if (ticket !== this.serial) return;
+    }
     if (commit && this.feedbackOnConfirm) {
       this.feedbackOnConfirm = false;
       this.onTurnFeedback(this.forward);
@@ -884,7 +900,7 @@ export struct ReaderPageTurnComponent {
     const p = this.mode === PageTurnMode.None ? 0 : Math.max(0, Math.min(1, value));
     this.renderedProgress = p;
     this.renderedVertical = this.verticalDrag;
-    if (this.mode === PageTurnMode.Cover) {
+    if (this.usesPaperImage()) {
       this.coverOffset = (this.forward ? -1 : 1) * w * p;
       return;
     }

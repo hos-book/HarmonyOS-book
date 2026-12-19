@@ -1,4 +1,26 @@
 // Import upstream cores. UI, account, database and app configuration stay local.
+if (process.argv.includes('--toc-anchors')) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const target = path.join(__dirname, '../entry/src/main/ets/service/rulesource/light/upstream/core/rule/RuleExecutionService.ts');
+  fs.writeFileSync(target, withTocAnchors(fs.readFileSync(target, 'utf8')));
+  return;
+}
+
+function withTocAnchors(text) {
+  if (text.includes('import { LightTocAnchors }')) return text;
+  return "import { LightTocAnchors } from '../../../LightTocAnchors';\n" + text
+    .replace('      let lastFrameYieldAt = Date.now();',
+      '      const tocAnchors = LightTocAnchors.forRules(request, itemChunkSize);\n      let lastFrameYieldAt = Date.now();')
+    .replace('        const itemValues: Record<string, string> = {};',
+      '        const anchor = tocAnchors?.read(itemIndex);\n        const itemValues: Record<string, string> = {};')
+    .replace('          if (jsValues !== undefined) {',
+      `          if (anchor) {
+            itemValues[field.name] = field.name === 'chapterName' ? anchor.title :
+              field.name === 'chapterUrl' ? anchor.url : '';
+          } else if (jsValues !== undefined) {`);
+}
+
 if (process.argv.includes('--verification-page')) {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -127,6 +149,7 @@ function adapt(name, text) {
   if (name === 'core/nativesource/NativeExpr.ts') text = require('./light-native-library-cache.cjs')(text);
   text = require('./light-native-expression-isolation.cjs')(name, text);
   text = require('./light-native-selector-batch.cjs')(name, text);
+  if (name === 'core/rule/RuleExecutionService.ts') text = withTocAnchors(text);
   text = require('./light-source-health.cjs')(name, text);
   text = require('./light-verification-page.cjs')(name, text);
   if (name === 'core/rule/AnalyzeRule.ts') {

@@ -127,6 +127,7 @@ const HOME_REFRESH_TRIGGER_DISTANCE: number = 96;
 const HOME_REFRESH_PULL_DOWN_RATIO: number = 0.5;
 // 临界阻尼不回弹；连续反向切换由原生弹簧继承当前速度。
 const HOME_CAROUSEL_TRANSITION_CURVE = curves.springMotion(0.32, 1);
+const HOME_CAROUSEL_COLLAPSE_CURVE = curves.cubicBezierCurve(0.33, 0, 0.25, 1);
 const HOME_CONTENT_TRANSITION_DURATION: number = 360;
 const HOME_CAROUSEL_SCROLL_FADE_DISTANCE: number = 64;
 const COLLAPSED_SEARCH_SIZE: number = 42;
@@ -305,6 +306,7 @@ struct HomeLoadingSkeleton {
 export struct HomePage {
   @Param visible: boolean = true;
   @Param active: boolean = true;
+  @Param tabSliding: boolean = false;
   @Event onImportLocal: () => void = () => {};
   private homeAlive: boolean = false;
   private sourceReloadPending: boolean = false;
@@ -312,7 +314,11 @@ export struct HomePage {
   private pendingHomePreserve: boolean = false;
 
   @Computed
-  get homeActive(): boolean { return this.visible && this.active; }
+  get homeActive(): boolean {
+    // 首次进入直接加载；已有书单在横移期间沿用离屏时的内容合并机制。
+    return this.visible && this.active &&
+      !(this.tabSliding && (this.rankingMode || this.homeBlocks.length > 0 || this.categoryBooks.length > 0));
+  }
   @Local appBackgrounds: AppBackgroundService = AppBackgroundService.instance;
   @Param bottomTabInset: number = 0;
   @Param miniPlayerVisible: boolean = false;
@@ -349,7 +355,7 @@ export struct HomePage {
   private homeSourceMenuData: HomeRecommendationDataSource<LocalRuleSource> = new HomeRecommendationDataSource();
   private homeSourceMenuScroller: Scroller = new Scroller();
   @Local favoriteIds: string[] = [];
-  @Local savingFavorite: boolean = false;
+  private savingFavorite: boolean = false;
   private favoritesChangedHandler: () => void = (): void => { this.loadFavorites(); };
   @Local homeCategories: HomeSourceCategory[] = [];
   @Local homeFilters: LocalRuleControl[] = [];
@@ -502,7 +508,6 @@ export struct HomePage {
         await DataService.upsertCachedBook(cached ?? book);
       }
       await PreferenceService.toggleFavorite(book.id);
-      await this.loadFavorites();
     } catch (_error) {
       this.showHomeSourceToast($r('app.string.home_favorite_failed'));
     } finally {
@@ -533,7 +538,7 @@ export struct HomePage {
     this.loadHomeBlocks();
   }
 
-  @Monitor('visible', 'active')
+  @Monitor('visible', 'active', 'tabSliding')
   private onHomeActivityChanged(): void {
     if (!this.homeAlive || !this.homeActive) return;
     if (this.sourceReloadPending || this.lastSourceRevision !== SourceDataService.getInvalidationCounter()) {
@@ -791,7 +796,13 @@ export struct HomePage {
     this.scrollContentToTop();
     this.revealCategoryTab(index, true);
     this.animateCarouselExpansion(index === -1 ? 1 : 0);
-    this.animateContentEntrance();
+    // 分类等首批书目就绪后再入场，加载提示直接显示。
+    if (index === -1) {
+      this.animateContentEntrance();
+    } else {
+      this.cancelContentEntrance();
+      this.contentEntered = true;
+    }
   }
 
   private cancelCarouselAnimation(): void {
@@ -832,11 +843,15 @@ export struct HomePage {
 
   private startCarouselAnimation(target: number, serial: number): void {
     this.getUIContext().animateTo({
-      curve: HOME_CAROUSEL_TRANSITION_CURVE,
+      duration: 280,
+      curve: target === 0 ? HOME_CAROUSEL_COLLAPSE_CURVE : HOME_CAROUSEL_TRANSITION_CURVE,
       onFinish: (): void => {
         if (serial !== this.carouselAnimationSerial) return;
         this.carouselLayoutExpansion = target;
         this.carouselTransitioning = false;
+        if (target === 0 && this.categoryBooks.length > 0) {
+          this.prefetchCategoryCovers(this.categoryBooks);
+        }
       }
     }, (): void => {
       this.carouselExpansion = target;
@@ -961,7 +976,7 @@ export struct HomePage {
     this.categoryHasMore = true;
     this.categoryNextUrl = category.url;
     this.categoryNextPage = 1;
-    await this.loadCategoryPage(false, !forceReload);
+    await this.loadCategoryPage(false, !forceReload && !this.carouselTransitioning);
   }
 
   private async loadCategoryPage(append: boolean, animateEntrance: boolean = false): Promise<void> {
@@ -995,8 +1010,7 @@ export struct HomePage {
       this.categoryNextPage = page.nextPage ?? (pageNumber + 1);
       this.categoryHasMore = page.nextUrl.length > 0 && newBooks.length > 0;
       if (this.categoryBooks.length === 0) this.categoryError = $r('app.string.home_source_empty');
-      CoverPrefetcher.prefetchMany(newBooks.map((book: Book): string => book.cover)
-        .filter((cover: string): boolean => cover.startsWith('http')), 16);
+      if (!this.carouselCollapsing) this.prefetchCategoryCovers(newBooks);
     } catch (error) {
       if (generation !== this.homeGen) return;
       this.categoryError = append ? $r('app.string.home_category_more_failed') :
@@ -1005,6 +1019,11 @@ export struct HomePage {
     } finally {
       if (generation === this.homeGen) this.categoryLoading = false;
     }
+  }
+
+  private prefetchCategoryCovers(books: Book[]): void {
+    CoverPrefetcher.prefetchMany(books.map((book: Book): string => book.cover)
+      .filter((cover: string): boolean => cover.startsWith('http')), 16);
   }
 
   /** 通过 URL 切换分类 */
@@ -1233,8 +1252,18 @@ export struct HomePage {
   }
 
   @Computed
+  get carouselCollapsing(): boolean {
+    return this.carouselTransitioning && this.selectedCategoryIndex >= 0;
+  }
+
+  @Computed
   get carouselPanelHeight(): number {
     return this.carouselLayoutExpansion * this.carouselFullHeight;
+  }
+
+  @Computed
+  get searchRowOffset(): number {
+    return this.rankingMode ? 0 : Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset);
   }
 
   @Computed
@@ -1623,7 +1652,7 @@ export struct HomePage {
         .padding({ left: AppSpace.Sm, right: AppSpace.Sm })
         .borderRadius(AppRadius.Pill)
         .backgroundColor(Color.Transparent)
-        .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveClean))
+        .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveThin))
         .enabled(!this.savingHomeSource)
         .accessibilityDescription($r('app.string.home_source_setting'))
         .onClick((): void => {
@@ -1641,9 +1670,9 @@ export struct HomePage {
     .backgroundColor(Color.Transparent)
     // 原生显隐只负责收起标题区域；自定义搜索内容同步移动，避免到阈值才原地消失。
     // 全网榜单由 RankingHomePage 的滚动容器统一控制搜索前景。
-    .translate({ y: this.rankingMode ? 0 : -Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset) })
-    .opacity(this.rankingMode ? 1 : Math.max(0, Math.min(1, (SEARCH_FIELD_ROW_HEIGHT - this.headerScrollOffset) / 24)))
-    .visibility(!this.rankingMode && this.headerScrollOffset >= SEARCH_FIELD_ROW_HEIGHT - 0.5
+    .translate({ y: -this.searchRowOffset })
+    .opacity(Math.min(1, (SEARCH_FIELD_ROW_HEIGHT - this.searchRowOffset) / 24))
+    .visibility(this.searchRowOffset >= SEARCH_FIELD_ROW_HEIGHT - 0.5
       ? Visibility.Hidden : Visibility.Visible)
   }
 
@@ -1694,6 +1723,7 @@ export struct HomePage {
         InfinityLoadingIndicator({ indicatorSize: 28 })
       } else if (this.rankingMode) {
         RankingHomePage({ visible: this.visible, active: this.homeActive, bottomTabInset: this.bottomTabInset,
+          tabSliding: this.tabSliding,
           customBackground: this.hasAppBackground(),
           headerBuilder: (): void => this.buildSearchTitleBar(), sourceRevision: this.rankingRevision,
           onImportLocal: this.onImportLocal,
@@ -1756,7 +1786,8 @@ export struct HomePage {
           .width('100%')
           .height('100%')
           .scrollBar(BarState.Off)
-          .enableScrollInteraction(!this.carouselTransitioning)
+          // 推荐展开时滚动占位已就绪，手势可直接接续动画。
+          .enableScrollInteraction(this.selectedCategoryIndex === -1 || !this.carouselTransitioning)
           .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
           .clip(false)
           .onDidScroll((_x: number, y: number, state: ScrollState): void => {
@@ -1847,6 +1878,9 @@ export struct HomePage {
           this.buildHomeContent(true)
           this.buildHomeContent(false)
         }
+        // 分组只包含书单，搜索栏和分类胶囊继续采样横移中的正文。
+        .renderGroup(this.tabSliding && this.contentEntered && !this.isRefreshing &&
+          (this.selectedCategoryIndex === -1 ? this.homeBlocks.length > 0 : this.categoryBooks.length > 0))
         .width('100%')
         .height(Math.max(1, this.contentHeight - this.topSafeVp - CATEGORY_NAV_ROW_HEIGHT))
         .clip(false)
@@ -1890,7 +1924,7 @@ export struct HomePage {
 
   @Builder
   buildHomeContent(recommendations: boolean) {
-    if (!recommendations && !this.categoryListMode && this.categoryBooks.length > 0) {
+    if (!recommendations && !this.carouselCollapsing && !this.categoryListMode && this.categoryBooks.length > 0) {
       this.buildCategoryWaterFlow()
     } else {
       this.buildHomeList(recommendations)
@@ -1974,163 +2008,160 @@ export struct HomePage {
   @Builder
   buildHomeList(recommendations: boolean) {
     List({ scroller: recommendations ? this.recommendationScroller : this.contentScroller }) {
-      ListItemGroup() {
-        // 第2~N项：分类总览、推荐板块或分类书单。
-        if (recommendations) {
-          if (this.loadingHome && this.homeBlocks.length === 0) {
+      // 板块和书目行直接交给 List，按条目预布局。
+      if (recommendations) {
+        if (this.loadingHome && this.homeBlocks.length === 0) {
+          ListItem() {
+            HomeLoadingSkeleton({ showCarousel: false })
+          }
+        } else if (this.homeBlocks.length > 0) {
+          LazyForEach(this.homeBlockDataSource, (block: HomeBlockSection, idx: number) => {
             ListItem() {
-              HomeLoadingSkeleton({ showCarousel: false })
+              this.buildHomeBlock(block, idx)
             }
-          } else if (this.homeBlocks.length > 0) {
-            LazyForEach(this.homeBlockDataSource, (block: HomeBlockSection, idx: number) => {
+            .margin({ bottom: AppSpace.Sm })
+          }, (block: HomeBlockSection) => `${block.sourceUrl}#${block.moreUrl}#${block.title}`)
+          if (this.moreRecommendations.length > 0 || this.moreRecommendationsLoading || this.moreRecommendationsFailed) {
+            ListItem() {
+              Text($r('app.string.home_more_recommendations'))
+                .fontSize(AppFont.Title)
+                .fontWeight(FontWeight.Bold)
+                .fontColor(AppTheme.TextPrimary)
+                .width('100%')
+                .padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Md, bottom: AppSpace.Sm })
+            }
+            LazyForEach(this.moreRecommendationDataSource, (rowBooks: SearchResult[]) => {
               ListItem() {
-                this.buildHomeBlock(block, idx)
-              }
-              .margin({ bottom: AppSpace.Sm })
-            }, (block: HomeBlockSection) => `${block.sourceUrl}#${block.moreUrl}#${block.title}`)
-            if (this.moreRecommendations.length > 0 || this.moreRecommendationsLoading || this.moreRecommendationsFailed) {
-              ListItem() {
-                Text($r('app.string.home_more_recommendations'))
-                  .fontSize(AppFont.Title)
-                  .fontWeight(FontWeight.Bold)
-                  .fontColor(AppTheme.TextPrimary)
-                  .width('100%')
-                  .padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Md, bottom: AppSpace.Sm })
-              }
-              LazyForEach(this.moreRecommendationDataSource, (rowBooks: SearchResult[]) => {
-                ListItem() {
-                  Row({ space: AppSpace.Md }) {
-                    ForEach(rowBooks, (book: SearchResult) => {
-                      Column() {
-                        HomeBookRow({
-                          result: book,
-                          detailed: true,
-                          onOpen: (result: SearchResult, nodeId: string, radius: number): void => {
-                            this.openCoverBook(result, nodeId, radius);
-                          }
-                        })
-                      }.layoutWeight(1)
-                    }, (book: SearchResult) => `${book.sourceUrl}#${book.bookUrl}`)
-                    if (rowBooks.length < this.moreRecommendationColumns) {
-                      Blank().layoutWeight(1)
-                    }
+                Row({ space: AppSpace.Md }) {
+                  ForEach(rowBooks, (book: SearchResult) => {
+                    Column() {
+                      HomeBookRow({
+                        result: book,
+                        detailed: true,
+                        onOpen: (result: SearchResult, nodeId: string, radius: number): void => {
+                          this.openCoverBook(result, nodeId, radius);
+                        }
+                      })
+                    }.layoutWeight(1)
+                  }, (book: SearchResult) => `${book.sourceUrl}#${book.bookUrl}`)
+                  if (rowBooks.length < this.moreRecommendationColumns) {
+                    Blank().layoutWeight(1)
                   }
-                  .width('100%')
-                  .alignItems(VerticalAlign.Top)
-                  .padding({ left: AppSpace.Md, right: AppSpace.Md })
-                }.margin({ bottom: AppSpace.Sm })
-              }, (rowBooks: SearchResult[]) => this.moreRecommendationRowKey(rowBooks))
-              if (this.moreRecommendationsLoading || this.moreRecommendationsFailed) {
-                ListItem() {
-                  Row({ space: AppSpace.Xs }) {
-                    if (this.moreRecommendationsLoading) {
-                      InfinityLoadingIndicator({ indicatorSize: 24 })
-                    }
-                    Text(this.moreRecommendationsLoading ? $r('app.string.common_content_loading') :
-                      $r('app.string.home_more_recommendations_failed'))
-                      .fontSize(AppFont.Caption)
-                      .fontColor(AppTheme.TextSecondary)
-                  }
-                  .width('100%').height(48).justifyContent(FlexAlign.Center)
-                  .onClick((): void => {
-                    if (!this.loadingHome && this.moreRecommendationsFailed) this.loadHomeBlocks(true, true);
-                  })
                 }
+                .width('100%')
+                .alignItems(VerticalAlign.Top)
+                .padding({ left: AppSpace.Md, right: AppSpace.Md })
+              }.margin({ bottom: AppSpace.Sm })
+            }, (rowBooks: SearchResult[]) => this.moreRecommendationRowKey(rowBooks))
+            if (this.moreRecommendationsLoading || this.moreRecommendationsFailed) {
+              ListItem() {
+                Row({ space: AppSpace.Xs }) {
+                  if (this.moreRecommendationsLoading) {
+                    InfinityLoadingIndicator({ indicatorSize: 24 })
+                  }
+                  Text(this.moreRecommendationsLoading ? $r('app.string.common_content_loading') :
+                    $r('app.string.home_more_recommendations_failed'))
+                    .fontSize(AppFont.Caption)
+                    .fontColor(AppTheme.TextSecondary)
+                }
+                .width('100%').height(48).justifyContent(FlexAlign.Center)
+                .onClick((): void => {
+                  if (!this.loadingHome && this.moreRecommendationsFailed) this.loadHomeBlocks(true, true);
+                })
               }
             }
-          } else {
-            ListItem() {
-              Column() {
-                ThemeIconComponent({ role: ThemeIconRole.Search, symbol: $r('sys.symbol.magnifyingglass'),
-                  iconSize: 48, tint: AppTheme.TextTertiary })
-                Text(HomeSourceService.isSupportedChannel(this.selectedHomeChannel) ?
-                  $r('app.string.search_placeholder') : this.selectedHomeChannel)
-                  .fontSize(AppFont.Body)
-                  .fontColor(AppTheme.TextTertiary)
-                  .margin({ top: AppSpace.Md })
-                Text(this.homeError || $r('app.string.home_source_empty'))
-                  .fontSize(AppFont.Caption)
-                  .fontColor(AppTheme.TextTertiary)
-                  .margin({ top: AppSpace.Xs })
-              }
-              .width('100%')
-              .height(300)
-              .justifyContent(FlexAlign.Center)
-              .onClick(() => {
-                if (HomeSourceService.isSupportedChannel(this.selectedHomeChannel)) this.onSearchTap();
-              })
-            }
           }
-        } else if (this.categoryLoading && this.categoryBooks.length === 0) {
+        } else {
           ListItem() {
             Column() {
-              InfinityLoadingIndicator({ indicatorSize: 40 })
-              Text($r('app.string.common_content_loading'))
-                .fontSize(AppFont.Body)
-                .fontColor(AppTheme.TextTertiary)
-                .margin({ top: AppSpace.Sm })
-            }
-            .width('100%')
-            .height(300)
-            .justifyContent(FlexAlign.Center)
-          }
-        } else if (this.categoryError && this.categoryBooks.length === 0) {
-          ListItem() {
-            Column() {
-              SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
-                .fontSize(48)
-                .fontColor([AppTheme.TextTertiary])
-              Text(this.categoryError)
+              ThemeIconComponent({ role: ThemeIconRole.Search, symbol: $r('sys.symbol.magnifyingglass'),
+                iconSize: 48, tint: AppTheme.TextTertiary })
+              Text(HomeSourceService.isSupportedChannel(this.selectedHomeChannel) ?
+                $r('app.string.search_placeholder') : this.selectedHomeChannel)
                 .fontSize(AppFont.Body)
                 .fontColor(AppTheme.TextTertiary)
                 .margin({ top: AppSpace.Md })
+              Text(this.homeError || $r('app.string.home_source_empty'))
+                .fontSize(AppFont.Caption)
+                .fontColor(AppTheme.TextTertiary)
+                .margin({ top: AppSpace.Xs })
             }
             .width('100%')
             .height(300)
             .justifyContent(FlexAlign.Center)
-          }
-        } else if (this.categoryBooks.length > 0) {
-          LazyForEach(this.categoryDS, (book: Book) => {
-            ListItem() {
-              Column() {
-                BrowseBookRow({ book: book, onTap: () => this.openBook(book) })
-              }
-              .width('100%')
-              .padding({ left: AppSpace.Md, right: AppSpace.Md })
-            }
-            .margin({ bottom: AppSpace.Md })
-          }, (book: Book) => book.id)
-          if (this.categoryBooks.length > 0 || this.categoryLoading || this.categoryHasMore || this.categoryError) {
-            ListItem() {
-              this.buildCategoryPagination()
-            }
+            .onClick(() => {
+              if (HomeSourceService.isSupportedChannel(this.selectedHomeChannel)) this.onSearchTap();
+            })
           }
         }
-
-        // 底部留白避开浮动 Tab + MiniPlayer。
+      } else if (this.categoryLoading && this.categoryBooks.length === 0 && !this.carouselCollapsing) {
         ListItem() {
-          Column().height(WindowUtils.getFloatingTabBottomVp(this.bottomSafeVp) + AppSpace.Lg)
+          Column() {
+            InfinityLoadingIndicator({ indicatorSize: 40 })
+            Text($r('app.string.common_content_loading'))
+              .fontSize(AppFont.Body)
+              .fontColor(AppTheme.TextTertiary)
+              .margin({ top: AppSpace.Sm })
+          }
+          .width('100%')
+          .height(300)
+          .justifyContent(FlexAlign.Center)
         }
+      } else if (this.categoryError && this.categoryBooks.length === 0 && !this.carouselCollapsing) {
+        ListItem() {
+          Column() {
+            SymbolGlyph($r('sys.symbol.exclamationmark_circle'))
+              .fontSize(48)
+              .fontColor([AppTheme.TextTertiary])
+            Text(this.categoryError)
+              .fontSize(AppFont.Body)
+              .fontColor(AppTheme.TextTertiary)
+              .margin({ top: AppSpace.Md })
+          }
+          .width('100%')
+          .height(300)
+          .justifyContent(FlexAlign.Center)
+        }
+      } else if (this.categoryBooks.length > 0 && !this.carouselCollapsing) {
+        LazyForEach(this.categoryDS, (book: Book) => {
+          ListItem() {
+            Column() {
+              BrowseBookRow({ book: book, onTap: () => this.openBook(book) })
+            }
+            .width('100%')
+            .padding({ left: AppSpace.Md, right: AppSpace.Md })
+          }
+          .margin({ bottom: AppSpace.Md })
+        }, (book: Book) => book.id)
+        if (this.categoryBooks.length > 0 || this.categoryLoading || this.categoryHasMore || this.categoryError) {
+          ListItem() {
+            this.buildCategoryPagination()
+          }
+        }
+      }
+
+      // 底部留白避开浮动 Tab + MiniPlayer。
+      ListItem() {
+        Column().height(WindowUtils.getFloatingTabBottomVp(this.bottomSafeVp) + AppSpace.Lg)
       }
     }
     .width('100%')
     .height(Math.max(1, this.contentHeight - this.topSafeVp - CATEGORY_NAV_ROW_HEIGHT))
     .listDirection(Axis.Vertical)
-    .enableScrollInteraction(!this.carouselTransitioning)
+    .enableScrollInteraction(recommendations || !this.carouselTransitioning)
     .nestedScroll({
       scrollForward: NestedScrollMode.PARENT_FIRST,
       scrollBackward: NestedScrollMode.SELF_FIRST
     })
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-    .cachedCount(recommendations ? 1 : 5)
-    .onDidScroll((offset: number, state: ScrollState): void => this.onContentScroll(offset, state))
-    .onScrollFrameBegin((offset: number, state: ScrollState) => {
+    .cachedCount(recommendations ? 2 : 5)
+    .onDidScroll((offset: number, state: ScrollState): void => {
+      this.onContentScroll(offset, state);
       if (!recommendations && this.selectedCategoryIndex >= 0 && !this.categoryLoading &&
         state === ScrollState.Scroll && offset > 0) {
         this.categoryLoadOnReachEnd = true;
       }
-      return { offsetRemain: offset };
     })
     .onReachEnd(() => {
       if (!recommendations && this.selectedCategoryIndex >= 0 && this.categoryBooks.length > 0 &&
@@ -2139,10 +2170,12 @@ export struct HomePage {
       }
     })
     .translate({ y: this.refreshPullOffset + (this.contentEntered ? 0 : 12) })
-    .opacity(this.contentEntered ? 1 : 0)
+    // 收起期间沿用推荐书单，分类首屏在位移结束后接替。
+    .opacity(recommendations && this.carouselCollapsing ? this.carouselExpansion : (this.contentEntered ? 1 : 0))
     .clip(false)
     .backgroundColor(Color.Transparent)
-    .visibility(recommendations === (this.selectedCategoryIndex === -1) ? Visibility.Visible : Visibility.Hidden)
+    .visibility(recommendations === (this.selectedCategoryIndex === -1 || this.carouselCollapsing)
+      ? Visibility.Visible : Visibility.Hidden)
     .enabled(recommendations === (this.selectedCategoryIndex === -1))
   }
 
@@ -2224,7 +2257,7 @@ export struct HomePage {
             HomeBookRow({
               result: rowBook, featured: true,
               showDivider: (rowIndex ?? 0) < pageBooks.length - 1,
-              favorite: this.isFeaturedFavorite(rowBook), savingFavorite: this.savingFavorite,
+              favorite: this.isFeaturedFavorite(rowBook),
               onOpen: (result: SearchResult, nodeId: string, radius: number): void => {
                 this.openCoverBook(result, nodeId, radius);
               },
@@ -2524,7 +2557,7 @@ export struct HomePage {
         }.padding({ left: AppSpace.Sm, right: AppSpace.Sm })
           .height(34).flexShrink(0).borderRadius(AppRadius.Pill)
           .backgroundColor(Color.Transparent)
-          .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveClean))
+          .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveThin))
           .enabled(!this.savingHomeFilter)
           .id('home-discovery-filter-button')
           .onClick((): void => this.toggleHomeFilterMenu())

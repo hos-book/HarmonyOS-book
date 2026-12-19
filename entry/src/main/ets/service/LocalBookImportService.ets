@@ -106,16 +106,43 @@ export class LocalBookImportService {
     const prefix = `HSDAEPUBIMAGE${index}X`;
     let marked = '';
     let start = 0;
+    const resources: string[] = [];
+    const pending = new Set<string>();
     let match = tags.exec(html);
     while (match !== null) {
-      marked += html.substring(start, match.index);
       const attr = /\s(?:src|(?:xlink:)?href)\s*=\s*["']([^"']+)["']/i.exec(match[0]);
-      let token = '';
+      let resource = '';
       if (attr !== null && !/^(?:[a-z]+:|\/\/)/i.test(attr[1])) {
+        resource = LocalBookHtmlText.decodeEntities(attr[1]).split('#')[0];
+        const key = handler.getResourcePath(index, resource);
+        if (key && !stats.imagePaths.has(key)) pending.add(resource);
+      }
+      resources.push(resource);
+      match = tags.exec(html);
+    }
+    const queue = Array.from(pending);
+    let cursor = 0;
+    let imageIndex = 0;
+    const batch = new Map<string, ArrayBuffer>();
+    tags.lastIndex = 0;
+    match = tags.exec(html);
+    while (match !== null) {
+      marked += html.substring(start, match.index);
+      const resource = resources[imageIndex++];
+      let token = '';
+      if (resource) {
         const imageStarted = Date.now();
         try {
-          const resource = LocalBookHtmlText.decodeEntities(attr[1]).split('#')[0];
-          const path = await LocalBookImportService.epubImage(context, handler, index, resource, directory, stats);
+          if (cursor < queue.length && queue[cursor] === resource) {
+            const buffers = await handler.getResourceBatch(index, queue.slice(cursor, cursor + 16));
+            batch.clear();
+            for (const buffer of buffers) {
+              batch.set(queue[cursor++], buffer ?? new ArrayBuffer(0));
+            }
+          }
+          const path = await LocalBookImportService.epubImage(context, handler, index, resource, directory, stats,
+            batch.get(resource));
+          batch.delete(resource);
           if (path) {
             token = `${prefix}${images.length}END`;
             images.push(LocalTextImage.token(path));
@@ -137,13 +164,14 @@ export class LocalBookImportService {
   }
 
   private static async epubImage(context: common.Context, handler: EpubParserService,
-    index: number, resource: string, directory: string, stats: EpubReadStats): Promise<string> {
+    index: number, resource: string, directory: string, stats: EpubReadStats,
+    prefetched?: ArrayBuffer): Promise<string> {
     // 按 ZIP 中解析后的完整路径去重：不同目录的同名图片不能互相覆盖。
     const key = handler.getResourcePath(index, resource);
     if (!key) return '';
     const saved = stats.imagePaths.get(key);
     if (saved !== undefined) { stats.imageReused++; return saved; }
-    const bytes = await handler.getResourceContent(index, resource);
+    const bytes = prefetched ?? await handler.getResourceContent(index, resource);
     if (stats.imageBytes + bytes.byteLength > LocalBookImportService.MAX_EPUB_EXPANDED_BYTES) {
       throw new Error('import_epub_images_limit');
     }

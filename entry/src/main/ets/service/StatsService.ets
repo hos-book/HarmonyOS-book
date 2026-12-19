@@ -253,7 +253,7 @@ export class StatsService {
       await StatsService.commitRecords(records);
     } finally {
       // 双存储暂时失败时增量仍在缓存，页面与重试落盘使用同一份数值。
-      emitter.emit(EVT_USAGE_STATS_UPDATED, { data: { day, bookId: book.bookId } });
+      emitter.emit(EVT_USAGE_STATS_UPDATED, { data: { day, bookId: book.bookId, seconds: delta } });
     }
   }
 

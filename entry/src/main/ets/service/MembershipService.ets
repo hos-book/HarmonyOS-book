@@ -12,7 +12,8 @@ import lazy { AudioSubtitleService } from './subtitle/AudioSubtitleService';
 import lazy { AVSessionService } from './AVSessionService';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { AppIconService } from './AppIconService';
-import { SubscriptionOrder, SubscriptionPayload, SubscriptionPolicy, SubscriptionStatus } from './membership/SubscriptionData';
+import { MembershipVerificationError, SubscriptionOrder, SubscriptionPayload, SubscriptionPolicy,
+  SubscriptionStatus } from './membership/SubscriptionData';
 import { SubscriptionVerifier } from './membership/SubscriptionVerifier';
 import { LifetimeOrder, LifetimePolicy } from './membership/LifetimeData';
 import { MembershipDisplaySnapshot } from '../model/MembershipDisplaySnapshot';
@@ -377,7 +378,8 @@ export class MembershipService {
 
   private async checkSandboxInner(context: common.UIAbilityContext): Promise<void> {
     this.allowSandbox = false;
-    if (context.applicationInfo.debug) {
+    // 实机混淆构建也可使用调试签名；沙箱资格由签名类型和华为 IAP 共同确认。
+    if (context.applicationInfo.appProvisionType === 'debug') {
       try { this.allowSandbox = await this.bounded(iap.isSandboxActivated(context)); } catch (_error) { /* 生产凭据仍可验签。 */ }
     }
     this.sandboxChecked = true;
@@ -411,22 +413,22 @@ export class MembershipService {
       });
       // 无购买记录时，实机 IAP 可能省略列表或返回 null；仅在查询成功后将空值视为空列表。
       const purchaseDataList: string[] = result.purchaseDataList ?? [];
-      if (!Array.isArray(purchaseDataList)) throw new Error('Invalid purchase list');
+      if (!Array.isArray(purchaseDataList)) throw new MembershipVerificationError('Invalid purchase list');
       if (context.applicationInfo.debug) {
         hilog.info(0x0000, 'MembershipService',
           'IAP query succeeded, type=%{public}d, query=%{public}d, count=%{public}d, absent=%{public}s',
           productType, type, purchaseDataList.length, String(result.purchaseDataList === undefined || result.purchaseDataList === null));
       }
-      if (purchaseDataList.length + payloads.length > 200) throw new Error('Too many subscription records');
+      if (purchaseDataList.length + payloads.length > 200) throw new MembershipVerificationError('Too many subscription records');
       for (const data of purchaseDataList) {
         payloads.push(data);
       }
       token = result.continuationToken || '';
       if (!token) return payloads;
-      if (seen.has(token)) throw new Error('Repeated subscription continuation token');
+      if (seen.has(token)) throw new MembershipVerificationError('Repeated subscription continuation token');
       seen.add(token);
     }
-    throw new Error('Subscription pagination limit');
+    throw new MembershipVerificationError('Subscription pagination limit');
   }
 
   private queryPage(context: common.UIAbilityContext, parameter: iap.QueryPurchasesParameter): Promise<iap.QueryPurchaseResult> {
@@ -460,7 +462,7 @@ export class MembershipService {
       lifetimeOrders = await this.queryLifetime(context, iap.PurchaseQueryType.CURRENT_ENTITLEMENT);
     }
     // 只把核验前后均由系统确认的同一账号绑定到缓存，不能把旧权益绑定到新头像账号。
-    if (accountId && !await this.matchesSystemAccount(accountId)) throw new Error('IAP account changed during verification');
+    if (accountId && !await this.matchesSystemAccount(accountId)) throw new MembershipVerificationError('IAP account changed during verification');
     this.verifiedAccountId = accountId;
     let latest: SubscriptionStatus | undefined = undefined;
     let latestGroupId = '';
@@ -655,7 +657,7 @@ export class MembershipService {
       if (id === LifetimePolicy.product) {
         const order = LifetimePolicy.validate(await SubscriptionVerifier.verifyLifetime(context, result.purchaseData),
           this.allowSandbox, Date.now());
-        if (!order) throw new Error('Invalid lifetime purchase result');
+        if (!order) throw new MembershipVerificationError('Invalid lifetime purchase result');
         await this.applyPurchase(context, id, 0, false);
         this.queueConfirmation(context, [order], [order], false);
       } else {
@@ -664,7 +666,7 @@ export class MembershipService {
         if (!status || !status.lastPurchaseOrder || !SubscriptionPolicy.active(status, Date.now()) ||
           !planGroup || payload.subGroupId !== planGroup ||
           !SubscriptionPolicy.matchesPurchase(status, id, previousProduct)) {
-          throw new Error('Inactive subscription purchase result');
+          throw new MembershipVerificationError('Inactive subscription purchase result');
         }
         await this.applyPurchase(context, status.lastPurchaseOrder.productId, status.expiresTime,
           status.renewalInfo?.autoRenewStatusCode === '1', payload.subGroupId, SubscriptionPolicy.pendingProduct(status));
@@ -773,7 +775,9 @@ export class MembershipService {
   }
 
   private errorMessage(error: BusinessError): Resource {
-    hilog.warn(0x0000, 'MembershipService', 'IAP operation failed, code=%{public}d', error.code ?? -1);
+    const reason = error instanceof MembershipVerificationError ? error.message : 'IAP';
+    hilog.warn(0x0000, 'MembershipService', 'IAP operation failed, code=%{public}d, reason=%{public}s',
+      error.code ?? -1, reason);
     switch (error.code) {
       case -3: return $r('app.string.membership_offer_unavailable');
       case 1001860059: return $r('app.string.membership_offer_invalid');

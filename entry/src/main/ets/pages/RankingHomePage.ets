@@ -2045,6 +2045,7 @@ struct RankingHeaderBackdrop {
 export struct RankingHomePage {
   @Param visible: boolean = true;
   @Param active: boolean = true;
+  @Param tabSliding: boolean = false;
   @Local feedbackSettings: GeneralSettings = GeneralSettings.current;
   private feedback: RankingFeedbackService = new RankingFeedbackService();
   @Param customBackground: boolean = false;
@@ -3607,6 +3608,7 @@ export struct RankingHomePage {
 
   private onBoardListScroll(offset: number, state: ScrollState): void {
     this.onContentScroll(offset, state);
+    if (!this.boardFlowActive && this.boardFabVisible && offset > 0) return;
     // onDidScroll 给的是本帧增量，发牌修正和回顶按钮需要滚动总偏移。
     const total: number = Math.max(0, this.boardScroller.currentOffset()?.yOffset ?? 0);
     if (this.boardFlowActive && this.boardFlowGridMode.length > 0 &&
@@ -4651,6 +4653,7 @@ export struct RankingHomePage {
         }
       }
     }.width('100%').height(Math.max(1, this.contentHeight - this.topSafe - 48))
+    .renderGroup(this.tabSliding && !this.loading && !this.refreshing && !this.boardTransitioning && !this.boardFlowActive)
     .scrollBar(BarState.Off).cachedCount(1)
     .onDidScroll((offset: number, state: ScrollState): void => this.onContentScroll(offset, state))
     .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })

@@ -1,6 +1,6 @@
 # 漫画图片插件
 
-“我的 → 本地模型管理”右上角导入图标直接打开文件选择器。选择漫画图片插件 `.jtplugin` 后，列表才会显示对应的 `ModelManagementRow`。每行展示名称、感叹号说明、32 × 20 vp 启用开关、文件夹替换和卸载图标。感叹号弹窗展示描述、安装状态、版本与使用说明。两个插件可分别启停，停用后仍可管理，卸载后移除对应行。
+在“我的 → 模型管理”右上角导入 `漫画去水印.jtplugin`，在“漫画增强”分组点“漫画去水印”查看两个功能的说明、版本、容量和独立开关。总开关统一启停已安装功能，卸载移除已安装的全部功能。原有单个插件也会显示在该入口，沿用已有配置。
 
 | 插件 ID | 名称 | 用途 |
 | --- | --- | --- |
@@ -9,11 +9,11 @@
 
 ## 使用
 
-准备环境为 Python 3 和 curl。运行 `python scripts/prepare-comic-image-plugins.py` 从上游公开发行资源准备两个独立导入文件，默认输出至 `artifacts/plugins/`；`--release-base` 可指定上游发行地址的代理前缀。将 `.jtplugin` 文件传到设备，在对应插件卡片中导入，再开启开关。算法资源由用户单独导入，应用包仅包含宿主。上游资源条款以原作者声明为准，公开分发算法包前取得作者明确授权。
+准备环境为 Python 3 和 curl。运行 `python scripts/prepare-comic-image-plugins.py` 从上游公开发行资源准备两个独立导入文件，默认输出至 `artifacts/plugins/`；`--release-base` 可指定上游发行地址的代理前缀。将 `.jtplugin` 文件传到设备，在模型管理右上角导入，导入后自动启用。算法资源由用户单独导入，应用包仅包含宿主。上游资源条款以原作者声明为准，公开分发算法包前取得作者明确授权。
 
 ## 包格式
 
-`.jtplugin` 是 UTF-8 JSON，`format` 为 `1`，包含 `id`、整数 `version`、`abi`、`parameters` 和 `wasm`。ABI 为 `koma-image-v1`，`parameters` 保存算法参数的 JSON 字符串，`wasm` 保存算法的 Base64 字节。每个文件只包含一个插件，导入时按对应卡片匹配 ID。
+`python scripts/package-plugins.py` 将两个组件封装为 `output/plugin-packages/v2/漫画去水印.jtplugin`。根清单的 ID 为 `comic-cleanup`，两个组件保存在 `resources/comic-watermarks.json` 和 `resources/edge-banners.json`。组件和旧版单包均采用 UTF-8 JSON，`format` 为 `1`，包含 `id`、整数 `version`、`abi`、`parameters` 和 `wasm`。ABI 为 `koma-image-v1`，参数是 JSON 字符串，WASM 使用 Base64 编码。
 
 ## 处理链路
 

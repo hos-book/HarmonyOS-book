@@ -84,8 +84,7 @@ export class LocalRuleSourceFileImporter {
           const raw: Object = parsed[item];
           if (typeof raw !== 'string') { result.skippedSources++; continue; }
           try {
-            const report = LocalRuleSourceImportParser.parse(raw);
-            if (report.sources.length > 0) sources.push(report.sources[0]);
+            if (raw) sources.push(LocalRuleSourceImportParser.fromDefinition(raw));
             else result.skippedSources++;
           } catch (_error) {
             result.skippedSources++;

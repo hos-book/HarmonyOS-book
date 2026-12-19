@@ -4,6 +4,7 @@ import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RADIUS } from '../components/Phy
 import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { RecordActivityChart } from '../components/RecordActivityChart';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
+import { openMainBookDetail } from '../utils/MainBookNavigation';
 import { ImmersiveSummaryTag } from '../components/ImmersiveSummaryTag';
 import { RecordDissolveEffect } from '../components/RecordDissolveEffect';
 import { DailyQuoteService } from '../service/DailyQuoteService';
@@ -11,11 +12,12 @@ import { DailyQuote } from '../model/DailyQuote';
 import { ReadingJourneyService, ReadingJourneySummary } from '../service/ReadingJourneyService';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
+import { ImmersiveMenu } from '../utils/ImmersiveMenu';
 import { common } from '@kit.AbilityKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
 import { curves } from '@kit.ArkUI';
-import { AppColor, AppMaterial, AppFont, AppRadius, AppSpace, HomeTheme, AppTheme } from '../theme/Theme';
+import { AppColor, AppMaterial, AppFont, AppRadius, AppSpace, HomeTheme, AppTheme, AppTitleBar } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
@@ -140,6 +142,7 @@ const HISTORY_FILTER_SPRING: ICurve = curves.springMotion(0.34, 0.68);
 @ComponentV2
 export struct ReadingStatsPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param parallelNavigation: boolean = false;
   @Param inTab: boolean = false;
   @Param visible: boolean = true;
   /** 记录 Tab 只展示收藏书籍；时钟入口打开未收藏历史模式。 */
@@ -163,6 +166,11 @@ export struct ReadingStatsPage {
   @Local containerWidth: number = 0;
   @Local containerHeight: number = 0;
   @Local chartExpanded: boolean = false;
+
+  @Computed
+  get recordBodyInset(): number {
+    return !this.onlyUnfavorited && AppTheme.pageBackground('record').winterScene === 'record' ? AppSpace.Md : 0;
+  }
 
   @Computed
   get illustratedRecord(): boolean {
@@ -874,7 +882,7 @@ export struct ReadingStatsPage {
         bookUrl: '', sourceUrl: ''
       };
       transition.expandBookCard(card);
-      this.navStack.pushPathByName('detail', bookId);
+      openMainBookDetail(this.navStack, this.parallelNavigation, bookId);
     } finally {
       this.openingDetail = false;
     }
@@ -979,6 +987,20 @@ export struct ReadingStatsPage {
     return $r('app.string.search_type_all');
   }
 
+  @Computed
+  private get contentFilterMenuWidth(): number {
+    const ui = this.getUIContext();
+    const measure = ui.getMeasureUtils();
+    let labelWidth: number = 0;
+    for (const index of [0, 1, 2, 3]) {
+      labelWidth = Math.max(labelWidth, ui.px2vp(measure.measureText({
+        textContent: this.contentFilterLabel(index), fontSize: AppFont.Body, fontWeight: FontWeight.Regular
+      })));
+    }
+    const contentWidth: number = Math.ceil(labelWidth + AppSpace.Sm * 2 + AppSpace.Xs * 2);
+    return ImmersiveMenu.width(this.containerWidth, contentWidth);
+  }
+
   private historyFilterWidth(): number {
     return this.containerWidth < 360 ? 200 : 216;
   }
@@ -1003,14 +1025,14 @@ export struct ReadingStatsPage {
     Menu() {
       ForEach([0, 1, 2, 3], (index: number) => {
         MenuItem({ content: this.contentFilterLabel(index) }).contentFont({ size: AppFont.Body })
-          .contentFontColor($r('sys.color.font_primary')).selected(index === this.contentFilter)
-          .backgroundColor(index === this.contentFilter ? $r('sys.color.comp_background_tertiary') : Color.Transparent)
+          .contentFontColor(AppTheme.TextPrimary).selected(index === this.contentFilter).selectIcon(false)
+          .backgroundColor(index === this.contentFilter ? (AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')) : Color.Transparent)
           .onClick((): void => {
             this.contentFilterVisible = false;
             this.chooseContentFilter(index);
           })
       }, (index: number): string => index.toString())
-    }.width(180)
+    }.width(this.contentFilterMenuWidth)
   }
 
   @LocalBuilder
@@ -1019,19 +1041,26 @@ export struct ReadingStatsPage {
       if (!this.inTab) {
         ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), label: $r('app.string.app_icon_back'),
           themeButtonRole: ThemeButtonRole.RecordBack,
-          diameter: 36, iconSize: 22, useMaterial: false,
+          diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
           onPress: (): void => { if (!this.handleBack()) this.navStack.pop(); } })
       }
-      Text(this.pageTitle()).fontSize(26).fontWeight(FontWeight.Bold)
+      Text(this.pageTitle()).fontSize(AppTitleBar.TabTitle).fontWeight(FontWeight.Bold)
         .fontColor(AppTheme.TextPrimary).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-      // 与书架共用薄磨砂规格和标题的视觉对齐偏移。
+        .accessibilityDescription(this.onlyUnfavorited ? $r('app.string.record_favorited_back') :
+          $r('app.string.record_unfavorited_title'))
+        .onClick((): void => {
+          this.contentFilterVisible = false;
+          if (this.onlyUnfavorited) this.navStack.pop();
+          else this.navStack.pushPathByName('unfavoriteHistory', null, false);
+        })
+      // 标题操作统一使用沉浸光感材质。
       Row({ space: 4 }) {
         if (this.illustratedRecord) {
           ImmersiveCircleButton({ icon: this.chartExpanded ? $r('sys.symbol.histogram_fill') : $r('sys.symbol.histogram'),
             themeButtonRole: this.chartExpanded ? ThemeButtonRole.RecordChartActive : ThemeButtonRole.RecordChart,
             label: $r('app.string.record_chart_title'),
-            diameter: 36, iconSize: 22, useMaterial: false,
+            diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
             iconColor: this.chartExpanded ? AppColor.Brand : AppTheme.IconPrimary,
             onPress: (): void => {
               this.chartExpanded = !this.chartExpanded;
@@ -1040,33 +1069,24 @@ export struct ReadingStatsPage {
         }
         ImmersiveCircleButton({ icon: $r('sys.symbol.funnel'), themeIconRole: ThemeIconRole.Filter,
           themeButtonRole: this.contentFilter > 0 ? ThemeButtonRole.RecordFilterActive : ThemeButtonRole.RecordFilter,
-          diameter: 36, iconSize: 22, useMaterial: false,
+          diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
           label: $r('app.string.record_content_filter'),
           iconColor: this.contentFilter > 0 ? AppColor.Brand : AppTheme.IconPrimary,
           onPress: (): void => { this.contentFilterVisible = !this.contentFilterVisible; } })
           .bindMenu(this.contentFilterVisible, this.buildContentFilterMenu, this.contentFilterOptions())
         ImmersiveCircleButton({ icon: $r('sys.symbol.bookmark'), label: $r('app.string.reader_excerpt_title'),
           themeButtonRole: ThemeButtonRole.RecordExcerpt,
-          diameter: 36, iconSize: 22, useMaterial: false,
+          diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
           onPress: (): void => {
             this.contentFilterVisible = false;
             this.navStack.pushPathByName('readingExcerpts', '');
           } })
           .flexShrink(0)
-        ImmersiveCircleButton({ icon: $r('sys.symbol.clock'),
-          themeButtonRole: ThemeButtonRole.RecordHistory,
-          diameter: 36, iconSize: 22, useMaterial: false,
-          label: this.onlyUnfavorited ? $r('app.string.record_favorited_back') : $r('app.string.record_unfavorited_title'),
-          onPress: (): void => {
-            this.contentFilterVisible = false;
-            if (this.onlyUnfavorited) this.navStack.pop();
-            else this.navStack.pushPathByName('unfavoriteHistory', null, false);
-          } })
         ImmersiveCircleButton({ icon: this.recordEditLocked ? $r('sys.symbol.lock') :
           (this.selectMode ? $r('sys.symbol.checkmark') : $r('sys.symbol.square_and_pencil')),
           themeButtonRole: this.recordEditLocked ? ThemeButtonRole.RecordLocked :
             (this.selectMode ? ThemeButtonRole.RecordDone : ThemeButtonRole.RecordEdit),
-          diameter: 36, iconSize: 22, useMaterial: false,
+          diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
           label: this.recordEditLocked ? $r('app.string.record_edit_locked') :
             (this.selectMode ? $r('app.string.record_edit_done') : $r('app.string.record_edit')),
           iconColor: this.recordEditLocked || this.selectMode ? AppColor.Brand : AppTheme.IconPrimary,
@@ -1120,10 +1140,13 @@ export struct ReadingStatsPage {
               }
             }
             ListItem() { this.buildHistoryHeader() }.margin({ bottom: 2 })
+              .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
             if (this.loading) {
               ListItem() { this.buildLoadingState() }
+                .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
             } else if (this.filteredRecords().length === 0) {
               ListItem() { this.buildEmptyState() }
+                .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
             } else {
               if (this.selectMode) {
                 ListItem() {
@@ -1131,7 +1154,7 @@ export struct ReadingStatsPage {
                     Blank()
                     this.buildEditActions()
                   }.width('100%')
-                }
+                }.padding({ left: this.recordBodyInset, right: this.recordBodyInset })
               }
               LazyForEach(this.recordDataSource, (item: ListenRecordView) => {
                 ListItem() {
@@ -1144,6 +1167,7 @@ export struct ReadingStatsPage {
                   }.width('100%').alignItems(HorizontalAlign.Start)
                 }
                 .height(this.collapsingBookId === item.bookId ? 0 : this.recordItemHeight(item))
+                .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
                 .margin({ bottom: 0 })
                 .clip(false)
                 .swipeAction({ end: this.selectMode || !this.canEditRecords() ? undefined :
@@ -1166,8 +1190,8 @@ export struct ReadingStatsPage {
           .scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
           .padding({
-            left: AppSpace.Md,
-            right: AppSpace.Md
+            left: AppSpace.Md - this.recordBodyInset,
+            right: AppSpace.Md - this.recordBodyInset
           })
           // 首尾避让随列表滚动，避免 padding 将内容裁在悬浮底栏上方。
           .contentStartOffset(this.onlyUnfavorited ? WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT + AppSpace.Sm :
@@ -1332,7 +1356,7 @@ export struct ReadingStatsPage {
             .layoutWeight(1).height(34).padding({ left: 4, right: 4 })
             .fontSize(this.containerWidth < 360 ? 12 : 13)
             .fontWeight(index === this.contentFilter ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(index === this.contentFilter ? HomeTheme.Accent : $r('sys.color.font_secondary'))
+            .fontColor(index === this.contentFilter ? HomeTheme.Accent : AppTheme.TextSecondary)
             .backgroundColor(Color.Transparent)
             .scale({ x: index === this.contentFilter ? 1.04 : 1, y: index === this.contentFilter ? 1.04 : 1 })
             .animation({ curve: HISTORY_FILTER_SPRING })
@@ -1351,11 +1375,11 @@ export struct ReadingStatsPage {
   @Builder
   buildRecordDate(item: ListenRecordView) {
     Row({ space: 8 }) {
-      Text(item.dayLabel).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+      Text(item.dayLabel).fontSize(13).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
       if (item.dateLabel.length > 0) {
-        Text(item.dateLabel).fontSize(12).fontColor($r('sys.color.font_secondary'))
+        Text(item.dateLabel).fontSize(12).fontColor(AppTheme.TextSecondary)
       }
-      Divider().strokeWidth(0.5).color($r('sys.color.comp_divider')).layoutWeight(1).margin({ left: 2 })
+      Divider().strokeWidth(0.5).color(AppTheme.Divider).layoutWeight(1).margin({ left: 2 })
     }.width('100%').height(36).padding({ top: 7 })
   }
 
@@ -1365,11 +1389,11 @@ export struct ReadingStatsPage {
     Column({ space: 12 }) {
       Scroll() {
         Row({ space: 8 }) {
-          ImmersiveSummaryTag({ neutralText: true, icon: $r('sys.symbol.clock'), label: $r('app.string.record_total_inline'),
+          ImmersiveSummaryTag({ icon: $r('sys.symbol.clock'), label: $r('app.string.record_total_inline'),
             value: this.statsReady ? $r('app.string.record_summary_duration', Math.floor(this.totalListenSeconds() / 3600),
               Math.floor((this.totalListenSeconds() % 3600) / 60)) : $r('app.string.record_stats_pending') })
           Row() {
-            ImmersiveSummaryTag({ neutralText: true, icon: $r('sys.symbol.calendar'), label: $r('app.string.record_streak'),
+            ImmersiveSummaryTag({ icon: $r('sys.symbol.calendar'), label: $r('app.string.record_streak'),
               value: this.statsReady ? $r('app.string.record_streak_days_compact', this.streak) :
                 $r('app.string.record_stats_pending') })
           }.enabled(this.statsReady && !this.statsError)
@@ -1381,7 +1405,7 @@ export struct ReadingStatsPage {
       }.width('100%').scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off).align(Alignment.Start)
       if (!this.statsReady || this.statsError) {
         Text(this.statsError ? $r('app.string.record_stats_read_failed') : $r('app.string.record_stats_loading'))
-          .fontSize(AppFont.Caption).fontColor($r('sys.color.font_tertiary')).width('100%')
+          .fontSize(AppFont.Caption).fontColor(AppTheme.TextTertiary).width('100%')
       }
     }
     .width('100%')
@@ -1469,7 +1493,7 @@ export struct ReadingStatsPage {
           .hitTestBehavior(HitTestMode.None).width(20).height(20).margin(0)
       }
       if (this.wideLayout()) {
-        Text(item.timeLabel).fontSize(12).fontColor($r('sys.color.font_secondary')).width(48)
+        Text(item.timeLabel).fontSize(12).fontColor(AppTheme.TextSecondary).width(48)
       }
       Stack() {
         this.buildRecordBookCover(item)
@@ -1479,20 +1503,20 @@ export struct ReadingStatsPage {
         (this.playerTransition.active && this.playerTransition.sourceNodeId === this.recordCoverId(item)) ? 0 : 1)
 
       Column({ space: 5 }) {
-        Text(item.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
+        Text(item.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-        Text(this.recordChapter(item)).fontSize(12).fontColor($r('sys.color.font_secondary'))
+        Text(this.recordChapter(item)).fontSize(12).fontColor(AppTheme.TextSecondary)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
         Row({ space: 5 }) {
           SymbolGlyph(item.isText ? $r('sys.symbol.book') : $r('sys.symbol.headphones'))
             .fontSize(11).fontColor([AppColor.Brand])
-          Text(this.recordKind(item)).fontSize(11).fontColor($r('sys.color.font_secondary'))
+          Text(this.recordKind(item)).fontSize(11).fontColor(AppTheme.TextSecondary)
           if (!this.wideLayout()) {
             if (this.containerWidth >= 360 && item.timeLabel.length > 0) {
-              Text(item.timeLabel).fontSize(11).fontColor($r('sys.color.font_tertiary'))
+              Text(item.timeLabel).fontSize(11).fontColor(AppTheme.TextTertiary)
             }
             Text($r('app.string.record_progress_percent', item.progressPercent))
-              .fontSize(11).fontColor($r('sys.color.font_secondary'))
+              .fontSize(11).fontColor(AppTheme.TextSecondary)
           }
         }
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -1500,11 +1524,11 @@ export struct ReadingStatsPage {
         Column({ space: 7 }) {
           Text(item.isText ? $r('app.string.record_read_progress', item.progressPercent) :
             $r('app.string.record_listen_progress', item.progressPercent))
-            .fontSize(12).fontColor($r('sys.color.font_secondary'))
+            .fontSize(12).fontColor(AppTheme.TextSecondary)
           Stack({ alignContent: Alignment.Start }) {
-            Column().width('100%').height(3).borderRadius(2).backgroundColor($r('sys.color.comp_divider'))
+            Column().width('100%').height(3).borderRadius(2).backgroundColor(AppTheme.Divider)
             Column().width(`${Math.max(0, Math.min(100, item.progressPercent))}%`)
-              .height(3).borderRadius(2).backgroundColor($r('sys.color.font_primary'))
+              .height(3).borderRadius(2).backgroundColor(AppTheme.TextPrimary)
           }.width(88).height(3)
         }.alignItems(HorizontalAlign.End).width(100)
       }
@@ -1512,7 +1536,7 @@ export struct ReadingStatsPage {
     }
     .width('100%').height(this.recordRowHeight())
     .alignItems(VerticalAlign.Center)
-    .border({ width: { bottom: item.endsDay ? 0 : 0.5 }, color: $r('sys.color.comp_divider') })
+    .border({ width: { bottom: item.endsDay ? 0 : 0.5 }, color: AppTheme.Divider })
     .clickEffect({ level: ClickEffectLevel.LIGHT })
     .onClick((): void => {
       if (this.deletingRecords) return;
@@ -1540,7 +1564,7 @@ export struct ReadingStatsPage {
         SymbolGlyph(item.isText ? $r('sys.symbol.book') : $r('sys.symbol.play_fill'))
           .fontSize(16).fontColor([AppColor.Brand])
       }
-      .width(36).height(36).padding(0).backgroundColor($r('sys.color.comp_background_tertiary'))
+      .width(36).height(36).padding(0).backgroundColor(Color.Transparent)
       .accessibilityText(item.isText ? $r('app.string.book_detail_continue_read') :
         $r('app.string.book_detail_continue_listen'))
       .onClick((): void => { this.resumeRecord(item); })
@@ -1563,11 +1587,11 @@ export struct ReadingStatsPage {
             .width(48)
             .height(68)
             .borderRadius(PHYSICAL_BOOK_COVER_RADIUS)
-            .backgroundColor($r('sys.color.comp_divider'))
+            .backgroundColor(AppTheme.Divider)
           Column({ space: AppSpace.Sm }) {
-            Column().width('72%').height(16).borderRadius(8).backgroundColor($r('sys.color.comp_divider'))
-            Column().width('52%').height(12).borderRadius(6).backgroundColor($r('sys.color.comp_divider'))
-            Column().width('90%').height(3).borderRadius(2).backgroundColor($r('sys.color.comp_divider'))
+            Column().width('72%').height(16).borderRadius(8).backgroundColor(AppTheme.Divider)
+            Column().width('52%').height(12).borderRadius(6).backgroundColor(AppTheme.Divider)
+            Column().width('90%').height(3).borderRadius(2).backgroundColor(AppTheme.Divider)
           }
           .layoutWeight(1)
           .alignItems(HorizontalAlign.Start)
@@ -1591,22 +1615,22 @@ export struct ReadingStatsPage {
       .width(52)
       .height(52)
       .borderRadius(26)
-      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
       Text(this.contentFilter > 0 ? $r('app.string.record_filter_empty') :
         this.onlyUnfavorited ? $r('app.string.record_unfavorited_empty') : $r('app.string.record_empty'))
         .fontSize(AppFont.BodyL)
-        .fontColor($r('sys.color.font_primary'))
+        .fontColor(AppTheme.TextPrimary)
         .fontWeight(FontWeight.Medium)
       Text(this.contentFilter > 0 ? $r('app.string.record_filter_hint') :
         this.onlyUnfavorited ? $r('app.string.record_unfavorited_hint') : $r('app.string.record_empty_hint'))
         .fontSize(AppFont.Body)
-        .fontColor($r('sys.color.font_tertiary'))
+        .fontColor(AppTheme.TextTertiary)
     }
     .width('100%')
     .height(190)
     .justifyContent(FlexAlign.Center)
-    .backgroundColor($r('sys.color.comp_background_primary'))
+    .backgroundColor(AppTheme.Surface)
     .borderRadius(AppRadius.Lg)
-    .border({ width: 0.5, color: $r('sys.color.comp_divider') })
+    .border({ width: 0.5, color: AppTheme.Divider })
   }
 }

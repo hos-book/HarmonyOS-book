@@ -24,6 +24,10 @@ export class ReaderSearchProgress {
 export class ReaderFullTextSearch {
   static readonly MAX_RESULTS: number = 500;
 
+  private static async readOne(read: (index: number) => Promise<string>, index: number): Promise<string | undefined> {
+    try { return await read(index); } catch (_error) { return undefined; }
+  }
+
   static async search(query: string, chapterCount: number,
     read: (index: number) => Promise<string>, cancelled: () => boolean,
     update: (progress: ReaderSearchProgress) => void, batchSize: number = 1): Promise<void> {
@@ -31,20 +35,28 @@ export class ReaderFullTextSearch {
     const progress = new ReaderSearchProgress();
     if (!keyword) { update(progress); return; }
     let index = 0;
+    let pending: (string | undefined)[] = [];
     while (index < chapterCount && !cancelled()) {
       const contents: string[] = [];
       const chapters: number[] = [];
       let units = 0;
-      while (index < chapterCount && contents.length < batchSize && units < 128 * 1024) {
-        try {
-          const content = await read(index);
-          if (cancelled()) return;
+      if (pending.length === 0) {
+        const reads: Promise<string | undefined>[] = [];
+        for (let i = index; i < Math.min(index + batchSize, chapterCount); i++) {
+          reads.push(ReaderFullTextSearch.readOne(read, i));
+        }
+        pending = await Promise.all(reads);
+        if (cancelled()) return;
+      }
+      while (pending.length && units < 128 * 1024) {
+        const content = pending.shift();
+        if (content === undefined) progress.failed++;
+        else {
           chapters.push(index);
           contents.push(content);
           units += content.length;
-        } catch (_error) { progress.failed++; }
+        }
         index++;
-        if (cancelled()) return;
       }
       try {
         const result = await taskpool.execute(scanReaderTextBatch, contents, keyword,

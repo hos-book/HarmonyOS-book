@@ -1,11 +1,41 @@
-use crate::{js_space, tag_end};
+use crate::{find, js_space, starts, tag_end};
 use std::collections::BTreeMap;
+
+/// UTF-16 title and href ranges for a single plain chapter anchor.
+/// Complex markup and entity decoding stay with the source rule engine.
+pub fn chapter_anchor(html: &[u16], nested: bool) -> Option<[u32; 4]> {
+    let start = if nested { find(html, 0, b"<a")? } else { 0 };
+    if !starts(html, start, b"<a") || !js_space(*html.get(start + 2)?) { return None; }
+    let title = tag_end(html, start + 3)?;
+    let end = title + html[title..].iter().position(|&c| c == 60)?;
+    if !starts(html, end, b"</a>") || html[title..end].iter().any(|c| matches!(c, 38 | 13 | 10)) {
+        return None;
+    }
+    let tail = &html[end + 4..];
+    if (nested && find(tail, 0, b"<a").is_some()) || (!nested && !tail.is_empty()) {
+        return None;
+    }
+    let tag = &html[..title - 1];
+    let href = (start + 3..tag.len()).find(|&i| js_space(tag[i - 1]) && starts(tag, i, b"href"))?;
+    let mut at = href + 4;
+    while tag.get(at).is_some_and(|&c| js_space(c)) { at += 1; }
+    if tag.get(at) != Some(&61) { return None; }
+    at += 1;
+    while tag.get(at).is_some_and(|&c| js_space(c)) { at += 1; }
+    let quote = *tag.get(at)?;
+    if !matches!(quote, 34 | 39) { return None; }
+    let url = at + 1;
+    let stop = url + tag[url..].iter().position(|&c| c == quote)?;
+    if stop == url || tag[url..stop].contains(&38) && tag[url..stop].contains(&59) { return None; }
+    Some([title as u32, end as u32, url as u32, stop as u32])
+}
 
 /// Opening-tag geometry and same-tag ends, shared by all fields of one HTML input.
 pub fn document(input: &[u16]) -> Vec<u32> {
     let mut output = Vec::new();
     let mut stacks: BTreeMap<Vec<u16>, (usize, Vec<usize>)> = BTreeMap::new();
     let mut generic_end = 0;
+    let mut name = Vec::new();
     for at in 0..input.len() {
         if input[at] != 60 { continue; }
         let closing = input.get(at + 1) == Some(&47);
@@ -19,8 +49,12 @@ pub fn document(input: &[u16]) -> Vec<u32> {
             else if input.get(name_end).is_some_and(|&c| js_space(c)) { tag_end(input, name_end + 1) }
             else { None };
         let Some(end) = end else { continue; };
-        let name: Vec<u16> = input[first..name_end].iter().map(|&c| if (65..=90).contains(&c) { c + 32 } else { c }).collect();
-        let (last_end, stack) = stacks.entry(name).or_default();
+        name.clear();
+        name.extend(input[first..name_end].iter().map(|&c| if (65..=90).contains(&c) { c + 32 } else { c }));
+        let (last_end, stack) = match stacks.get_mut(name.as_slice()) {
+            Some(entry) => entry,
+            None => stacks.entry(name.clone()).or_default(),
+        };
         if at < *last_end { continue; }
         *last_end = end;
         if closing {

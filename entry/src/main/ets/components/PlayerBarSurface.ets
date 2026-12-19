@@ -52,7 +52,7 @@ export struct PlayerBarSurface {
     .width(this.surfaceWidth)
     .height(this.surfaceHeight)
     .borderRadius(this.surfaceRadius)
-    .clip(true)
+    .clip(this.surfaceRadius > 0)
     .hitTestBehavior(HitTestMode.None)
     .accessibilityLevel('no-hide-descendants')
   }

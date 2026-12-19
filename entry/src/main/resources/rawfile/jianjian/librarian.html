@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'">
+  <title>简简</title>
+  <style>
+    html, body, canvas { width: 100%; height: 100%; margin: 0; display: block; overflow: hidden; background: transparent; }
+    #brows { position: absolute; inset: 0; pointer-events: none; }
+  </style>
+  <script src="mochi.js" defer></script>
+  <script src="librarian-brows.js" defer></script>
+  <script src="librarian.js" defer></script>
+</head>
+<body>
+  <canvas id="companion" aria-hidden="true"></canvas>
+  <canvas id="brows" aria-hidden="true"></canvas>
+</body>
+</html>

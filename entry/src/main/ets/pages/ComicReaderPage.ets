@@ -28,6 +28,7 @@ import { HdsTabs, HdsTabsFloatingStyle } from '@kit.UIDesignKit';
 import { HdsCompat, CompatibleTabsModifier } from '../utils/HdsCompat';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { ReadingSessionService, SessionLocation } from '../service/ReadingSessionService';
+import { JianjianReadingCare } from '../service/JianjianCareService';
 import { Book, Chapter } from '../model/Book';
 import { PageTurnMode, TextReaderRouteParams, TextReadingPosition, TextReadingSettings } from '../model/TextReading';
 import { AppColor, AppMaterial, AppFont, AppRadius, AppSpace } from '../theme/Theme';
@@ -87,6 +88,8 @@ class ComicCurlSheet {
 @ComponentV2
 export struct ComicReaderPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param companionActive: boolean = false;
+  private readingCare: JianjianReadingCare = new JianjianReadingCare();
   @Param params: TextReaderRouteParams = new TextReaderRouteParams();
   @Local book: Book | undefined = undefined;
   @Local chapterIndex: number = 0;
@@ -211,7 +214,7 @@ export struct ComicReaderPage {
   @Local chapterDescending: boolean = false;
   @Local chapterTopRequest: number = 0;
   @Local chapterBottomRequest: number = 0;
-  @Local chapterListOffsetFromCurrent: number = 0;
+  @Local farFromCurrentChapter: boolean = false;
   private chapterListScroller: Scroller = new Scroller();
   private chapterPositionGeneration: number = 0;
   @Local showSettings: boolean = false;
@@ -255,6 +258,7 @@ export struct ComicReaderPage {
     }
   }
   private preloadGeneration: number = 0;
+  private imagePreloadDirection: number = 1;
   private swiper: SwiperController = new SwiperController();
   private generation: number = 0;
   private alive: boolean = false;
@@ -394,61 +398,66 @@ export struct ComicReaderPage {
       }
       if (BookSourceService.needsTextToc(book)) book = await BookSourceService.loadTextBook(book);
       await PreferenceService.applyTocOrder(book);
-      const position = await TextReadingProgressService.get(context, book.id);
-      const superResolution = await PreferenceService.getComicSuperResolution();
-      await ComicImagePluginService.instance.initialize(context);
-      const settings = await TextReadingSettingsService.get(context);
-      // 首次沿用旧章节条偏好，此后漫画与小说分别保存。
-      const showChapterBar = await PreferenceService.getComicChapterBar(settings.showChapterBar);
-      const mode = await PreferenceService.getComicReadingMode(book.id);
-      const autoPageSeconds = await PreferenceService.getAutoPageSeconds(true);
-      const autoScrollSpeed = await PreferenceService.getAutoScrollSpeed(true);
-      const pageLayout = await PreferenceService.getComicPageLayout();
-      const displayMode = await PreferenceService.getComicDisplayMode();
-      const trimWhiteBorder = await PreferenceService.getComicTrimWhiteBorder();
-      const appearance = await PreferenceService.getComicAppearance();
-      const pageOverlap = await PreferenceService.getComicPageOverlap();
-      const volumeKeyPageTurn = await PreferenceService.getComicVolumeKeyPageTurn();
-      const smartKeyPageTurn = await PreferenceService.getComicSmartKeyPageTurn();
-      const smartKeySupported = await ReaderSmartKeyService.detectSupport();
-      const pageTurnHaptic = await PreferenceService.getComicPageTurnHaptic();
-      const showBrightnessBar = await PreferenceService.getComicBrightnessBar();
-      const brightness = await PreferenceService.getComicBrightness();
-      const imagePreloadCount = await PreferenceService.getComicImagePreloadCount();
-      const translationDirection = await PreferenceService.getComicTranslationDirection();
+      const currentBook: Book = book;
+      const explicit = this.params.resourceIndex >= 0;
+      let initialIndex = 0;
+      let initialPage = 0;
+      let savedFraction = 0;
+      const openChapter = async (): Promise<void> => {
+        const position = explicit ? null : await TextReadingProgressService.get(context, currentBook.id);
+        if (!this.alive || currentBook.chapters.length === 0) return;
+        initialIndex = Math.max(0, Math.min(currentBook.chapters.length - 1,
+          explicit ? this.params.resourceIndex : position?.resourceIndex ?? 0));
+        const chapter = currentBook.chapters[initialIndex];
+        this.chapterIndex = initialIndex;
+        initialPage = position && !position.domPos.startsWith('comic:') && currentBook.id.startsWith('import_') ?
+          await ComicReaderService.localPageOffset(currentBook, chapter, position.charOffset) : position?.pageOffset ?? 0;
+        savedFraction = position?.domPos.startsWith('comic:') ? Number(position.domPos.split('@')[1] ?? 0) : 0;
+        if (!this.alive) return;
+        const pages = await ComicReaderService.load(currentBook, chapter, context);
+        if (!this.alive) return;
+        this.preparedComicChapters.set(initialIndex, pages);
+        const first = pages[Math.max(0, Math.min(initialPage, pages.length - 1))];
+        if (first && this.foreground) {
+          ComicReaderService.prepareFirstImage(first, context, (): boolean => !this.alive || !this.foreground);
+        }
+      };
+      const readChapterBar = async (): Promise<void> => {
+        const settings = await TextReadingSettingsService.get(context);
+        this.showChapterBar = await PreferenceService.getComicChapterBar(settings.showChapterBar);
+      };
+      await Promise.all([
+        openChapter(), readChapterBar(), ComicImagePluginService.instance.initialize(context),
+        PreferenceService.getComicSuperResolution().then((value: boolean): void => {
+          this.superResolution = value && ComicSuperResolutionService.supported();
+        }),
+        PreferenceService.getComicReadingMode(book.id).then((value: number): void => { this.mode = value; }),
+        PreferenceService.getAutoPageSeconds(true).then((value: number): void => { this.autoPageSeconds = value; }),
+        PreferenceService.getAutoScrollSpeed(true).then((value: number): void => { this.autoScrollSpeed = value; }),
+        PreferenceService.getComicPageLayout().then((value: number): void => { this.pageLayout = value; }),
+        PreferenceService.getComicDisplayMode().then((value: number): void => { this.displayMode = value; }),
+        PreferenceService.getComicTrimWhiteBorder().then((value: boolean): void => { this.trimWhiteBorder = value; }),
+        PreferenceService.getComicAppearance().then((value: ComicReaderAppearance): void => { this.appearance = value; }),
+        PreferenceService.getComicPageOverlap().then((value: number): void => { this.pageOverlap = value; }),
+        PreferenceService.getComicVolumeKeyPageTurn().then((value: boolean): void => { this.volumeKeyPageTurn = value; }),
+        PreferenceService.getComicSmartKeyPageTurn().then((value: boolean): void => { this.smartKeyPageTurn = value; }),
+        PreferenceService.getComicPageTurnHaptic().then((value: string): void => { this.pageTurnHaptic = value; }),
+        PreferenceService.getComicBrightnessBar().then((value: boolean): void => { this.showBrightnessBar = value; }),
+        PreferenceService.getComicBrightness().then((value: number): void => { this.readingBrightness = value; }),
+        PreferenceService.getComicImagePreloadCount().then((value: number): void => { this.imagePreloadCount = value; }),
+        PreferenceService.getComicTranslationDirection().then((value: string): void => { this.translationDirection = value; })
+      ]);
       if (!this.alive) return;
-      this.appearance = appearance;
       this.syncBackgroundContrast();
-      this.translationDirection = translationDirection;
-      this.imagePreloadCount = imagePreloadCount;
-      this.showChapterBar = showChapterBar;
-      this.volumeKeyPageTurn = volumeKeyPageTurn;
-      this.pageTurnHaptic = pageTurnHaptic;
-      this.smartKeyPageTurn = smartKeyPageTurn;
-      this.smartKeySupported = smartKeySupported;
-      this.showBrightnessBar = showBrightnessBar;
-      this.readingBrightness = brightness;
-      this.brightnessControl.configure(brightness);
-      this.superResolution = superResolution && ComicSuperResolutionService.supported();
+      this.brightnessControl.configure(this.readingBrightness);
       this.book = book;
       SearchCache.put(book);
       this.chapters.setChapters(book.chaptersDescending ? book.chapters.slice().reverse() : book.chapters);
-      const explicit = this.params.resourceIndex >= 0;
-      this.mode = mode;
-      this.refreshSplitPages(true);
-      this.autoPageSeconds = autoPageSeconds;
-      this.autoScrollSpeed = autoScrollSpeed;
-      this.pageLayout = pageLayout;
-      this.displayMode = displayMode;
-      this.trimWhiteBorder = trimWhiteBorder;
-      this.pageOverlap = pageOverlap;
-      const initialIndex = Math.max(0, Math.min(book.chapters.length - 1,
-        explicit ? this.params.resourceIndex : position?.resourceIndex ?? 0));
-      const initialPage = !explicit && position && !position.domPos.startsWith('comic:') && book.id.startsWith('import_') ?
-        await ComicReaderService.localPageOffset(book, book.chapters[initialIndex], position.charOffset) :
-        explicit ? 0 : position?.pageOffset ?? 0;
-      const savedFraction = !explicit && position?.domPos.startsWith('comic:') ? Number(position.domPos.split('@')[1] ?? 0) : 0;
       await this.loadChapter(initialIndex, initialPage, false, savedFraction);
+      if (this.alive) {
+        const supported = await ReaderSmartKeyService.detectSupport();
+        if (this.alive) this.smartKeySupported = supported;
+      }
     } catch (error) {
       if (this.alive) { this.reportError(error); this.failed = true; this.busy = false; }
     }
@@ -501,6 +510,7 @@ export struct ComicReaderPage {
       this.scrollResetToken++;
       this.preparedComicChapters.clear();
       this.protectComicCache();
+      this.imagePreloadDirection = page === Number.MAX_SAFE_INTEGER ? -1 : 1;
       this.pageIndex = Math.max(0, Math.min(page, pages.length - 1));
       this.pageFraction = Number.isFinite(fraction) ? Math.max(0, Math.min(1, fraction)) : 0;
       this.scrollInitialFraction = this.pageFraction;
@@ -566,8 +576,11 @@ export struct ComicReaderPage {
       (): boolean => !this.alive || !this.foreground || this.busy || generation !== this.generation ||
         ticket !== this.imagePreloadGeneration || pages !== this.activeChapterPages || count !== this.imagePreloadCount,
       // Keep an in-flight image when it becomes the current page, so the visible consumer can join it.
-      (index: number): boolean => index >= (this.pages.getData(this.pageIndex)?.index ?? this.pageIndex) &&
-         index <= (this.pages.getData(this.pageIndex)?.index ?? this.pageIndex) + this.imagePreloadCount
+      (index: number): boolean => {
+        const current = this.pages.getData(this.pageIndex)?.index ?? this.pageIndex;
+        const distance = (index - current) * this.imagePreloadDirection;
+        return distance >= 0 && distance <= this.imagePreloadCount;
+      }, this.imagePreloadDirection
     ).catch((): void => {});
   }
 
@@ -597,6 +610,11 @@ export struct ComicReaderPage {
     if (!context || !this.book || this.busy || this.failed || this.pageCount === 0) return;
     const position = TextReadingPosition.of(this.book.id, this.chapterIndex, `${this.positionMode()}@${this.pageFraction}`,
       this.pages.getData(this.pageIndex)?.index ?? this.pageIndex, this.book.chapters[this.chapterIndex].title);
+    if (this.companionActive && this.foreground && this.readerVisible && this.alive) {
+      const lastPage = this.chapterIndex === this.book.chapters.length - 1 && this.pageIndex === this.pageCount - 1;
+      const message = this.readingCare.message(this.chapterIndex, lastPage);
+      if (message) this.getUIContext().getPromptAction().showToast({ message: message, duration: 2000 });
+    }
     ReadingSessionService.checkpoint('reading', SessionLocation.text(this.book, position),
       this.foreground && this.readerVisible, this.sessionOpenedAt);
     this.sessionOpenedAt = 0;
@@ -948,6 +966,7 @@ export struct ComicReaderPage {
     this.turning = true;
     this.getUIContext().animateTo({ duration: 240, curve: Curve.EaseInOut,
       onFinish: () => { this.turning = false; } }, () => {
+      this.imagePreloadDirection = direction;
       this.pageIndex = target;
       this.pageFraction = 0;
     });
@@ -970,6 +989,7 @@ export struct ComicReaderPage {
 
   private updatePageIndex(index: number): void {
     if (this.busy || this.restoreTimer >= 0 || index < 0 || index >= this.pageCount || index === this.pageIndex) return;
+    this.imagePreloadDirection = index > this.pageIndex ? 1 : -1;
     this.pageIndex = index;
     this.pageFraction = 0;
     this.scheduleSave();
@@ -1065,6 +1085,8 @@ export struct ComicReaderPage {
     if (this.busy || !this.usesContinuousPages() || !this.alive) return;
     if (index === this.chapterIndex && page === this.pageIndex && fraction === this.pageFraction) return;
     const changed = index !== this.chapterIndex;
+    if (changed) this.imagePreloadDirection = page === 0 ? 1 : -1;
+    else if (page !== this.pageIndex) this.imagePreloadDirection = page > this.pageIndex ? 1 : -1;
     if (changed) {
       this.chapterIndex = index;
       this.activeChapterPages = pages;
@@ -1705,7 +1727,7 @@ export struct ComicReaderPage {
     if (!this.book || this.book.chapters.length === 0) return;
     this.chapterDescending = this.book.chaptersDescending ?? false;
     this.chapterQuery = '';
-    this.chapterListOffsetFromCurrent = 0;
+    this.farFromCurrentChapter = false;
     this.chapters.setChapters(PreferenceService.orderedChapters(this.book));
     this.showSettings = false;
     this.showChapters = true;
@@ -1774,12 +1796,12 @@ export struct ComicReaderPage {
   }
 
   private jumpToCurrentChapter(): void {
-    this.chapterListOffsetFromCurrent = 0;
+    this.farFromCurrentChapter = false;
     this.scrollChapterListToCurrent();
   }
 
   private shouldShowChapterJumpButton(): boolean {
-    return !this.chapterSegmented && this.chapterQuery.trim().length === 0 && Math.abs(this.chapterListOffsetFromCurrent) > 200;
+    return !this.chapterSegmented && this.chapterQuery.trim().length === 0 && this.farFromCurrentChapter;
   }
 
   @Builder
@@ -1796,7 +1818,7 @@ export struct ComicReaderPage {
           .fontSize(AppFont.Caption).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
           .onClick((): void => {
             this.chapterSegmented = !this.chapterSegmented;
-            this.chapterListOffsetFromCurrent = 0;
+            this.farFromCurrentChapter = false;
             if (!this.chapterSegmented && this.chapterQuery.length === 0) this.scrollChapterListToCurrent();
           })
         Button({ type: ButtonType.Circle }) {
@@ -1889,8 +1911,9 @@ export struct ComicReaderPage {
       .cachedCount(8)
       .onScrollIndex((firstIndex: number, lastIndex: number): void => {
         const centerIndex = (firstIndex + lastIndex) / 2;
-        this.chapterListOffsetFromCurrent =
-          (centerIndex - (this.book ? PreferenceService.chapterDisplayIndex(this.book ?? null, this.chapterIndex) : 0)) * 64;
+        const current = this.book ? PreferenceService.chapterDisplayIndex(this.book, this.chapterIndex) : 0;
+        const far = Math.abs(centerIndex - current) * 64 > 200;
+        if (far !== this.farFromCurrentChapter) this.farFromCurrentChapter = far;
       })
       }
       }

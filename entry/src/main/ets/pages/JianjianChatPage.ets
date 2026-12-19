@@ -15,9 +15,11 @@ import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme
 import { ListDataSource } from '../utils/ListDataSource';
 import { WindowUtils } from '../utils/WindowUtils';
 import { JianjianReplyText } from '../utils/JianjianReplyText';
+import { GeneralSettings } from '../model/GeneralSettings';
 
 @ComponentV2
 export struct JianjianChatPage {
+  @Local settings: GeneralSettings = GeneralSettings.current;
   @Param navStack: NavPathStack = new NavPathStack();
   @Param active: boolean = true;
   @Param route: JianjianChatRoute = new JianjianChatRoute();
@@ -244,7 +246,8 @@ export struct JianjianChatPage {
 
   @Builder
   private companionAvatar() {
-    Image($r('app.media.jianjian_cat')).width(36).height(36).objectFit(ImageFit.Contain)
+    Image(this.settings.jianjianLibrarian ? $r('app.media.jianjian_librarian') : $r('app.media.jianjian_cat'))
+      .width(36).height(36).objectFit(ImageFit.Contain)
       .backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Md).padding(2)
       .accessibilityText($r('app.string.jianjian_name'))
   }

@@ -31,6 +31,14 @@
 
 验证：MCP 静态工具提示 LSP 尚未初始化，随后通过 MCP `build_project` 完成 `entry@default` Debug HAP 构建，使用 Release IDE 与 Release SDK 26.0.0.105，耗时 2 分 44.026 秒。构建保留平台能力、异常处理及 AI 包 sourceMapsPath 告警。当前结论覆盖源码审查与编译；真实书源与漫画加载的实机效果待验证。
 
+## 目录字段与章节传递
+
+原生书源在 `LightNativePureParser` 内按批提取章节，兼容规则通过 `RuleExecutionService` 的既有分批循环提取。两条路径共用 `LightTocAnchors`，由 Rust 返回纯文本链接的标题与 href 在原字符串中的 UTF-16 范围。复合规则、嵌套标题和实体解码沿用原解析器。同步脚本内的 `withTocAnchors` 负责接入兼容规则；更新现有副本使用 `node scripts/sync-light-source.cjs --toc-anchors`。
+
+`LightSourceCore.toc` 逆序填写下一正文地址，按原顺序交付共享的 `TocItem[]`。桥接层直接传递目录，`BookSourceService` 单次遍历完成地址去重和标题清理，再通知阅听页面。
+
+`LightSourceCore.content` 直接返回共享的 `LocalRuleContentResult`，桥接层将章节变量写回调用方。漫画延迟加载图片时，在提取地址的同一轮保留宽高，按图片顺序写入 `imageSizes`，每张图片占两个数值。原始富文本继续随结果返回。
+
 ## 纯字段批处理与 Rust 标签索引（2026-11-27）
 
 2026-12-08 扩展：`scripts/light-selector-document-index.cjs` 将索引扩展至开标签、标签名、属性文本边界及同名结束位置，批次内多个字段复用文档扫描结果。该适配接入 `light-native-selector-batch.cjs`，已有上游副本通过 `node scripts/sync-light-source.cjs --selector-index` 应用；规则解释、字段上下文和错误消费位置沿用现有流程。

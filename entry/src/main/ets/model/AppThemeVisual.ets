@@ -10,6 +10,7 @@ export enum ThemeButtonRole {
   None = '',
   ShelfSearch = 'button.shelf.search',
   ShelfSearchActive = 'button.shelf.searchActive',
+  ShelfTools = 'button.shelf.tools',
   ShelfOverviewExpand = 'button.shelf.overviewExpand',
   ShelfOverviewCollapse = 'button.shelf.overviewCollapse',
   ShelfFilter = 'button.shelf.filter',
@@ -20,6 +21,7 @@ export enum ThemeButtonRole {
   ShelfUpdates = 'button.shelf.updates',
   ShelfViewList = 'button.shelf.viewList',
   ShelfViewCollection = 'button.shelf.viewCollection',
+  ShelfViewTimeline = 'button.shelf.viewTimeline',
   ShelfViewGrid = 'button.shelf.viewGrid',
   ShelfAdd = 'button.shelf.add',
   ShelfExpand = 'button.shelf.expand',
@@ -34,20 +36,21 @@ export enum ThemeButtonRole {
   RecordChartActive = 'button.record.chartActive',
   RecordEdit = 'button.record.edit',
   RecordDone = 'button.record.done',
-  RecordLocked = 'button.record.locked'
+  RecordLocked = 'button.record.locked',
+  ProfileSettings = 'button.profile.settings'
 }
 
 export const THEME_BUTTON_ROLES: ThemeButtonRole[] = [
-  ThemeButtonRole.ShelfSearch, ThemeButtonRole.ShelfSearchActive,
+  ThemeButtonRole.ShelfSearch, ThemeButtonRole.ShelfSearchActive, ThemeButtonRole.ShelfTools,
   ThemeButtonRole.ShelfOverviewExpand, ThemeButtonRole.ShelfOverviewCollapse, ThemeButtonRole.ShelfFilter,
   ThemeButtonRole.ShelfGroup, ThemeButtonRole.ShelfGroupActive, ThemeButtonRole.ShelfGroupManage,
   ThemeButtonRole.ShelfImport, ThemeButtonRole.ShelfUpdates, ThemeButtonRole.ShelfViewList,
-  ThemeButtonRole.ShelfViewCollection, ThemeButtonRole.ShelfViewGrid, ThemeButtonRole.ShelfAdd,
+  ThemeButtonRole.ShelfViewCollection, ThemeButtonRole.ShelfViewTimeline, ThemeButtonRole.ShelfViewGrid, ThemeButtonRole.ShelfAdd,
   ThemeButtonRole.ShelfExpand, ThemeButtonRole.ShelfCollapse, ThemeButtonRole.ShelfClose,
   ThemeButtonRole.RecordBack, ThemeButtonRole.RecordFilter, ThemeButtonRole.RecordFilterActive,
   ThemeButtonRole.RecordExcerpt, ThemeButtonRole.RecordHistory, ThemeButtonRole.RecordChart,
   ThemeButtonRole.RecordChartActive, ThemeButtonRole.RecordEdit,
-  ThemeButtonRole.RecordDone, ThemeButtonRole.RecordLocked
+  ThemeButtonRole.RecordDone, ThemeButtonRole.RecordLocked, ThemeButtonRole.ProfileSettings
 ];
 
 export class AppThemeColors {
@@ -109,6 +112,7 @@ export class AppThemeBackground {
 }
 
 export class AppThemeCover {
+  illustrations: string[] = [];
   placeholder: ResourceStr = $r('app.media.book_cover_placeholder');
   localPlaceholder: ResourceStr = $r('app.media.local_book_cover_placeholder');
   playerPlaceholder: ResourceStr = $r('app.media.app_icon_legacy');
@@ -145,7 +149,19 @@ export class ThemePlayerProgress {
   trackThickness: number = 6;
 }
 
+export class AppThemeShelfTimeline {
+  lineColor: ResourceColor | undefined = undefined;
+  nodeColor: ResourceColor | undefined = undefined;
+  titleColor: ResourceColor | undefined = undefined;
+  countColor: ResourceColor | undefined = undefined;
+  moreColor: ResourceColor | undefined = undefined;
+  bookTitleColor: ResourceColor | undefined = undefined;
+  authorColor: ResourceColor | undefined = undefined;
+  summaryColor: ResourceColor | undefined = undefined;
+}
+
 export class AppThemeVisual {
+  timeline: AppThemeShelfTimeline = new AppThemeShelfTimeline();
   playerProgress: ThemePlayerProgress = new ThemePlayerProgress();
   folder: AppThemeFolder = new AppThemeFolder();
   buttons: Map<ThemeButtonRole, ResourceStr> = new Map<ThemeButtonRole, ResourceStr>();

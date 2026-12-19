@@ -97,7 +97,7 @@ export struct PlayerCoverImage {
   }
 
   private source(url: string): ResourceStr {
-    if (!url) return CoverTheme.playerPlaceholder();
+    if (!url) return CoverTheme.playerPlaceholder(this.title);
     if (url.startsWith('/')) return `file://${url}`;
     if (url.startsWith('http') || url.startsWith('file://')) return url;
     return $rawfile(url);
@@ -116,7 +116,7 @@ export struct PlayerCoverImage {
         .width('100%').height('100%').objectFit(ImageFit.Cover)
         .sourceSize({ width: this.decodeSize, height: this.decodeSize })
         .interpolation(ImageInterpolation.Medium)
-        .alt(CoverTheme.playerPlaceholder())
+        .alt(CoverTheme.playerPlaceholder(this.title))
         .onError((): void => { this.previewFailed = true; })
       if (this.resolvedUrl) {
         ForEach([new PlayerCoverRequest(this.resolvedUrl, this.decodeSize)], (request: PlayerCoverRequest) => {

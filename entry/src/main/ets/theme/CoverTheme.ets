@@ -9,13 +9,23 @@ export class CoverTheme {
   static decoration(themeBundleId: string = ''): ThemeCoverDecoration {
     return CoverTheme.resolve(themeBundleId).decoration;
   }
-  static placeholder(themeBundleId: string = ''): ResourceStr {
-    return CoverTheme.resolve(themeBundleId).placeholder;
+  private static illustration(cover: AppThemeCover, title: string, fallback: ResourceStr): ResourceStr {
+    if (cover.illustrations.length === 0 || title.length === 0) return fallback;
+    const middle: number = Math.floor(title.length / 2);
+    return cover.illustrations[title.charCodeAt(middle) % cover.illustrations.length];
   }
-  static localPlaceholder(themeBundleId: string = ''): ResourceStr {
-    return CoverTheme.resolve(themeBundleId).localPlaceholder;
+  static placeholder(themeBundleId: string = '', title: string = ''): ResourceStr {
+    const cover = CoverTheme.resolve(themeBundleId);
+    return CoverTheme.illustration(cover, title, cover.placeholder);
   }
-  static playerPlaceholder(): ResourceStr { return CoverTheme.resolve().playerPlaceholder; }
+  static localPlaceholder(themeBundleId: string = '', title: string = ''): ResourceStr {
+    const cover = CoverTheme.resolve(themeBundleId);
+    return CoverTheme.illustration(cover, title, cover.localPlaceholder);
+  }
+  static playerPlaceholder(title: string = ''): ResourceStr {
+    const cover = CoverTheme.resolve();
+    return CoverTheme.illustration(cover, title, cover.playerPlaceholder);
+  }
   static titleColor(local: boolean = false, themeBundleId: string = ''): ResourceColor {
     const cover = CoverTheme.resolve(themeBundleId);
     return local ? cover.localTitle : cover.title;

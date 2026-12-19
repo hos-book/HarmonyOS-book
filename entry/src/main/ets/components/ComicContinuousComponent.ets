@@ -395,7 +395,7 @@ export struct ComicContinuousComponent {
               onToggle: (event: ClickEvent): void => this.onToggle(event) })
           }.width('100%').align(Alignment.Center)
         }, (row: ComicScrollRow): string => `${row.chapterIndex}:${row.page.key}`)
-      }.width('100%').height('100%').cachedCount(2).scrollBar(BarState.Off)
+      }.width('100%').height('100%').cachedCount(2, true).clip(true).scrollBar(BarState.Off)
         .enableScrollInteraction(!this.paged && this.zoomOwner.length === 0)
         .edgeEffect(EdgeEffect.None).maintainVisibleContentPosition(true)
         .onScrollIndex((first: number, last: number): void => this.visibleChanged(first, last))

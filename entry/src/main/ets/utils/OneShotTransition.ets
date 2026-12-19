@@ -112,6 +112,7 @@ export class OneShotTransitionIds {
   }
 
   static readonly ROOT_NAVIGATION: string = 'one-shot-root-navigation';
+  static readonly STELLAR_COVER: string = 'stellar-selected-cover';
   static readonly DETAIL_SURFACE: string = 'one-shot-detail-surface';
 
   private static hashBookId(bookId: string): string {

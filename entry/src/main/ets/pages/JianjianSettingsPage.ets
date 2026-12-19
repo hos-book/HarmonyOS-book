@@ -4,6 +4,7 @@ import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { SettingsHintButton } from '../components/SettingsHintButton';
+import { JianjianRoomComponent } from '../components/JianjianRoomComponent';
 import { GeneralSettings } from '../model/GeneralSettings';
 import { PreferenceService } from '../service/PreferenceService';
 import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
@@ -15,6 +16,8 @@ export struct JianjianSettingsPage {
   @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
+  @Param active: boolean = true;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local companionEnabled: boolean = false;
   @Local nightCareEnabled: boolean = true;
@@ -99,6 +102,8 @@ export struct JianjianSettingsPage {
                   .onClick((): void => { this.load(); })
               }
             }.width('100%')
+          } else {
+            JianjianRoomComponent({ navStack: this.navStack, active: this.active, chatEnabled: this.jianjianPlugin.active })
           }
           Column() {
             JianjianSettingToggle({ title: $r('app.string.settings_jianjian_companion'),
@@ -117,8 +122,6 @@ export struct JianjianSettingsPage {
               if (this.jianjianPlugin.active) {
                 Divider().color(AppTheme.Divider).strokeWidth(0.5).margin({ left: 16, right: 16 })
                 this.routeRow($r('app.string.jianjian_prompt_settings'), 'jianjianPromptSettings')
-                Divider().color(AppTheme.Divider).strokeWidth(0.5).margin({ left: 16, right: 16 })
-                this.routeRow($r('app.string.jianjian_open_chat'), 'jianjianChat')
               }
             }.width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
           }
@@ -132,12 +135,13 @@ export struct JianjianSettingsPage {
             SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(24).fontColor([AppTheme.TextPrimary])
           }.width(40).height(40).backgroundColor(Color.Transparent)
             .accessibilityText($r('app.string.common_back')).onClick((): void => { this.navStack.pop(); })
+            .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
           Text($r('app.string.jianjian_settings_title')).fontSize(AppFont.Title)
             .fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
           SettingsHintButton({ title: $r('app.string.jianjian_settings_title'),
             message: $r('app.string.jianjian_settings_desc') })
-        }.width('100%').padding({ left: AppSpace.Sm, right: AppSpace.Md,
-          top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm, bottom: AppSpace.Sm })
+        }.width('100%').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md,
+          top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm, bottom: AppSpace.Sm })
       }
     }.width('100%').height('100%').backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

@@ -2,7 +2,8 @@ import { AppLocale } from '../utils/AppLocale';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
 import { PlayerProgressSlider } from '../components/PlayerProgressSlider';
-import { TextReaderRouteParams } from '../model/TextReading';
+import { TextReaderRouteParams, TextReadingPosition, ReaderJumpChapterEvent, EVT_READER_JUMP_CHAPTER } from '../model/TextReading';
+import { TextReadingProgressService } from '../service/text/TextReadingProgressService';
 import { ChapterSheetActions } from '../components/ChapterSheetActions';
 import { ReaderSettingsPopup } from '../components/ReaderSettingsPopup';
 import { PlaybackWaveIcon } from '../components/PlaybackWaveIcon';
@@ -15,14 +16,13 @@ import { AudioSubtitlePanel } from '../components/AudioSubtitlePanel';
 import { MembershipState } from '../model/MembershipState';
 import { MembershipService } from '../service/MembershipService';
 import { DesktopLyricButton } from '../components/DesktopLyricButton';
-import { SubtitleToggleIcon } from '../components/SubtitleToggleIcon';
-import { CoverImage } from '../components/CoverImage';
+import { image } from '@kit.ImageKit';
 import { BookSourceSwitchSheet } from '../components/BookSourceSwitchSheet';
 import { BookSourcePromptService } from '../service/BookSourcePromptService';
 import { common } from '@kit.AbilityKit';
 import { AppStorageV2, curves, FrameCallback } from '@kit.ArkUI';
 import { LibrarySyncActivity } from '../service/sync/LibrarySyncModel';
-import { text as graphicsText } from '@kit.ArkGraphics2D';
+import { effectKit, text as graphicsText } from '@kit.ArkGraphics2D';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { vibrator } from '@kit.SensorServiceKit';
@@ -160,6 +160,8 @@ export struct PlayerPage {
   @Param startFromDetail: boolean = false;
   @Local preparingPlayback: boolean = false;
   @Local book: Book | null = null;
+  @Local ambientSource: string = '';
+  @Local ambientMap: image.PixelMap | undefined = undefined;
   @Local isFavorite: boolean = false;
   @Local showSourceSwitch: boolean = false;
   private sourceUnavailable: boolean = false;
@@ -217,8 +219,7 @@ export struct PlayerPage {
   /** 缓存版本号：每次有章节时长被解析出来就 +1，强制 V2 重渲染章节列表 */
   @Local chapterCacheTick: number = 0;
   @Local downloadTick: number = 0;
-  /** 章节列表滚动位置 vs 当前播放章节的偏离（vp）；用来决定是否显示"回到当前章节"浮动按钮 */
-  @Local listOffsetFromCurrent: number = 0;
+  @Local farFromCurrentChapter: boolean = false;
   /** 章节搜索关键词；非空时章节列表按标题过滤 */
   @Local chapterSearchKeyword: string = '';
   /** 根容器实时尺寸，用于跟随小窗缩放切换紧凑布局。 */
@@ -281,6 +282,7 @@ export struct PlayerPage {
   private entryFinished: boolean = false;
   @Local highQualityCover: boolean = false;
   @Local audioSubtitlesEnabled: boolean = false;
+  @Local speechTextVisible: boolean = false;
   @Local membership: MembershipState = MembershipState.current;
   @Local savingSubtitleMode: boolean = false;
 
@@ -301,10 +303,16 @@ export struct PlayerPage {
 
   aboutToAppear(): void {
     this.initializeViewport();
-    if (this.previewOnly) {
-      this.primeFromCache();
-      return;
-    }
+    this.primeFromCache();
+    if (!this.previewOnly) this.activatePlayer();
+  }
+
+  @Monitor('previewOnly')
+  private onPlayerMounted(): void {
+    if (!this.previewOnly) this.activatePlayer();
+  }
+
+  private activatePlayer(): void {
     LibrarySyncActivity.playing.add(this.bookId);
     this.preparingPlayback = this.startFromDetail;
     this.isLeaving = false;
@@ -317,16 +325,21 @@ export struct PlayerPage {
     PlayerEntryDecider.setMarkLeaving(() => { this.isLeaving = true; });
     PlayerEntryDecider.setEntered(() => this.finishEntering());
     PlayerBackInterceptor.set((): boolean => this.handleBack());
-    this.primeFromCache();
-    PreferenceService.getAudioSubtitlesEnabled().then((enabled: boolean): void => {
-      if (!this.isLeaving && !this.savingSubtitleMode) this.audioSubtitlesEnabled = enabled;
-    }).catch((): void => {});
-    // 上拖预览期间只展示当前书籍，手势取消不能触发播放初始化或重载。
+    if (!this.deferEntry || this.dragState.sourceNodeId !== 'mini-player-bar') {
+      this.loadPlayerPreferences();
+    }
     if (!this.deferEntry) {
       this.deferredLoadTimerId = setTimeout(() => {
         this.finishEntering();
       }, AppMotion.Page + 80);
     }
+  }
+
+  private loadPlayerPreferences(): void {
+    this.refreshFavorite();
+    PreferenceService.getAudioSubtitlesEnabled().then((enabled: boolean): void => {
+      if (!this.isLeaving && !this.savingSubtitleMode) this.audioSubtitlesEnabled = enabled;
+    }).catch((): void => {});
   }
 
   /** 同步从 SearchCache 取得 book，避免首帧空白 */
@@ -342,7 +355,7 @@ export struct PlayerPage {
     }
     if (!b) return;
     this.book = b;
-    this.refreshFavorite();
+    if (this.previewOnly) this.refreshFavorite();
     this.syncSpeechParagraphs();
   }
 
@@ -350,6 +363,9 @@ export struct PlayerPage {
     if (this.entryFinished || this.isLeaving) return;
     this.entryFinished = true;
     this.cancelPendingClearTimers();
+    if (this.deferEntry && this.dragState.sourceNodeId === 'mini-player-bar') {
+      this.loadPlayerPreferences();
+    }
     WindowUtils.setStatusBarLight(true);
     emitter.on(EVT_CHAPTER_DURATION_UPDATED, this.chapterDurationHandler);
     emitter.on(EVT_DOWNLOAD_UPDATED, this.downloadHandler);
@@ -368,6 +384,7 @@ export struct PlayerPage {
 
   aboutToDisappear(): void {
     this.clearSpeechFollowTimer();
+    this.ambientMap?.release();
     if (this.previewOnly) {
       this.isLeaving = true;
       this.cancelViewportUpdateTimer();
@@ -551,13 +568,27 @@ export struct PlayerPage {
     if (!book || this.isLeaving) return;
     this.isLeaving = true;
     const matches = this.speechState.bookId === book.id;
-    if (matches && !keepSpeaking) TextToSpeechService.getInstance().stop(false, true);
+    let position: TextReadingPosition | null = null;
+    if (matches && !keepSpeaking) {
+      const speech = TextToSpeechService.getInstance();
+      speech.stop(false, true);
+      position = TextReadingPosition.atChar(book.id, speech.state.chapterIndex, '',
+        speech.currentRawOffset(), 0, speech.state.chapterTitle);
+      if (this.context !== null) await TextReadingProgressService.save(this.context, position);
+    }
     SearchCache.put(book);
     const names = this.navStack.getAllPathName();
     for (let index = names.length - 2; index >= 0; index--) {
       if (names[index] !== 'reader') continue;
       const param: TextReaderRouteParams | null = JSON.parse(JSON.stringify(this.navStack.getParamByIndex(index)) || 'null');
       if (param !== null && param.bookId === book.id) {
+        if (position !== null) {
+          const event = new ReaderJumpChapterEvent();
+          event.bookId = position.bookId;
+          event.resourceIndex = position.resourceIndex;
+          event.charOffset = position.charOffset;
+          emitter.emit(EVT_READER_JUMP_CHAPTER, { data: event });
+        }
         this.navStack.popToIndex(index);
         return;
       }
@@ -884,7 +915,7 @@ export struct PlayerPage {
     Button({ type: ButtonType.Normal }) {
       Row({ space: AppSpace.Md }) {
         Text(label).fontSize(16)
-          .fontColor(this.selectedPlaybackVoiceId() === id ? AppColor.Brand : $r('sys.color.font_primary'))
+          .fontColor(this.selectedPlaybackVoiceId() === id ? AppColor.Brand : AppTheme.TextPrimary)
           .layoutWeight(1).textAlign(TextAlign.Start).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (this.selectedPlaybackVoiceId() === id) {
           if (this.savingSourceVoice) {
@@ -1187,7 +1218,7 @@ export struct PlayerPage {
     if (!this.playerState.currentChapter) return false;
     if (this.playerState.currentChapter.id === ch.id) return true;
     if (!this.book) return false;
-    const idx = this.currentChapterIndex();
+    const idx = this.currentChapterIndex;
     return idx >= 0 && this.book.chapters[idx].id === ch.id;
   }
 
@@ -1252,16 +1283,16 @@ export struct PlayerPage {
   buildVolumePopup() {
     Column({ space: 8 }) {
       Row() {
-        Text($r('app.string.player_volume_boost')).fontSize(14).fontColor($r('sys.color.font_primary'))
+        Text($r('app.string.player_volume_boost')).fontSize(14).fontColor(AppTheme.TextPrimary)
         Blank()
         Text(this.volumeGainValue === 0 ? $r('app.string.player_volume_boost_off') : `+${this.volumeGainValue} dB`)
-          .fontSize(13).fontColor($r('sys.color.font_secondary'))
+          .fontSize(13).fontColor(AppTheme.TextSecondary)
       }.width('100%')
       Row({ space: 8 }) {
-        SymbolGlyph($r('sys.symbol.speaker_wave_2_fill')).fontSize(18).fontColor([$r('sys.color.font_secondary')])
+        SymbolGlyph($r('sys.symbol.speaker_wave_2_fill')).fontSize(18).fontColor([AppTheme.IconSecondary])
         Slider({ value: this.volumeGainValue, min: 0, max: 24, step: 1 })
           .attributeModifier(new SliderGestureModifier(0, 24))
-          .layoutWeight(1).selectedColor($r('sys.color.font_primary')).trackThickness(4)
+          .layoutWeight(1).selectedColor(AppTheme.TextPrimary).trackThickness(4)
           .enabled(this.canChangeLoudnessGain())
           .accessibilityText($r('app.string.player_volume_boost'))
           .onChange((value: number, mode: SliderChangeMode): void => {
@@ -1374,7 +1405,7 @@ export struct PlayerPage {
     this.cancelChapterPosition();
     this.chapterListInteracted = false;
     this.switchPlayerPanel(PlayerPanel.Chapters);
-    this.listOffsetFromCurrent = 0;
+    this.farFromCurrentChapter = false;
     this.chapterSearchKeyword = '';
     if (!this.book) return;
     this.chapterDescending = PreferenceService.isTocDescending(this.book);
@@ -1435,7 +1466,7 @@ export struct PlayerPage {
     this.cancelChapterPosition();
     if (this.chapterGridVisible || this.chapterSearchKeyword.trim().length > 0) return;
     if (!this.book) return;
-    const idx = this.currentChapterIndex();
+    const idx = this.currentChapterIndex;
     this.scrollChapterListToIndex(this.book ? PreferenceService.chapterDisplayIndex(this.book, idx) : idx);
   }
 
@@ -1465,11 +1496,12 @@ export struct PlayerPage {
   /** "回到当前章节"按钮:居中滚到当前章节 */
   private jumpToCurrentChapter(): void {
     this.scrollToCurrentChapter();
-    this.listOffsetFromCurrent = 0;
+    this.farFromCurrentChapter = false;
   }
 
   /** 当前播放章节在列表中的索引 */
-  private currentChapterIndex(): number {
+  @Computed
+  private get currentChapterIndex(): number {
     if (this.isSpeechBook()) return this.speechMatchesBook() ? this.speechState.chapterIndex : -1;
     if (!this.book || !this.audioMatchesBook() || !this.playerState.currentChapter) return -1;
     return DataService.resolveChapterIndex(
@@ -1481,8 +1513,7 @@ export struct PlayerPage {
 
   /** 是否需要显示"回到当前章节"浮动按钮:列表滚动距离当前章节超过 200vp（搜索过滤时不显示） */
   private shouldShowJumpButton(): boolean {
-    return this.chapterSearchKeyword.trim().length === 0
-      && Math.abs(this.listOffsetFromCurrent) > 200;
+    return this.chapterSearchKeyword.trim().length === 0 && this.farFromCurrentChapter;
   }
 
   private formatSleepRemaining(): string {
@@ -1640,11 +1671,27 @@ export struct PlayerPage {
       this.showToast($r('app.string.reader_detail_unavailable'));
       return;
     }
+    PlayerDragTransition.getInstance().finishMiniExpansion();
     this.navStack.pushPathByName('detail', id);
   }
 
   private showAudioSubtitles(): boolean {
     return this.audioSubtitlesEnabled && this.membership.hasAccess && !this.isSpeechBook() && !this.isLiveBook();
+  }
+
+  private showPlayerText(): boolean {
+    return this.isSpeechBook() ? this.speechTextVisible : this.showAudioSubtitles();
+  }
+
+  private onPlayerCoverClick(): void {
+    if (this.dragState.active && !this.dragState.settling) return;
+    if (this.isLiveBook()) {
+      this.openBookDetail();
+    } else if (this.isSpeechBook()) {
+      this.speechTextVisible = !this.speechTextVisible;
+    } else {
+      this.toggleAudioSubtitles();
+    }
   }
 
   @Monitor('membership.confirmedInactive')
@@ -1768,7 +1815,7 @@ export struct PlayerPage {
 
   @Builder
   buildLandscapePlayerContent() {
-    if (this.isSpeechBook() || this.showAudioSubtitles()) {
+    if (this.showPlayerText()) {
       Scroll() {
         Column() {
           this.buildPlayerContent(true)
@@ -1787,7 +1834,6 @@ export struct PlayerPage {
       Scroll() {
         Column() {
           this.buildMeta()
-          if (this.isSpeechBook()) { this.buildSpeechParagraphs() }
           Blank().height(AppSpace.Md)
           this.buildProgress()
           this.buildControls()
@@ -1811,20 +1857,18 @@ export struct PlayerPage {
   @Builder
   buildPlayerContent(scrollable: boolean) {
     this.buildTopBar()
-    if (this.isSpeechBook() || this.showAudioSubtitles()) {
+    if (this.showPlayerText()) {
       this.buildSpeechBookHeader()
+      if (this.isSpeechBook()) {
+        this.buildSpeechParagraphs(!scrollable)
+      } else {
+        AudioSubtitlePanel({ book: this.book, playerState: this.playerState, navStack: this.navStack })
+          .height(scrollable ? 240 : undefined).layoutWeight(scrollable ? 0 : 1)
+          .constraintSize({ minHeight: 160 })
+      }
     } else {
       this.buildCover()
       this.buildMeta()
-    }
-    if (this.isSpeechBook()) { this.buildSpeechParagraphs(!scrollable) }
-    if (this.showAudioSubtitles()) {
-      AudioSubtitlePanel({ book: this.book, playerState: this.playerState, navStack: this.navStack })
-        .height(scrollable ? 240 : undefined).layoutWeight(scrollable ? 0 : 1)
-        .constraintSize({ minHeight: 160 })
-    }
-    // 正文直接衔接紧凑进度条，剩余高度全部交给正文。
-    if (!this.isSpeechBook() && !this.showAudioSubtitles()) {
       if (scrollable) {
         Blank().height(AppSpace.Md)
       } else {
@@ -1836,31 +1880,80 @@ export struct PlayerPage {
     this.buildBottomBar()
   }
 
+  private onPlayerCoverReady(source: string, size: number): void {
+    PlayerDragTransition.getInstance().setReadyCover(source, size, this.previewOnly);
+    this.ambientSource = source;
+    if (this.ambientBlur === 0) this.schedulePreviewDraw();
+  }
+
+  private schedulePreviewDraw(): void {
+    if (!this.previewOnly) return;
+    const uiContext = this.getUIContext();
+    uiContext.postFrameCallback(new PlayerLayoutReadyFrame((): void => {
+      PlayerDragTransition.getInstance().warmPreview(uiContext, this.bookId);
+    }));
+  }
+
+  @Computed
+  get ambientBlur(): number {
+    const backdrop = AppTheme.pageBackground('player');
+    return backdrop.mode === 'cover' ? backdrop.blur : 0;
+  }
+
+  @Monitor('ambientSource', 'ambientBlur', 'viewportWidth', 'viewportHeight')
+  private prepareAmbientCover(): void {
+    const source = this.ambientSource;
+    const radius = this.ambientBlur;
+    if (!source || radius <= 0) return;
+    const width = this.viewportWidth;
+    const height = this.viewportHeight;
+    this.blurCover(source, radius, width, height).then((map: image.PixelMap): void => {
+      if (this.isLeaving || source !== this.ambientSource || radius !== this.ambientBlur ||
+        width !== this.viewportWidth || height !== this.viewportHeight) {
+        map.release();
+        return;
+      }
+      const previous = this.ambientMap;
+      this.ambientMap = map;
+      previous?.release();
+      this.schedulePreviewDraw();
+    }).catch((): void => {
+      hilog.warn(DOMAIN, TAG, 'player ambient cover processing failed');
+    });
+  }
+
+  // 复用封面加载器解析的本地资源，按 Cover 填充比例在小图上合成一次。
+  private async blurCover(source: string, radius: number, width: number, height: number): Promise<image.PixelMap> {
+    const path = source.replace(/^file:\/\//, '');
+    const input = path.startsWith('/') ? image.createImageSource(path) :
+      image.createImageSource((await this.getUIContext().getHostContext()!.resourceManager.getRawFileContent(path)).buffer);
+    let small: image.PixelMap | undefined = undefined;
+    try {
+      const info = await input.getImageInfo();
+      const scale = Math.min(1, 256 / Math.max(info.size.width, info.size.height));
+      const w = Math.max(1, Math.round(info.size.width * scale));
+      const h = Math.max(1, Math.round(info.size.height * scale));
+      small = await input.createPixelMap({ desiredSize: { width: w, height: h } });
+      const blur = radius * Math.min(w / width, h / height);
+      return await effectKit.createEffect(small).blur(blur, effectKit.TileMode.CLAMP).getEffectPixelMap(false);
+    } finally {
+      small?.release();
+      input.release();
+    }
+  }
+
   @Builder
   buildAmbientBackground() {
     Stack() {
       if (AppTheme.pageBackground('player').mode !== 'cover') {
         ThemeBackdropComponent({ backdrop: AppTheme.pageBackground('player'), night: true })
-      } else if (this.book && this.book.cover) {
-        if (this.book.cover.startsWith('http')) {
-          CoverImage({ url: this.book.cover, useFixedHeight: true, imgHeight: '100%', radius: 0,
-            themedDecoration: false, showPlaceholder: false, eagerLoad: true })
-            .width('100%')
-            .height('100%')
-            .blur(AppTheme.pageBackground('player').blur)
-        } else if (this.book.cover.startsWith('/') || this.book.cover.startsWith('file://')) {
-          Image('file://' + this.book.cover.replace(/^file:\/\//, ''))
-            .width('100%')
-            .height('100%')
-            .objectFit(ImageFit.Cover)
-            .sourceSize({ width: 120, height: 120 })
-            .blur(AppTheme.pageBackground('player').blur)
-        } else {
-          Image($rawfile(this.book.cover))
-            .width('100%')
-            .height('100%')
-            .objectFit(ImageFit.Cover)
-            .blur(AppTheme.pageBackground('player').blur)
+      } else if (this.book && this.book.cover && this.ambientSource) {
+        if (this.ambientBlur === 0) {
+          Image(this.ambientSource.startsWith('/') ? 'file://' + this.ambientSource :
+            this.ambientSource.startsWith('file://') ? this.ambientSource : $rawfile(this.ambientSource))
+            .width('100%').height('100%').objectFit(ImageFit.Cover)
+        } else if (this.ambientMap) {
+          Image(this.ambientMap).width('100%').height('100%').objectFit(ImageFit.Cover)
         }
       }
 
@@ -1955,7 +2048,7 @@ export struct PlayerPage {
   private buildSourceSwitchSheet(): void {
     BookSourceSwitchSheet({ book: this.book,
       chapterTitle: this.playerState.currentBook?.id === this.book?.id ? this.playerState.currentChapter?.title ?? '' : '',
-      chapterIndex: this.playerState.currentBook?.id === this.book?.id ? this.currentChapterIndex() : 0,
+      chapterIndex: this.playerState.currentBook?.id === this.book?.id ? this.currentChapterIndex : 0,
       onSelect: async (book: Book, index: number, matched: boolean, oldFavoriteId: string, replace: boolean): Promise<void> => {
         await this.switchSource(book, index, matched, oldFavoriteId, replace);
       }
@@ -1975,19 +2068,20 @@ export struct PlayerPage {
       .borderRadius(20)
       .attributeModifier(AppMaterial.modifier(AppMaterial.FloatingControl, AppColor.GlassSheetFallback))
       .onClick(() => {
-        if (PlayerDragTransition.getInstance().state.active) return;
+        if (this.dragState.active && !this.dragState.settling) return;
+        PlayerDragTransition.getInstance().finishMiniExpansion();
         this.isLeaving = true;
         this.navStack.pop();
       })
       Blank()
-      if (!this.isSpeechBook() && !this.isLiveBook()) {
+      if (!this.isLiveBook()) {
         Button({ type: ButtonType.Circle }) {
-          SubtitleToggleIcon({ active: this.audioSubtitlesEnabled && this.membership.hasAccess })
+          SymbolGlyph($r('sys.symbol.info_circle')).fontSize(22).fontColor(['#FFFFFF'])
         }.width(40).height(40)
           .backgroundColor(Color.Transparent)
-          .accessibilityText(this.audioSubtitlesEnabled ? $r('app.string.subtitle_switch_cover') : $r('app.string.subtitle_switch_text'))
-          .enabled(!this.savingSubtitleMode).margin({ right: 8 })
-          .onClick((): void => { this.toggleAudioSubtitles(); }).id('audio-subtitle-toggle')
+          .accessibilityText($r('app.string.reader_details'))
+          .margin({ right: AppSpace.Xxs })
+          .onClick((): void => { this.openBookDetail(); }).id('player-book-detail')
       }
       if (PlatformCompat.supports(21)) {
         Column({ space: 2 }) {
@@ -2000,7 +2094,7 @@ export struct PlayerPage {
           .accessibilityText($r('app.string.player_volume_boost'))
           .id('player-volume-boost')
           .enabled(this.canChangeLoudnessGain())
-          .margin({ right: 8 })
+          .margin({ right: AppSpace.Xxs })
           .onClick((): void => {
             this.volumeGainValue = this.currentLoudnessGain();
             this.showVolumePopup = !this.showVolumePopup;
@@ -2013,7 +2107,7 @@ export struct PlayerPage {
           SymbolGlyph($r('sys.symbol.book')).fontSize(24).fontColor(['#FFFFFF'])
         }.width(40).height(40).backgroundColor(Color.Transparent)
           .accessibilityText($r('app.string.tts_enter_reader')).id('tts-enter-reader')
-          .margin({ right: 8 })
+          .margin({ right: AppSpace.Xxs })
           .onClick((): void => { this.closeSpeechToReader(true); })
       }
       Button({ type: ButtonType.Circle }) {
@@ -2022,7 +2116,7 @@ export struct PlayerPage {
         .width(40).height(40).backgroundColor(Color.Transparent)
         .accessibilityText($r('app.string.content_reload'))
         .onClick((): void => { this.reloadCurrentChapter(); })
-        .margin({ right: 8 })
+        .margin({ right: AppSpace.Xxs })
         .enabled(!this.reloadingChapter && !this.playbackLoading() && this.book !== null)
       if (this.isSpeechBook() || (this.sourceVoiceAvailable && !this.isLiveBook())) {
         Button({ type: ButtonType.Circle }) {
@@ -2030,7 +2124,7 @@ export struct PlayerPage {
         }
           .width(40).height(40).backgroundColor(Color.Transparent)
           .accessibilityText($r('app.string.player_source_voice_label'))
-          .margin({ right: 8 })
+          .margin({ right: AppSpace.Xxs })
           .enabled(this.isSpeechBook() || (!this.reloadingChapter && !this.playerState.isLoading && !this.savingSourceVoice))
           .onClick((): void => this.openVoiceOptions()).id('player-voice')
           .bindPopup(this.showSourceVoice, this.sourceVoiceMenuOptions())
@@ -2043,7 +2137,7 @@ export struct PlayerPage {
           .width(40).height(40).backgroundColor(Color.Transparent)
           .accessibilityText($r('app.string.source_switch_title'))
           .onClick((): void => { this.showSourceSwitch = true; })
-          .margin({ right: 8 })
+          .margin({ right: AppSpace.Xxs })
           .enabled(!this.reloadingChapter && !this.playbackLoading())
           .bindSheet($$this.showSourceSwitch, this.buildSourceSwitchSheet(), {
             height: '82%', detents: ['82%', '45%', SheetSize.LARGE], dragBar: true, preferType: SheetType.BOTTOM, showClose: true,
@@ -2074,12 +2168,12 @@ export struct PlayerPage {
         author: this.book!.author, localPlaceholder: this.book!.id.startsWith('import_'),
         fallback: this.book!.coverFallback ?? '', highQuality: this.highQualityCover, radius: 12,
         onImageReady: (source: string, size: number): void =>
-          PlayerDragTransition.getInstance().setReadyCover(source, size, this.previewOnly) })
+          this.onPlayerCoverReady(source, size) })
         .width(this.isCompactPlayer() ? 64 : 72).aspectRatio(1).borderRadius(12).clip(true)
         .id(this.previewOnly ? 'player-preview-cover' : 'player-page-cover')
         .opacity(this.dragState.active && !this.dragState.coverRevealed ? 0 : 1)
-        .accessibilityText($r('app.string.reader_details'))
-        .onClick((): void => { if (!this.dragState.active) this.openBookDetail(); })
+        .accessibilityText($r('app.string.subtitle_switch_cover'))
+        .onClick((): void => { this.onPlayerCoverClick(); })
       Column({ space: AppSpace.Xs }) {
         Text(this.playbackChapter()?.title ?? this.book!.title)
           .fontSize(20).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
@@ -2090,6 +2184,11 @@ export struct PlayerPage {
       this.buildFavoriteButton()
     }.width('100%').alignItems(VerticalAlign.Center)
       .margin({ top: AppSpace.Xxs, bottom: AppSpace.Xxs }).id('player-text-header')
+    this.buildSpeechError()
+  }
+
+  @Builder
+  buildSpeechError() {
     if (this.isSpeechBook() && this.speechMatchesBook() && this.speechState.error) {
       Text(this.speechState.error).fontSize(AppFont.Caption).fontColor('#FFFFFF')
         .width('100%').margin({ bottom: AppSpace.Xs })
@@ -2105,7 +2204,7 @@ export struct PlayerPage {
           title: this.book!.title, url: this.book!.cover, fallback: this.book!.coverFallback ?? '',
           highQuality: this.highQualityCover,
           onImageReady: (source: string, size: number): void =>
-            PlayerDragTransition.getInstance().setReadyCover(source, size, this.previewOnly)
+            this.onPlayerCoverReady(source, size)
         })
         if (this.sourceName !== '') {
           Text(this.sourceName)
@@ -2121,15 +2220,16 @@ export struct PlayerPage {
             .hitTestBehavior(HitTestMode.None)
         }
       }
-      .width(this.isSpeechBook() ? 112 : this.isLandscapePlayer() ? this.landscapeCoverSize()
+      .width(this.isLandscapePlayer() ? this.landscapeCoverSize()
         : this.isCompactPlayer() ? this.compactCoverSize() : '100%')
       .aspectRatio(1)
       .borderRadius(16)
       .clip(true)
       .id(this.previewOnly ? 'player-preview-cover' : 'player-page-cover')
       .opacity(this.dragState.active && !this.dragState.coverRevealed ? 0 : 1)
-      .accessibilityText($r('app.string.reader_details'))
-      .onClick((): void => { if (!this.dragState.active) this.openBookDetail(); })
+      .accessibilityText(this.isLiveBook() ? $r('app.string.reader_details') :
+        this.isSpeechBook() ? $r('app.string.tts_show_text') : $r('app.string.subtitle_switch_text'))
+      .onClick((): void => { this.onPlayerCoverClick(); })
     }
     .width('100%')
     .alignItems(HorizontalAlign.Center)
@@ -2332,7 +2432,7 @@ export struct PlayerPage {
           .fontWeight(FontWeight.Bold)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.book!.author)
+        Text(this.isSpeechBook() ? this.speechHeaderSubtitle() : this.book!.author)
           .fontSize(AppFont.Body)
           .fontColor('#FFFFFF')
           .maxLines(1)
@@ -2342,6 +2442,7 @@ export struct PlayerPage {
     .width('100%')
     .alignItems(VerticalAlign.Center)
     .padding({ top: this.isLandscapePlayer() ? 0 : this.isCompactPlayer() ? AppSpace.Md : AppSpace.Xl })
+    this.buildSpeechError()
   }
 
   @Builder
@@ -2609,7 +2710,7 @@ export struct PlayerPage {
   private buildPlayerPanelCloseButton(): void {
     Button({ type: ButtonType.Circle }) {
       SymbolGlyph($r('sys.symbol.xmark'))
-        .fontSize(18).fontColor([$r('sys.color.font_secondary')])
+        .fontSize(18).fontColor([AppTheme.IconSecondary])
     }.width(40).height(40).backgroundColor(Color.Transparent)
       .accessibilityText($r('app.string.common_close'))
       .onClick((): void => this.closePlayerPanel())
@@ -2619,7 +2720,7 @@ export struct PlayerPage {
   private buildPlayerPanelHeader(title: ResourceStr): void {
     Row({ space: 8 }) {
       Text(title).fontSize(18).fontWeight(FontWeight.Bold)
-        .fontColor($r('sys.color.font_primary')).layoutWeight(1)
+        .fontColor(AppTheme.TextPrimary).layoutWeight(1)
       this.buildPlayerPanelCloseButton()
     }.width('100%')
   }
@@ -2631,7 +2732,7 @@ export struct PlayerPage {
       Row() {
         Text(this.book?.title ?? '')
           .fontSize(18)
-          .fontColor($r('sys.color.font_primary'))
+          .fontColor(AppTheme.TextPrimary)
           .fontWeight(FontWeight.Bold).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
         Button($r('app.string.chapter_total_switch', this.book?.chapters.length ?? 0))
           .fontSize(AppFont.Caption).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
@@ -2663,12 +2764,12 @@ export struct PlayerPage {
       // 章节搜索框（原生 Search,与首页一致）
       Search({ value: this.chapterSearchKeyword!!, placeholder: AppLocale.text($r('app.string.reader_search_chapters')) })
         .onChange((value: string) => this.applyChapterFilter(value))
-        .fontColor($r('sys.color.font_primary'))
-        .placeholderColor($r('sys.color.font_tertiary'))
-        .searchIcon({ size: 18, color: $r('sys.color.font_secondary') })
+        .fontColor(AppTheme.TextPrimary)
+        .placeholderColor(AppTheme.TextTertiary)
+        .searchIcon({ size: 18, color: AppTheme.TextSecondary })
         .height(40)
         .borderRadius(AppRadius.Lg)
-        .backgroundColor($r('sys.color.comp_background_tertiary'))
+        .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
         .margin({ left: 12, right: 12, top: 0, bottom: 0 })
 
       if (this.chapterGridVisible) {
@@ -2723,7 +2824,7 @@ export struct PlayerPage {
               Text(ch.title)
                 .fontSize(AppFont.BodyL)
                 .fontColor(this.isCurrentChapter(ch) ? AppColor.Brand : this.readChapterIds.has(ch.id) ?
-                  $r('sys.color.font_secondary') : $r('sys.color.font_primary'))
+                  AppTheme.TextSecondary : AppTheme.TextPrimary)
                 .fontWeight(this.isCurrentChapter(ch) ? FontWeight.Medium : FontWeight.Normal)
             }
             .alignItems(HorizontalAlign.Start)
@@ -2773,10 +2874,12 @@ export struct PlayerPage {
     .onScrollIndex((firstIndex: number, lastIndex: number) => {
       // 用首尾可见 index 与当前章节 index 计算偏离
       // 行高约 64vp(BodyL+Caption+padding),用 (center - idx) * 64 估算
-      const idx = this.currentChapterIndex();
+      const idx = this.currentChapterIndex;
       if (idx < 0) return;
       const center = (firstIndex + lastIndex) / 2;
-      this.listOffsetFromCurrent = (center - (this.book ? PreferenceService.chapterDisplayIndex(this.book, idx) : idx)) * 64;
+      const current = this.book ? PreferenceService.chapterDisplayIndex(this.book, idx) : idx;
+      const far = Math.abs(center - current) * 64 > 200;
+      if (far !== this.farFromCurrentChapter) this.farFromCurrentChapter = far;
     })
   }
 
@@ -2788,7 +2891,7 @@ export struct PlayerPage {
       .height(36)
       .fontSize(AppFont.Body)
       .fontWeight(this.sleepSheetMode === mode ? FontWeight.Medium : FontWeight.Normal)
-      .fontColor(this.sleepSheetMode === mode ? AppColor.Brand : $r('sys.color.font_secondary'))
+      .fontColor(this.sleepSheetMode === mode ? AppColor.Brand : AppTheme.TextSecondary)
       .backgroundColor(this.sleepSheetMode === mode ? AppColor.BrandSoft : Color.Transparent)
       .borderRadius(AppRadius.Sm)
       .onClick(() => this.selectSleepMode(mode))
@@ -2798,7 +2901,7 @@ export struct PlayerPage {
   private buildSpeechTimerButton(label: ResourceStr, minutes: number, chapterEnd: boolean = false): void {
     Button(label).fontSize(AppFont.Caption).fontColor(AppColor.Brand)
       .type(ButtonType.Normal).borderRadius(AppRadius.Md).height(40).layoutWeight(1)
-      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
       .onClick((): void => {
         TextToSpeechService.getInstance().setSleep(minutes, chapterEnd);
         this.showSleepSheet = false;
@@ -2846,8 +2949,8 @@ export struct PlayerPage {
       .layoutWeight(1)
       .height(40)
       .fontSize(AppFont.BodyL)
-      .fontColor(this.sleepOptionSelected(value) ? AppColor.Brand : $r('sys.color.font_primary'))
-      .backgroundColor(this.sleepOptionSelected(value) ? AppColor.BrandSoft : $r('sys.color.comp_background_tertiary'))
+      .fontColor(this.sleepOptionSelected(value) ? AppColor.Brand : AppTheme.TextPrimary)
+      .backgroundColor(this.sleepOptionSelected(value) ? AppColor.BrandSoft : (AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
       .border({ width: this.sleepOptionSelected(value) ? 1 : 0, color: AppColor.Brand })
       .borderRadius(AppRadius.Md)
       .enabled(value === 0 || this.sleepSheetMode === SleepMode.Duration || value <= this.sleepChapterLimit())
@@ -2862,11 +2965,11 @@ export struct PlayerPage {
       Row({ space: AppSpace.Md }) {
         Column({ space: 4 }) {
           Text($r('app.string.player_auto_sleep'))
-            .fontSize(AppFont.Body).fontColor($r('sys.color.font_primary'))
+            .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary)
           Text(this.playerState.lastSleepMode === SleepMode.Chapters ?
             $r('app.string.player_auto_sleep_chapters_hint', this.playerState.lastSleepChapters) :
             $r('app.string.player_auto_sleep_hint', this.playerState.lastSleepMinutes))
-            .fontSize(AppFont.Caption).fontColor($r('sys.color.font_secondary'))
+            .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
         Toggle({ type: ToggleType.Switch, isOn: this.playerState.autoSleepEnabled })
           .selectedColor(AppColor.Brand)
@@ -2882,7 +2985,7 @@ export struct PlayerPage {
         this.buildSleepModeTab(SleepMode.Chapters)
       }
       .padding(AppSpace.Xs)
-      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
       .borderRadius(AppRadius.Md)
       .width('100%')
 
@@ -2936,12 +3039,12 @@ export struct PlayerPage {
             .onSubmit(() => this.submitCustomSleep())
           Text(this.sleepSheetMode === SleepMode.Duration
             ? $r('app.string.player_sleep_minute_unit') : $r('app.string.player_sleep_chapter_unit'))
-            .fontColor($r('sys.color.font_secondary'))
+            .fontColor(AppTheme.TextSecondary)
         }
         .width('100%')
         Text($r('app.string.player_sleep_custom_hint'))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .width('100%')
       }
       if (this.sleepInputError !== '') {
@@ -2956,10 +3059,10 @@ export struct PlayerPage {
           Column({ space: 4 }) {
             Text($r('app.string.player_sleep_smart'))
               .fontSize(AppFont.BodyL)
-              .fontColor($r('sys.color.font_primary'))
+              .fontColor(AppTheme.TextPrimary)
             Text($r('app.string.player_sleep_smart_hint'))
               .fontSize(AppFont.Caption)
-              .fontColor($r('sys.color.font_secondary'))
+              .fontColor(AppTheme.TextSecondary)
           }
           .alignItems(HorizontalAlign.Start)
           .layoutWeight(1)
@@ -2974,7 +3077,7 @@ export struct PlayerPage {
       } else {
         Text($r('app.string.player_sleep_chapter_hint'))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .width('100%')
       }
 
@@ -3064,7 +3167,7 @@ export struct PlayerPage {
           Row() {
             Text($r('app.string.player_skip_intro'))
               .fontSize(AppFont.BodyL)
-              .fontColor($r('sys.color.font_primary'))
+              .fontColor(AppTheme.TextPrimary)
             Blank()
             Text($r('app.string.player_skip_seconds', this.skipIntroValue))
               .fontSize(AppFont.BodyL)
@@ -3079,7 +3182,7 @@ export struct PlayerPage {
             Slider({ value: this.skipIntroValue, min: 0, max: 120, step: 1 })
               .attributeModifier(new SliderGestureModifier(0, 120))
               .blockColor(AppColor.Brand)
-              .trackColor($r('sys.color.comp_divider'))
+              .trackColor(AppTheme.Divider)
               .selectedColor(AppColor.Brand)
               .onChange((value: number, mode: SliderChangeMode) => {
                 this.skipIntroValue = Math.round(value);
@@ -3100,7 +3203,7 @@ export struct PlayerPage {
           Row() {
             Text($r('app.string.player_skip_outro'))
               .fontSize(AppFont.BodyL)
-              .fontColor($r('sys.color.font_primary'))
+              .fontColor(AppTheme.TextPrimary)
             Blank()
             Text($r('app.string.player_skip_seconds', this.skipOutroValue))
               .fontSize(AppFont.BodyL)
@@ -3115,7 +3218,7 @@ export struct PlayerPage {
             Slider({ value: this.skipOutroValue, min: 0, max: 120, step: 1 })
               .attributeModifier(new SliderGestureModifier(0, 120))
               .blockColor(AppColor.Brand)
-              .trackColor($r('sys.color.comp_divider'))
+              .trackColor(AppTheme.Divider)
               .selectedColor(AppColor.Brand)
               .onChange((value: number, mode: SliderChangeMode) => {
                 this.skipOutroValue = Math.round(value);
@@ -3151,7 +3254,7 @@ export struct PlayerPage {
           Row() {
             Text($r('app.string.player_speed'))
               .fontSize(AppFont.BodyL)
-              .fontColor($r('sys.color.font_primary'))
+              .fontColor(AppTheme.TextPrimary)
             Blank()
             Text(this.fmtSpeed(this.speedValue) + 'x')
               .fontSize(AppFont.TitleL)
@@ -3166,7 +3269,7 @@ export struct PlayerPage {
             Slider({ value: this.speedValue, min: 0.5, max: PlatformCompat.maxPlaybackSpeed, step: 0.05 })
               .attributeModifier(new SliderGestureModifier(0.5, PlatformCompat.maxPlaybackSpeed))
               .blockColor(AppColor.Brand)
-              .trackColor($r('sys.color.comp_divider'))
+              .trackColor(AppTheme.Divider)
               .selectedColor(AppColor.Brand)
               .onChange((value: number, mode: SliderChangeMode) => {
                 this.speedValue = Math.round(value * 20) / 20;
@@ -3184,11 +3287,11 @@ export struct PlayerPage {
           Row() {
             Text('0.5x')
               .fontSize(AppFont.Caption)
-              .fontColor($r('sys.color.font_tertiary'))
+              .fontColor(AppTheme.TextTertiary)
             Blank()
              Text($r('app.string.player_speed_max', PlatformCompat.maxPlaybackSpeed.toFixed(1)))
               .fontSize(AppFont.Caption)
-              .fontColor($r('sys.color.font_tertiary'))
+              .fontColor(AppTheme.TextTertiary)
           }
           .width('100%')
           .padding({ left: 2, right: 2 })
@@ -3254,7 +3357,7 @@ export struct PlayerPage {
     } else {
       SymbolGlyph($r('sys.symbol.cloud'))
         .fontSize(16)
-        .fontColor([$r('sys.color.font_tertiary')])
+        .fontColor([AppTheme.TextTertiary])
     }
   }
 }

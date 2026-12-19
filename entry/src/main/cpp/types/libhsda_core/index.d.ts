@@ -1,5 +1,12 @@
 /** 0: local HTML, 1: local entities, 2: HTML encode, 3: HTML decode, 4: EPUB XML, 5: reader text, 6: speech text. */
 export const transformText: (input: string, operation: number) => string;
+export class NativePlayerMotion {
+  fraction: number;
+  velocityY: number;
+  finished: boolean;
+}
+export const playerMotion: (startY: number, velocityY: number, travel: number, expand: boolean,
+  elapsedMs: number) => NativePlayerMotion;
 export const transformHtmlBounded: (input: string, encode: boolean, timeoutMs: number) => string;
 /** Wait on the task's shared reply/cancellation flags within its remaining deadline. */
 export const waitRuleHostReply: (control: Int32Array, timeoutMs: number) => void;
@@ -9,12 +16,20 @@ export const notifyRuleHostReply: () => void;
 export const cleanEpubHtml: (html: string, prefix: string, images: string[]) => string;
 /** Call from an existing background task. */
 export const cleanHtmlBatch: (input: string[]) => string[];
+export const comicImageRows: (paths: string[], needSize: Uint8Array) => ArrayBuffer;
+export const replaceReaderLiterals: (rules: string[], text: string) => (string | ArrayBuffer)[];
+export const dialogueOffsets: (text: string, pairs: string) => ArrayBuffer;
 /** Returns UTF-16 code unit offsets, including overlapping matches. */
 export const searchOffsets: (text: string, keyword: string, limit: number) => Uint32Array;
 /** Packed Uint32 pairs: batch chapter index, UTF-16 match offset. */
 export const searchBatchOffsets: (texts: string[], keyword: string, limit: number) => ArrayBuffer;
+/** Packed UTF-16 end offsets from system line metrics and the chapter heading height. */
+export const readerPageEnds: (lines: Float64Array, length: number, height: number, heading: number) => ArrayBuffer;
+export const readerScrollOffsets: (lines: Float64Array, indents: Uint32Array) => ArrayBuffer;
 /** Five values per opening tag: start, tag end, name end, element end, generic match. */
-export const sourceDocumentIndex: (html: string) => number[];
+export const sourceDocumentIndex: (html: string) => ArrayBuffer;
+/** UTF-16 title and href ranges for each chapter. Zero ranges select ordinary field evaluation. */
+export const sourceTocAnchors: (items: string[], nested: boolean) => ArrayBuffer;
 export const detectWhiteBorder: (pixels: Uint8Array, width: number, height: number) => number[];
 export const encodeWave: (samples: Float32Array, sampleRate: number) => ArrayBuffer;
 export class NativeSpeechStreamStatus {
@@ -78,11 +93,11 @@ export const parseRanking: (platform: string, boardId: string, body: string, gly
 
 export class ReaderDisplay {
   text: string;
-  indents: number[];
+  indents: ArrayBuffer;
 }
 export const indentReaderText: (content: string, hiddenPrefix: number) => ReaderDisplay;
 /** Start/end UTF-16 pairs for the existing selector engine's same-tag pattern. */
-export const sourceTagPairs: (content: string, tag: string) => number[];
+export const sourceTagPairs: (content: string, tag: string) => ArrayBuffer;
 
 export interface NativeSpeechSegment {
   text: string;

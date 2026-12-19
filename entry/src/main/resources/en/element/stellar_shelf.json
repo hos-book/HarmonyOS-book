@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "shelf_tools",
+      "value": "Shelf menu"
+    },
+    {
       "name": "shelf_mode_choose",
       "value": "Shelf view"
     },

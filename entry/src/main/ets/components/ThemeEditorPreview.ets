@@ -1,6 +1,6 @@
 import { AppThemeBundle } from '../model/AppThemeBundle';
 import { AppAppearance } from '../model/AppAppearance';
-import { ThemeIconRole, ThemeButtonRole } from '../model/AppThemeVisual';
+import { ThemeIconRole, ThemeButtonRole, THEME_BUTTON_ROLES } from '../model/AppThemeVisual';
 import { ThemePageBackdrop } from '../model/ThemeDocument';
 import { ThemeBackdropComponent } from './ThemeBackdropComponent';
 import { ThemeSceneArtwork, ThemeAvatarArtwork } from './ThemeSceneArtwork';
@@ -11,6 +11,7 @@ import { Book } from '../model/Book';
 import { BookPresentation } from '../model/BookPresentation';
 import { ShelfCollectionGroup } from '../model/ShelfCollection';
 import { ShelfCollectionFolder } from './ShelfCollectionFolder';
+import { ShelfTimelineGroup } from './ShelfTimelineView';
 import { PlayerProgressSlider } from './PlayerProgressSlider';
 import { PhysicalBookCover } from './PhysicalBookCover';
 
@@ -20,6 +21,7 @@ export struct ThemeEditorPreview {
   @Param scene: string = 'home';
   @Param night: boolean = false;
   @Param buttonPreview: string = '';
+  @Param shelfLayout: string = 'collection';
   @Local appearance: AppAppearance = AppAppearance.current;
 
   private backdrop(): ThemePageBackdrop { return this.bundle.visual.pages.get(this.scene) ?? new ThemePageBackdrop(); }
@@ -49,7 +51,14 @@ export struct ThemeEditorPreview {
     return variants.find((role: ThemeButtonRole): boolean => role === this.buttonPreview) ?? normal;
   }
 
+  private menuPreviewRole(): ThemeButtonRole {
+    const role = THEME_BUTTON_ROLES.find((item: ThemeButtonRole): boolean => item === this.buttonPreview);
+    return role && role.startsWith('button.shelf.') && !this.headerButtons().includes(role) ?
+      role : ThemeButtonRole.None;
+  }
+
   private headerButtons(): ThemeButtonRole[] {
+    if (this.scene === 'profile') return [ThemeButtonRole.ProfileSettings];
     if (this.scene === 'shelf') {
       const collection: ThemeButtonRole[] = [ThemeButtonRole.ShelfAdd, ThemeButtonRole.ShelfExpand,
         ThemeButtonRole.ShelfCollapse, ThemeButtonRole.ShelfClose];
@@ -57,32 +66,24 @@ export struct ThemeEditorPreview {
         return [ThemeButtonRole.ShelfAdd,
           this.previewRole(ThemeButtonRole.ShelfExpand, [ThemeButtonRole.ShelfCollapse]), ThemeButtonRole.ShelfClose];
       }
-      if (this.buttonPreview === ThemeButtonRole.ShelfOverviewExpand ||
-        this.buttonPreview === ThemeButtonRole.ShelfOverviewCollapse) {
-        return [ThemeButtonRole.ShelfSearch,
-          this.previewRole(ThemeButtonRole.ShelfOverviewCollapse, [ThemeButtonRole.ShelfOverviewExpand]),
-          ThemeButtonRole.ShelfGroupManage, ThemeButtonRole.ShelfImport, ThemeButtonRole.ShelfUpdates,
-          ThemeButtonRole.ShelfViewGrid];
-      }
       return [this.previewRole(ThemeButtonRole.ShelfSearch, [ThemeButtonRole.ShelfSearchActive]),
-        ThemeButtonRole.ShelfFilter,
-        this.previewRole(ThemeButtonRole.ShelfGroup, [ThemeButtonRole.ShelfGroupActive, ThemeButtonRole.ShelfGroupManage]),
-        ThemeButtonRole.ShelfImport, ThemeButtonRole.ShelfUpdates,
-        this.previewRole(ThemeButtonRole.ShelfViewList, [ThemeButtonRole.ShelfViewCollection, ThemeButtonRole.ShelfViewGrid])];
+        ThemeButtonRole.ShelfTools];
     }
     const record: ThemeButtonRole[] = [this.previewRole(ThemeButtonRole.RecordFilter, [ThemeButtonRole.RecordFilterActive]),
-      ThemeButtonRole.RecordExcerpt, ThemeButtonRole.RecordHistory,
+      ThemeButtonRole.RecordExcerpt,
       this.previewRole(ThemeButtonRole.RecordEdit, [ThemeButtonRole.RecordDone, ThemeButtonRole.RecordLocked])];
     if (this.backdrop().heroHeight > 0 || this.buttonPreview === ThemeButtonRole.RecordChart ||
       this.buttonPreview === ThemeButtonRole.RecordChartActive) {
       record.unshift(this.previewRole(ThemeButtonRole.RecordChart, [ThemeButtonRole.RecordChartActive]));
     }
     if (this.buttonPreview === ThemeButtonRole.RecordBack) record.unshift(ThemeButtonRole.RecordBack);
+    if (this.buttonPreview === ThemeButtonRole.RecordHistory) record.push(ThemeButtonRole.RecordHistory);
     return record;
   }
 
   private headerSymbol(role: ThemeButtonRole): Resource {
     switch (role) {
+      case ThemeButtonRole.ShelfTools: return $r('sys.symbol.line_3_horizontal');
       case ThemeButtonRole.ShelfSearch:
       case ThemeButtonRole.ShelfSearchActive: return $r('sys.symbol.magnifyingglass');
       case ThemeButtonRole.ShelfOverviewExpand: return $r('sys.symbol.chevron_down');
@@ -96,6 +97,7 @@ export struct ThemeEditorPreview {
       case ThemeButtonRole.ShelfImport: return $r('sys.symbol.doc_text_badge_arrow_up');
       case ThemeButtonRole.ShelfUpdates: return $r('sys.symbol.arrow_clockwise');
       case ThemeButtonRole.ShelfViewList: return $r('sys.symbol.list_bullet');
+      case ThemeButtonRole.ShelfViewTimeline: return $r('sys.symbol.list_bullet');
       case ThemeButtonRole.ShelfViewCollection: return $r('sys.symbol.bookshelf');
       case ThemeButtonRole.ShelfViewGrid: return $r('sys.symbol.square_grid_2x2');
       case ThemeButtonRole.ShelfAdd: return $r('sys.symbol.plus');
@@ -104,6 +106,7 @@ export struct ThemeEditorPreview {
       case ThemeButtonRole.ShelfClose: return $r('sys.symbol.xmark');
       case ThemeButtonRole.RecordBack: return $r('sys.symbol.chevron_left');
       case ThemeButtonRole.RecordExcerpt: return $r('sys.symbol.bookmark');
+      case ThemeButtonRole.ProfileSettings: return $r('sys.symbol.gearshape');
       case ThemeButtonRole.RecordHistory: return $r('sys.symbol.clock');
       case ThemeButtonRole.RecordChart: return $r('sys.symbol.histogram');
       case ThemeButtonRole.RecordChartActive: return $r('sys.symbol.histogram_fill');
@@ -217,7 +220,7 @@ export struct ThemeEditorPreview {
             Text($r('app.string.theme_editor_preview')).fontSize(12)
               .fontColor(this.scene === 'player' ? '#FFFFFF' : this.bundle.visual.colors.textSecondary)
             Blank()
-            if (this.scene === 'shelf' || this.scene === 'record') {
+            if (this.scene === 'shelf' || this.scene === 'record' || this.scene === 'profile') {
               Row({ space: 4 }) {
                 ForEach(this.headerButtons(), (role: ThemeButtonRole) => {
                   this.headerButton(role)
@@ -229,6 +232,12 @@ export struct ThemeEditorPreview {
               SymbolGlyph($r('sys.symbol.magnifyingglass')).fontSize(20).fontColor([this.bundle.visual.colors.iconPrimary])
             }
           }.width('100%')
+          if (this.scene === 'shelf' && this.menuPreviewRole() !== ThemeButtonRole.None) {
+            Row() {
+              Blank()
+              this.headerButton(this.menuPreviewRole())
+            }.width('100%')
+          }
           if (this.backdrop().mode === 'layered' && this.scene !== 'profile') {
             ThemeSceneArtwork({ backdrop: this.backdrop(), artHeight: this.backdrop().layerHeight(280, 440) })
           } else if (this.backdrop().heroHeight > 0) {
@@ -247,10 +256,18 @@ export struct ThemeEditorPreview {
             }.width('100%').padding(24).backgroundColor(this.bundle.visual.colors.surface).borderRadius(16)
           } else if (this.scene === 'shelf') {
             WithTheme({ colorMode: this.night ? ThemeColorMode.DARK : ThemeColorMode.LIGHT }) {
-              Row({ space: 16 }) {
-                ShelfCollectionFolder({ group: this.sampleFolder(false), previewVisual: this.bundle.visual }).layoutWeight(1)
-                ShelfCollectionFolder({ group: this.sampleFolder(true), previewVisual: this.bundle.visual }).layoutWeight(1)
-              }.width('100%').alignItems(VerticalAlign.Top)
+              if (this.shelfLayout === 'timeline' || this.buttonPreview === ThemeButtonRole.ShelfViewTimeline) {
+                Column({ space: 8 }) {
+                  Text($r('app.string.shelf_timeline_summary', 1, 3)).fontSize(12).width('100%')
+                    .fontColor(this.bundle.visual.timeline.summaryColor ?? this.bundle.visual.colors.textTertiary)
+                  ShelfTimelineGroup({ group: this.sampleFolder(false), previewVisual: this.bundle.visual })
+                }.width('100%').layoutWeight(1)
+              } else {
+                Row({ space: 16 }) {
+                  ShelfCollectionFolder({ group: this.sampleFolder(false), previewVisual: this.bundle.visual }).layoutWeight(1)
+                  ShelfCollectionFolder({ group: this.sampleFolder(true), previewVisual: this.bundle.visual }).layoutWeight(1)
+                }.width('100%').alignItems(VerticalAlign.Top)
+              }
             }
           } else if (this.scene === 'profile') {
             Stack() {
@@ -265,9 +282,6 @@ export struct ThemeEditorPreview {
                     }
                     if (this.backdrop().layerAccount) {
                       Image(this.backdrop().layerAccount).width(80).height(64).objectFit(ImageFit.Contain)
-                    }
-                    if (this.backdrop().layerMember) {
-                      Image(this.backdrop().layerMember).width(22).height(22).objectFit(ImageFit.Contain)
                     }
                   }
                 } else {

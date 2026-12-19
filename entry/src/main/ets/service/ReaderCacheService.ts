@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { taskpool } from '@kit.ArkTS';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { PerformanceTrace } from '../utils/PerformanceTrace';
@@ -15,6 +16,10 @@ export class ReaderCacheCleanup {
   removed: number = 0;
   protectedCount: number = 0;
   failed: number = 0;
+}
+
+export class ReaderCacheFileInfo {
+  constructor(public size: number, public mtime: number) {}
 }
 
 class ReaderCacheEntry {
@@ -38,7 +43,15 @@ export class ReaderCacheService {
   private static sequence: number = 0;
   private static textBytes: number = 0;
   private static comicBytes: number = 0;
-  private static readonly SCAN_CONCURRENCY: number = 4;
+  private static readonly SCAN_BATCH = 512;
+  private static scanWorker: (paths: string[], flags: Uint8Array) => ArrayBuffer;
+  private static orderWorker: (times: Float64Array) => ArrayBuffer;
+
+  static bindWorkers(scan: (paths: string[], flags: Uint8Array) => ArrayBuffer,
+    order: (times: Float64Array) => ArrayBuffer): void {
+    ReaderCacheService.scanWorker = scan;
+    ReaderCacheService.orderWorker = order;
+  }
 
   static owner(): string { return `reader-cache-${++ReaderCacheService.sequence}`; }
 
@@ -92,15 +105,19 @@ export class ReaderCacheService {
     ReaderCacheService.scheduleTrim();
   }
 
-  static async record(paths: string[]): Promise<void> {
+  static async record(paths: string[], files?: ReaderCacheFileInfo[]): Promise<void> {
     await ReaderCacheService.enqueue(async (): Promise<void> => {
       await ReaderCacheService.ensureIndex();
-      for (const raw of paths) {
-        const path = ReaderCacheService.localPath(raw);
+      for (let index = 0; index < paths.length; index++) {
+        const path = ReaderCacheService.localPath(paths[index]);
         if (ReaderCacheService.kind(path) === undefined) continue;
         try {
-          const stat = await fileIo.stat(path);
-          if (!stat.isFile()) continue;
+          let stat = files?.[index];
+          if (!stat) {
+            const info = await fileIo.stat(path);
+            if (!info.isFile()) continue;
+            stat = new ReaderCacheFileInfo(info.size, info.mtime);
+          }
           const entry = new ReaderCacheEntry();
           entry.path = path;
           entry.bytes = stat.size;
@@ -131,10 +148,8 @@ export class ReaderCacheService {
     const usage = new ReaderCacheUsage();
     await ReaderCacheService.enqueue(async (): Promise<void> => {
       await ReaderCacheService.scan();
-      for (const entry of ReaderCacheService.entries.values()) {
-        if (ReaderCacheService.kind(entry.path) === ReaderCacheKind.Text) usage.textBytes += entry.bytes;
-        else usage.comicBytes += entry.bytes;
-      }
+      usage.textBytes = ReaderCacheService.textBytes;
+      usage.comicBytes = ReaderCacheService.comicBytes;
     });
     return usage;
   }
@@ -186,39 +201,34 @@ export class ReaderCacheService {
     const next = new Map<string, ReaderCacheEntry>();
     const roots = [`${context.filesDir}/online_text_content`, `${context.cacheDir}/comic_images`,
       `${context.cacheDir}/comic_super_resolution_v1`, `${context.cacheDir}/comic_colorization_v1`];
+    let textBytes = 0;
+    let comicBytes = 0;
     for (const root of roots) {
       let names: string[];
       try { names = await fileIo.listFile(root); } catch (_error) { continue; }
-      // 只保留四个在途 stat，避免大缓存逐文件串行等待或创建全量 Promise。
-      let cursor = 0;
-      const scanNext = async (): Promise<void> => {
-        while (cursor < names.length) {
-          const path = `${root}/${names[cursor++]}`;
-          if (ReaderCacheService.kind(path) === undefined) continue;
-          try {
-            const stat = await fileIo.stat(path);
-            if (!stat.isFile()) continue;
-            const entry = new ReaderCacheEntry();
-            entry.path = path;
-            entry.bytes = stat.size;
-            entry.usedAt = ReaderCacheService.entries.get(path)?.usedAt ?? stat.mtime * 1000;
-            next.set(path, entry);
-          } catch (_error) { /* Concurrent cache deletion is a cache miss. */ }
+      for (let start = 0; start < names.length; start += ReaderCacheService.SCAN_BATCH) {
+        const paths = names.slice(start, start + ReaderCacheService.SCAN_BATCH)
+          .map(name => `${root}/${name}`).filter(path => ReaderCacheService.kind(path) !== undefined);
+        if (!paths.length) continue;
+        const result = await taskpool.execute(ReaderCacheService.scanWorker, paths, new Uint8Array(paths.length));
+        if (!(result instanceof ArrayBuffer)) throw new Error('reader_cache_scan');
+        const rows = new Uint32Array(result);
+        for (let i = 0; i < paths.length; i++) {
+          const pos = i * 5;
+          if (!rows[pos] && !rows[pos + 1] && !rows[pos + 2]) continue;
+          const entry = new ReaderCacheEntry();
+          entry.path = paths[i];
+          entry.bytes = rows[pos] + rows[pos + 1] * 4294967296;
+          entry.usedAt = ReaderCacheService.entries.get(entry.path)?.usedAt ?? rows[pos + 2] * 1000;
+          next.set(entry.path, entry);
+          if (root === roots[0]) textBytes += entry.bytes;
+          else comicBytes += entry.bytes;
         }
-      };
-      const workers: Promise<void>[] = [];
-      for (let worker = 0; worker < Math.min(ReaderCacheService.SCAN_CONCURRENCY, names.length); worker++) {
-        workers.push(scanNext());
       }
-      await Promise.all(workers);
     }
     ReaderCacheService.entries = next;
-    ReaderCacheService.textBytes = 0;
-    ReaderCacheService.comicBytes = 0;
-    for (const entry of next.values()) {
-      if (ReaderCacheService.kind(entry.path) === ReaderCacheKind.Text) ReaderCacheService.textBytes += entry.bytes;
-      else ReaderCacheService.comicBytes += entry.bytes;
-    }
+    ReaderCacheService.textBytes = textBytes;
+    ReaderCacheService.comicBytes = comicBytes;
     ReaderCacheService.initialized = true;
   }
 
@@ -262,8 +272,12 @@ export class ReaderCacheService {
     let total = entries.reduce((sum: number, entry: ReaderCacheEntry): number => sum + entry.bytes, 0);
     if (!clear && total <= limit) return result;
     const target = clear ? 0 : Math.floor(limit * 0.9);
-    entries.sort((left: ReaderCacheEntry, right: ReaderCacheEntry): number => left.usedAt - right.usedAt);
-    for (const entry of entries) {
+    const times = new Float64Array(entries.length);
+    for (let i = 0; i < entries.length; i++) times[i] = entries[i].usedAt;
+    const order = await taskpool.execute(ReaderCacheService.orderWorker, times);
+    if (!(order instanceof ArrayBuffer)) throw new Error('reader_cache_order');
+    for (const index of new Uint32Array(order)) {
+      const entry = entries[index];
       if (total <= target) break;
       // Re-check at deletion time: readers can acquire a lease while async stat/unlink yields.
       if (ReaderCacheService.isProtected(entry.path, kind)) { result.protectedCount++; continue; }

@@ -1,8 +1,9 @@
 import { AppLocale } from '../utils/AppLocale';
+import { openMainBookDetail } from '../utils/MainBookNavigation';
 import { ReaderFloatingLyrics } from '../components/ReaderFloatingLyrics';
 import { ChapterSheet } from '../components/ChapterSheet';
 import { BookSourceService } from '../service/BookSourceService';
-import lazy { HdsBarLayoutMode } from '@kit.UIDesignKit';
+import lazy { HdsBarLayoutMode, HdsAnimationMode } from '@kit.UIDesignKit';
 import { AppAppearance } from '../model/AppAppearance';
 import { GeneralSettings } from '../model/GeneralSettings';
 import { Book, Chapter } from '../model/Book';
@@ -69,6 +70,7 @@ const FLOATING_TAB_HEIGHT: number = 60;
 const FLOATING_WIDE_BREAKPOINT: number = 600;
 const TAB_RESTORE_WIDTH_GROWTH: number = 48;
 const TAB_RESTORE_HEIGHT_GROWTH: number = 80;
+const TAB_SLIDE_DURATION: number = 300;
 
 class MainTabsAppearance {
   style: HdsTabsFloatingStyle | undefined = undefined;
@@ -88,7 +90,7 @@ class RankingAudioRouteParams {
   }
 }
 
-class MainMiniBarRenderedFrame extends FrameCallback {
+class MainIdleFrame extends FrameCallback {
   private action: () => void;
 
   constructor(action: () => void) {
@@ -111,6 +113,10 @@ export struct MainPage {
   @Param navStack: NavPathStack = new NavPathStack();
   @Param contentActive: boolean = true;
   @Param allowPlayerDrag: boolean = true;
+  @Event onOpenMiniPlayer: (bookId: string) => void = () => {};
+  @Event onOpenProfileMenu: (name: string) => void = () => {};
+  @Param parallelNavigation: boolean = false;
+  @Event onCloseTabDetail: () => void = () => {};
   @Event onBackHandlerChange: (handler: (() => boolean) | undefined) => void = () => {};
   @Event onHomeShownHandlerChange: (handler: (() => void) | undefined) => void = () => {};
   private pendingHomeResume: (() => void) | undefined = undefined;
@@ -229,6 +235,8 @@ export struct MainPage {
   }
 
   private resetTabStyle(): void {
+    this.bottomBarScrollDistance = 0;
+    this.setBottomBarHidden(false);
     // 旧版仅镜像系统回调；返回主页或换页签不改变圆封面/展开播放器状态。
     if (!this.useVerticalTabs() || !this.verticalBarCollapsed) return;
     this.verticalBarCollapsed = false;
@@ -236,6 +244,8 @@ export struct MainPage {
     this.syncVerticalBars();
   }
   @Local currentTab: number = 0;
+  @Local homeShelfSliding: boolean = false;
+  private tabSlideTimer: number = -1;
   private tabPreloadTimer: number = -1;
   private preloadedTabs: Set<number> = new Set();
 
@@ -258,6 +268,8 @@ export struct MainPage {
   private miniBarAnimationRunning: boolean = false;
   private requestedMiniBarStyle: HdsBarStyle | undefined = undefined;
   private scrollDistance: number = 0;
+  private bottomBarScrollDistance: number = 0;
+  @Local bottomBarHidden: boolean = false;
   @Local showMiniChapters: boolean = false;
   @Local miniChapterBook: Book | null = null;
   @Local miniChaptersLoading: boolean = false;
@@ -449,6 +461,7 @@ export struct MainPage {
   }
 
   private cancelLayoutTimers(): void {
+    this.endTabSlide();
     this.cancelTabPreload();
     if (this.miniBarExpandTimer !== -1) clearTimeout(this.miniBarExpandTimer);
     this.miniBarExpandTimer = -1;
@@ -467,8 +480,19 @@ export struct MainPage {
   }
 
   private onContentScroll(tab: number, offset: number, state: ScrollState): void {
-    if (!this.useVerticalTabs() || this.useWideFloatingBars() || tab !== this.currentTab || state !== ScrollState.Scroll ||
-      this.showMiniChapters || this.navStack.getAllPathName().length > 0 || Math.abs(offset) < 0.1) return;
+    if (state !== ScrollState.Scroll || tab !== this.currentTab || Math.abs(offset) < 0.1) return;
+    const hideBar = this.generalSettings.hideBottomBarOnScroll;
+    if (!hideBar && (!this.useVerticalTabs() || this.viewportWidth >= FLOATING_WIDE_BREAKPOINT)) return;
+    if (this.showMiniChapters || this.navStack.size() > 0) return;
+    if (hideBar) {
+      if (this.bottomBarScrollDistance * offset < 0) this.bottomBarScrollDistance = 0;
+      this.bottomBarScrollDistance += offset;
+      if (Math.abs(this.bottomBarScrollDistance) >= 24) {
+        this.setBottomBarHidden(this.bottomBarScrollDistance > 0);
+        this.bottomBarScrollDistance = 0;
+      }
+      return;
+    }
     if (this.scrollDistance * offset < 0) this.scrollDistance = 0;
     this.scrollDistance += offset;
     if (Math.abs(this.scrollDistance) < 24) return;
@@ -477,6 +501,43 @@ export struct MainPage {
     if (collapsed === this.verticalBarCollapsed) return;
     this.verticalBarCollapsed = collapsed;
     this.syncVerticalBars(false);
+  }
+
+  @Monitor('generalSettings.hideBottomBarOnScroll')
+  private onBottomBarScrollPreferenceChanged(): void {
+    this.bottomBarScrollDistance = 0;
+    if (!this.generalSettings.hideBottomBarOnScroll) this.setBottomBarHidden(false);
+  }
+
+  private setBottomBarHidden(hidden: boolean): void {
+    if (this.bottomBarHidden === hidden) return;
+    const controller: HdsTabsController = this.tabController;
+    if (this.useFloatingTabs()) {
+      this.bottomBarHidden = hidden;
+      // 悬浮底栏与迷你播放栏由同一原生显隐动画驱动。
+      if (hidden) controller.applyHideAnimation(HdsAnimationMode.SCROLL_ANIMATION);
+      else controller.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION);
+      return;
+    }
+    const offset: number = hidden ? this.bottomTabInset() : 0;
+    // API 20–22 的独立播放栏与导航栏同步执行位移和淡入淡出。
+    this.getUIContext().animateTo({ duration: AppMotion.Standard, curve: AppCurve.Standard }, (): void => {
+      this.bottomBarHidden = hidden;
+      controller.setTabBarTranslate({ y: offset });
+      controller.setTabBarOpacity(hidden ? 0 : 1);
+    });
+  }
+
+  private onTabsAppeared(): void {
+    this.bottomBarHidden = false;
+    this.bottomBarScrollDistance = 0;
+    if (this.useFloatingTabs()) {
+      this.tabController.applyShowAnimation(HdsAnimationMode.SCROLL_ANIMATION);
+    } else {
+      this.tabController.setTabBarTranslate({ y: 0 });
+      this.tabController.setTabBarOpacity(1);
+    }
+    this.scheduleTabPreload();
   }
 
   private handleViewportSizeChange(newValue: SizeOptions): void {
@@ -585,7 +646,7 @@ export struct MainPage {
 
   private navigateToBook(bookId: string, chapterId: string, progressMs: number, forceDetail: boolean): void {
     if (forceDetail) {
-      this.navStack.pushPathByName('detail', bookId);
+      openMainBookDetail(this.navStack, this.parallelNavigation, bookId);
       return;
     }
     if (PlaybackStore.getInstance().isCurrentBook(bookId)) {
@@ -601,7 +662,7 @@ export struct MainPage {
       this.navStack.pushPathByName('player', params);
       return;
     }
-    this.navStack.pushPathByName('detail', bookId);
+    openMainBookDetail(this.navStack, this.parallelNavigation, bookId);
   }
 
   private onSwitchTabEvent(e: emitter.EventData): void {
@@ -692,10 +753,10 @@ export struct MainPage {
     const themeIcon: ResourceStr | undefined = customIcon === undefined ? ThemeIcons.resolve(role) : undefined;
     // HdsTabs 会复用符号节点，恢复默认时须显式清除自选图片及其尺寸。
     const symbol: TabBarSymbol = {
-      normal: new SymbolGlyphModifier(icon).fontSize(24).width(28).height(28)
+      normal: new SymbolGlyphModifier(icon).fontSize(24).width('auto').height('auto')
         .fontColor([$r('sys.color.font_primary')]).backgroundImage('', ImageRepeat.NoRepeat)
         .backgroundImageSize(ImageSize.Auto).backgroundImagePosition(Alignment.Center),
-      selected: new SymbolGlyphModifier(icon).fontSize(26).width(28).height(28)
+      selected: new SymbolGlyphModifier(icon).fontSize(26).width('auto').height('auto')
         .fontColor([AppColor.Brand]).backgroundImage('', ImageRepeat.NoRepeat)
         .backgroundImageSize(ImageSize.Auto).backgroundImagePosition(Alignment.Center)
     };
@@ -714,10 +775,12 @@ export struct MainPage {
     if (AppTheme.resolve().packaged) {
       const normal: ResourceStr | undefined = ThemeIcons.resolve(role);
       const selected: ResourceStr | undefined = AppTheme.resolve().visual.selectedIcons.get(role) ?? normal;
-      symbol.normal = new SymbolGlyphModifier(icon).fontSize(24).width(28).height(28)
+      symbol.normal = new SymbolGlyphModifier(icon).fontSize(24)
+        .width(normal ? 28 : 'auto').height(normal ? 28 : 'auto')
         .fontColor([normal ? Color.Transparent : normalColor]).backgroundImage(normal ?? '', ImageRepeat.NoRepeat)
         .backgroundImageSize(ImageSize.Contain).backgroundImagePosition(Alignment.Center);
-      symbol.selected = new SymbolGlyphModifier(icon).fontSize(26).width(28).height(28)
+      symbol.selected = new SymbolGlyphModifier(icon).fontSize(26)
+        .width(selected ? 28 : 'auto').height(selected ? 28 : 'auto')
         .fontColor([selected ? Color.Transparent : selectedColor]).backgroundImage(selected ?? '', ImageRepeat.NoRepeat)
         .backgroundImageSize(ImageSize.Contain).backgroundImagePosition(Alignment.Center);
     }
@@ -892,6 +955,7 @@ export struct MainPage {
   }
 
   private handleTabBarClick(index: number): void {
+    if (this.currentTab === 3 && index === this.nativeTabIndex) this.onCloseTabDetail();
     ReaderHapticService.play('weak');
     const now = Date.now();
     if (index === this.nativeTabIndex &&
@@ -905,6 +969,22 @@ export struct MainPage {
     this.lastTabClickIndex = index;
   }
 
+  private handleTabAnimationStart(from: number, to: number): void {
+    // 首页与书架始终占据前两项。HdsTabs 提供起始回调，缓存窗口与原生横移共用时长。
+    if (this.tabSlideTimer !== -1) clearTimeout(this.tabSlideTimer);
+    this.homeShelfSliding = (from === 0 && to === 1) || (from === 1 && to === 0);
+    this.tabSlideTimer = this.homeShelfSliding ? setTimeout((): void => {
+      this.tabSlideTimer = -1;
+      this.homeShelfSliding = false;
+    }, TAB_SLIDE_DURATION) : -1;
+  }
+
+  private endTabSlide(): void {
+    if (this.tabSlideTimer !== -1) clearTimeout(this.tabSlideTimer);
+    this.tabSlideTimer = -1;
+    this.homeShelfSliding = false;
+  }
+
   private handleTabChange(index: number): void {
     this.cancelTabPreload();
     const previous: number = this.currentTab;
@@ -912,6 +992,7 @@ export struct MainPage {
     this.currentTab = MainTabPolicy.logical(index, this.generalSettings.historyEnabled);
     this.preloadedTabs.add(this.currentTab);
     if (previous !== this.currentTab) {
+      this.onCloseTabDetail();
       this.resetTabStyle();
     }
     this.scheduleTabPreload();
@@ -923,6 +1004,7 @@ export struct MainPage {
   }
 
   private resetTabPreparation(): void {
+    this.endTabSlide();
     this.cancelTabPreload();
     this.preloadedTabs.clear();
   }
@@ -942,18 +1024,26 @@ export struct MainPage {
       .find((logical: number): boolean => !this.preloadedTabs.has(logical));
     if (next === undefined) return;
     const controller: HdsTabsController = this.tabController;
-    this.tabPreloadTimer = setTimeout((): void => {
-      this.tabPreloadTimer = -1;
-      if (!this.miniPlayerIdleAlive || !this.tabContentActive || controller !== this.tabController) return;
-      try {
-        controller.preloadItems([MainTabPolicy.physical(next, this.generalSettings.historyEnabled)])
-          .then((): void => {
-            if (!this.miniPlayerIdleAlive || controller !== this.tabController) return;
-            this.preloadedTabs.add(next);
-            this.scheduleTabPreload();
-          }).catch((): void => { /* 未挂载时留给正常切页创建。 */ });
-      } catch (_error) { /* 原生容器已卸载。 */ }
+    const timer = setTimeout((): void => {
+      this.getUIContext().postFrameCallback(new MainIdleFrame((): void => {
+        if (this.tabPreloadTimer !== timer) return;
+        this.preloadTab(controller, next);
+      }));
     }, 500);
+    this.tabPreloadTimer = timer;
+  }
+
+  private preloadTab(controller: HdsTabsController, next: number): void {
+    this.tabPreloadTimer = -1;
+    if (!this.miniPlayerIdleAlive || !this.tabContentActive || controller !== this.tabController) return;
+    try {
+      controller.preloadItems([MainTabPolicy.physical(next, this.generalSettings.historyEnabled)])
+        .then((): void => {
+          if (!this.miniPlayerIdleAlive || controller !== this.tabController) return;
+          this.preloadedTabs.add(next);
+          this.scheduleTabPreload();
+        }).catch((): void => { /* 未挂载时留给正常切页创建。 */ });
+    } catch (_error) { /* 原生容器已卸载。 */ }
   }
 
   /** 榜单卡片复用既有阅读/播放入口，默认恢复已保存位置。 */
@@ -1021,6 +1111,7 @@ export struct MainPage {
     HomePage({
       visible: this.currentTab === 0,
       active: this.tabContentActive,
+      tabSliding: this.homeShelfSliding,
       onImportLocal: (): void => { this.navStack.pushPathByName('import', ''); },
       bottomTabInset: this.bottomTabInset(),
       miniPlayerVisible: this.miniPlayerVisible(),
@@ -1060,7 +1151,7 @@ export struct MainPage {
             this.classicHome()
           }.width('100%').height('100%')
           // 播控转场只缓存首页底图，避免榜单实时材质随上层动画逐帧重采样。
-          .freeze(this.playerTransitionState.active)
+          .freeze(this.playerTransitionState.active && !this.playerTransitionState.settling)
           .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 }).tag('main-tab-swipe')
             .onActionEnd((event: GestureEvent): void => this.handleTabSwipe(event)))
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeTabSwipe(info))
@@ -1069,11 +1160,13 @@ export struct MainPage {
 
         TabContent() {
           FavoritePage({
+            parallelNavigation: this.parallelNavigation,
             onBackHandlerChange: (handler: (() => boolean) | undefined): void => {
               this.shelfBackHandler = handler;
             },
             visible: this.currentTab === 1,
             active: this.tabContentActive,
+            tabSliding: this.homeShelfSliding,
             historyEnabled: this.generalSettings.historyEnabled,
             onRecords: (): void => { if (this.generalSettings.historyEnabled) this.changeTab(2); },
             onRecentTouch: (active: boolean): void => {
@@ -1100,6 +1193,7 @@ export struct MainPage {
         if (this.generalSettings.historyEnabled) {
         TabContent() {
           ReadingStatsPage({
+            parallelNavigation: this.parallelNavigation,
             visible: this.currentTab === 2 && this.tabContentActive,
             onBackHandlerChange: (handler: (() => boolean) | undefined): void => {
               this.recordsBackHandler = handler;
@@ -1119,6 +1213,7 @@ export struct MainPage {
 
         TabContent() {
           ProfilePage({
+            onOpenMenu: (name: string): void => this.onOpenProfileMenu(name),
             active: this.currentTab === 3 && this.tabContentActive,
             navStack: this.navStack,
             onScrollerReady: (scroller: Scroller) => { this.registerTabScroller(3, scroller); },
@@ -1149,10 +1244,11 @@ export struct MainPage {
       .barBackgroundColor(this.tabsAppearance.surface)
       .barBackgroundBlurStyle(this.tabsAppearance.materialSupported ? BlurStyle.NONE : BlurStyle.COMPONENT_REGULAR)
       .onTabBarClick((index: number): void => this.handleTabBarClick(index))
+      .onAnimationStart((from: number, to: number): void => this.handleTabAnimationStart(from, to))
       .onChange((index: number): void => this.handleTabChange(index))
-      .onAppear((): void => this.scheduleTabPreload())
+      .onAppear((): void => this.onTabsAppeared())
       // 主 Tab 内容采用原生横向滑动动画，底栏沿用原生选中反馈。
-      .animationDuration(300)
+      .animationDuration(TAB_SLIDE_DURATION)
       .width('100%')
       .height('100%')
       .backgroundColor(this.tabsAppearance.background)
@@ -1174,9 +1270,10 @@ export struct MainPage {
       .barHeight(56 + this.bottomSafeVp)
       .barBackgroundColor(AppTheme.Surface)
       .onTabBarClick((index: number): void => this.handleTabBarClick(index))
+      .onAnimationStart((from: number, to: number): void => this.handleTabAnimationStart(from, to))
       .onChange((index: number): void => this.handleTabChange(index))
-      .onAppear((): void => this.scheduleTabPreload())
-      .animationDuration(300)
+      .onAppear((): void => this.onTabsAppeared())
+      .animationDuration(TAB_SLIDE_DURATION)
       .width('100%')
       .height('100%')
       .backgroundColor(this.hasAppBackground() ? Color.Transparent : HomeTheme.BgNeutral)
@@ -1215,7 +1312,8 @@ export struct MainPage {
         .backgroundBlurStyle(BlurStyle.COMPONENT_REGULAR)
         .borderRadius(24)
         .clip(true)
-        .opacity(this.systemMiniBarVisible() ? 1 : 0)
+        .opacity(this.systemMiniBarVisible() && !this.bottomBarHidden ? 1 : 0)
+        .translate({ y: this.bottomBarHidden ? 128 + this.bottomSafeVp : 0 })
         .margin({ bottom: 64 + this.bottomSafeVp })
       }
 
@@ -1373,8 +1471,7 @@ export struct MainPage {
   }
 
   private systemMiniBarVisible(): boolean {
-    return !this.playerTransitionState.active || this.playerTransitionState.sourceNodeId !== 'mini-player-bar' ||
-      this.playerTransitionState.miniBarRevealed;
+    return !this.playerTransitionState.active || this.playerTransitionState.sourceNodeId !== 'mini-player-bar';
   }
 
   @Monitor('miniBarCollapsed', 'miniBarCompactControls', 'appearance.verticalBottomTabs', 'viewportWidth')
@@ -1385,23 +1482,14 @@ export struct MainPage {
       this.useVerticalTabs() && (this.useWideFloatingBars() || this.miniBarCompactControls);
   }
 
-  private prepareMiniPlayerTransition(): void {
-    this.syncMiniPlayerTransitionLayout();
-    this.getUIContext().postFrameCallback(new MainMiniBarRenderedFrame((): void => {
-      if (this.playerTransitionState.active) {
-        PlayerDragTransition.getInstance().captureBackdrop(this.getUIContext());
-      }
-    }));
-  }
-
   @Monitor('contentActive', 'allowPlayerDrag', 'appearance.verticalBottomTabs', 'miniPlayerIdleHidden',
     'generalSettings.miniPlayerHideMinutes', 'viewportWidth', 'viewportHeight', 'playerTransitionState.active')
   private schedulePlayerPreview(): void {
-    this.getUIContext().postFrameCallback(new MainMiniBarRenderedFrame((): void => {
+    this.getUIContext().postFrameCallback(new MainIdleFrame((): void => {
       if (!this.miniPlayerIdleAlive || this.playerTransitionState.active) return;
       const transition = PlayerDragTransition.getInstance();
       const book = this.currentPlaybackBook();
-      if (!this.contentActive || !this.allowPlayerDrag || !this.useVerticalTabs() ||
+      if (!this.contentActive || !this.allowPlayerDrag ||
         !this.miniPlayerVisible() || this.navStack.size() > 0 || book === null) {
         transition.clearPreparedPreview();
         return;
@@ -1418,24 +1506,24 @@ export struct MainPage {
     const paths = this.navStack.getAllPathName();
     if (!this.allowPlayerDrag || book === null || paths.length > 0) return;
     const transition = PlayerDragTransition.getInstance();
-    if (transition.state.active) return;
+    if (transition.state.active && !transition.state.settling) return;
     // 松手确认后才压栈；短拖取消不进入原生 Navigation，避免 NavBar 残留禁用状态。
     // 双层播放栏不要求拖过整屏的 18%；普通上拖约 58vp 即可展开，大窗口也保持可达。
     const gestureHeight: number = this.useVerticalTabs() ? Math.min(this.viewportHeight, 320) : this.viewportHeight;
+    const commit = (): void => {
+      this.onOpenMiniPlayer(book.id);
+    };
+    const collapse = (): void => transition.settleMiniPlayer(this.getUIContext(), false);
+    transition.takeOverMiniReturn(book.id);
+    if (transition.state.settling && transition.state.previewing) {
+      transition.resumePreview(gestureHeight, offsetY, commit, collapse);
+      return;
+    }
     if (this.useVerticalTabs()) {
       const origin = transition.capture(this.getUIContext(), !transition.hasPreparedCover(book.id));
       if (origin !== undefined) {
         this.syncMiniPlayerTransitionLayout();
-        transition.beginPreviewGesture(gestureHeight, offsetY, origin, book.id,
-          (): void => {
-            transition.captureBackdrop(this.getUIContext());
-            this.navStack.pushPathByName('player', book.id);
-          },
-          (finish: () => void): void => {
-            this.getUIContext().animateTo({ curve: AppCurve.GestureSettle,
-              onFinish: (): void => transition.finishAtMiniBar(this.getUIContext(), finish) },
-              (): void => transition.collapsePreview());
-          });
+        transition.beginPreviewGesture(gestureHeight, offsetY, origin, book.id, commit, collapse);
         return;
       }
     }
@@ -1444,14 +1532,22 @@ export struct MainPage {
 
   private navigateToPlayer(): void {
     const book = this.currentPlaybackBook();
-    if (book === null || PlayerDragTransition.getInstance().state.active) return;
+    if (book === null) return;
+    const transition = PlayerDragTransition.getInstance();
+    transition.takeOverMiniReturn(book.id);
+    if (transition.state.settling && transition.state.previewing) {
+      transition.resumeTap();
+      this.syncMiniPlayerTransitionLayout();
+      this.onOpenMiniPlayer(book.id);
+      return;
+    }
+    if (transition.state.active) return;
     if (this.allowPlayerDrag && this.navStack.size() === 0) {
-      const transition = PlayerDragTransition.getInstance();
-      const origin = transition.capture(this.getUIContext());
-      this.prepareMiniPlayerTransition();
+      const origin = transition.capture(this.getUIContext(), !transition.hasPreparedCover(book.id));
+      this.syncMiniPlayerTransitionLayout();
       if (origin !== undefined && transition.beginTap(origin)) {
         // 点击与上拖共用底部播控的真实矩形，保留 Navigation 自定义转场。
-        this.navStack.pushPathByName('player', book.id);
+        this.onOpenMiniPlayer(book.id);
         return;
       }
     }

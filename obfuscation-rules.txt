@@ -56,6 +56,10 @@
   cleanHtmlBatch
   searchOffsets
   searchBatchOffsets
+  dialogueOffsets
+  replaceReaderLiterals
+  playerMotion
+  comicImageRows
   detectWhiteBorder
   encodeWave
   createSpeechStream
@@ -76,9 +80,12 @@
   releaseTxtImporter
   parseRanking
   indentReaderText
+  readerPageEnds
+  readerScrollOffsets
   splitSpeechText
   sourceTagPairs
   sourceDocumentIndex
+  sourceTocAnchors
   createSubtitleDictionary
   joinSubtitleUnits
   punctuateSubtitleUnits
@@ -136,6 +143,10 @@
   cleanHtmlBatch
   searchOffsets
   searchBatchOffsets
+  dialogueOffsets
+  replaceReaderLiterals
+  playerMotion
+  comicImageRows
   detectWhiteBorder
   encodeWave
   createSpeechStream
@@ -156,9 +167,12 @@
   releaseTxtImporter
   parseRanking
   indentReaderText
+  readerPageEnds
+  readerScrollOffsets
   splitSpeechText
   sourceTagPairs
   sourceDocumentIndex
+  sourceTocAnchors
   createSubtitleDictionary
   joinSubtitleUnits
   punctuateSubtitleUnits
@@ -168,6 +182,16 @@
   releaseComicOffline
   load
   process
+  # Unified plugin manifest and embedded plugin documents.
+  resources
+  dependencies
+  abi
+  parameters
+  wasm
+  boards
+  platforms
+  script
+  secrets
   # Optional model-pack manifest fields.
   chunkBytes
   cipher

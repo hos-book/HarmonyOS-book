@@ -370,9 +370,44 @@ export class PreferenceService {
       (selected: boolean): void => { GeneralSettings.current.swipeSwitchTabs = selected; });
   }
 
+  static setFollowSystemRotation(enabled: boolean): Promise<void> {
+    return PreferenceService.saveInteractionSwitch('follow_system_rotation', enabled, true,
+      (selected: boolean): void => { GeneralSettings.current.followSystemRotation = selected; });
+  }
+
+  static setHideBottomBarOnScroll(enabled: boolean): Promise<void> {
+    return PreferenceService.saveInteractionSwitch('hide_bottom_bar_on_scroll', enabled, false,
+      (selected: boolean): void => { GeneralSettings.current.hideBottomBarOnScroll = selected; });
+  }
+
   static setRankingScrollFeedback(enabled: boolean): Promise<void> {
     return PreferenceService.saveInteractionSwitch('ranking_scroll_feedback', enabled, true,
       (selected: boolean): void => { GeneralSettings.current.rankingScrollFeedback = selected; });
+  }
+
+  static setJianjianLibrarian(selected: boolean): Promise<void> {
+    return PreferenceService.saveInteractionSwitch('jianjian_librarian', selected, false,
+      (value: boolean): void => { GeneralSettings.current.jianjianLibrarian = value; });
+  }
+
+  static async setJianjianGoal(minutes: number): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    store.putSync('jianjian_goal', minutes);
+    GeneralSettings.current.jianjianGoalMinutes = minutes;
+    await store.flush();
+  }
+
+  static async growJianjianBond(checkIn: string = ''): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    const settings = GeneralSettings.current;
+    if (checkIn) {
+      if (settings.jianjianCheckIn === checkIn) return;
+      settings.jianjianCheckIn = checkIn;
+      store.putSync('jianjian_check_in', checkIn);
+    }
+    settings.jianjianBond += checkIn ? 5 : 1;
+    store.putSync('jianjian_bond', settings.jianjianBond);
+    await store.flush();
   }
 
   static async setJianjianCompanionEnabled(enabled: boolean): Promise<void> {
@@ -786,6 +821,8 @@ export class PreferenceService {
         }
         GeneralSettings.current.adaptiveHandedness = s.getSync('adaptive_handedness', true) !== false;
         GeneralSettings.current.swipeSwitchTabs = s.getSync('swipe_switch_tabs', true) !== false;
+        GeneralSettings.current.followSystemRotation = s.getSync('follow_system_rotation', true) !== false;
+        GeneralSettings.current.hideBottomBarOnScroll = s.getSync('hide_bottom_bar_on_scroll', false) === true;
         GeneralSettings.current.rankingScrollFeedback = s.getSync('ranking_scroll_feedback', true) !== false;
         const selectionMenu = s.getSync('reader_selection_menu', '');
         if (typeof selectionMenu === 'string') {
@@ -798,6 +835,10 @@ export class PreferenceService {
           typeof miniPlayerHideMinutes === 'number' ? miniPlayerHideMinutes : 0);
         GeneralSettings.current.jianjianCompanionEnabled = s.getSync(KEY_JIANJIAN_COMPANION_ENABLED, false) === true;
         GeneralSettings.current.jianjianNightCareEnabled = s.getSync('jianjian_night_care', true) !== false;
+        GeneralSettings.current.jianjianLibrarian = s.getSync('jianjian_librarian', false) === true;
+        GeneralSettings.current.jianjianGoalMinutes = Number(s.getSync('jianjian_goal', 30));
+        GeneralSettings.current.jianjianBond = Number(s.getSync('jianjian_bond', 0));
+        GeneralSettings.current.jianjianCheckIn = String(s.getSync('jianjian_check_in', ''));
         emitter.emit(EVT_JIANJIAN_COMPANION_CHANGED);
         AppAppearance.current.verticalBottomTabs = s.getSync('vertical_bottom_tabs', false) === true;
         const material = await s.get(KEY_MATERIAL_STYLE, AppAppearance.systemMaterial);
@@ -1570,7 +1611,7 @@ export class PreferenceService {
   static async getShelfViewMode(): Promise<number> {
     const store = await PreferenceService.ensureStore();
     const value = await store.get('shelf_view_mode', 3);
-    return value === 0 || value === 1 || value === 3 || value === 4 ? value : 3;
+    return value === 0 || value === 1 || value === 3 || value === 4 || value === 5 ? value : 3;
   }
 
   static async getRecordEditLocked(): Promise<boolean> {
@@ -1617,7 +1658,7 @@ export class PreferenceService {
 
   static async setShelfViewMode(mode: number): Promise<void> {
     const store = await PreferenceService.ensureStore();
-    await store.put('shelf_view_mode', mode === 2 ? 3 : (mode === 1 || mode === 3 || mode === 4 ? mode : 0));
+    await store.put('shelf_view_mode', mode === 2 ? 3 : (mode === 1 || mode === 3 || mode === 4 || mode === 5 ? mode : 0));
     await store.flush();
   }
 

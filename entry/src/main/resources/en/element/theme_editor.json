@@ -1,6 +1,50 @@
 {
   "string": [
     {
+      "name": "theme_editor_timeline",
+      "value": "Shelf timeline"
+    },
+    {
+      "name": "theme_editor_timeline_hint",
+      "value": "Set light and dark colors for lines, nodes, text and summary. Empty colors inherit group and theme colors. Search and toolbar actions use shelf theme settings."
+    },
+    {
+      "name": "theme_field_button_shelf_viewTimeline",
+      "value": "Shelf · Timeline view"
+    },
+    {
+      "name": "theme_field_timeline_lineColor",
+      "value": "Timeline line"
+    },
+    {
+      "name": "theme_field_timeline_nodeColor",
+      "value": "Group node"
+    },
+    {
+      "name": "theme_field_timeline_titleColor",
+      "value": "Group title"
+    },
+    {
+      "name": "theme_field_timeline_countColor",
+      "value": "Group count"
+    },
+    {
+      "name": "theme_field_timeline_moreColor",
+      "value": "View all action"
+    },
+    {
+      "name": "theme_field_timeline_bookTitleColor",
+      "value": "Book title"
+    },
+    {
+      "name": "theme_field_timeline_authorColor",
+      "value": "Author text"
+    },
+    {
+      "name": "theme_field_timeline_summaryColor",
+      "value": "Summary text"
+    },
+    {
       "name": "theme_editor_folders",
       "value": "Study folders"
     },
@@ -105,6 +149,10 @@
       "value": "Bookshelf search expanded or entered"
     },
     {
+      "name": "theme_field_button_shelf_tools",
+      "value": "Shelf tools menu"
+    },
+    {
       "name": "theme_field_button_shelf_overviewExpand",
       "value": "Expand study overview"
     },
@@ -203,6 +251,10 @@
     {
       "name": "theme_field_button_record_locked",
       "value": "Record edit lock"
+    },
+    {
+      "name": "theme_field_button_profile_settings",
+      "value": "Profile settings button"
     },
     {
       "name": "theme_editor_file_filter",
@@ -1027,10 +1079,6 @@
     {
       "name": "theme_field_background_profile_layerAccount",
       "value": "Profile account artwork"
-    },
-    {
-      "name": "theme_field_background_profile_layerMember",
-      "value": "Profile membership accessory"
     }
   ]
 }

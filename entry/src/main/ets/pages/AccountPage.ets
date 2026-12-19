@@ -25,6 +25,7 @@ import { WebDavBackupCard } from '../components/WebDavBackupCard';
 @ComponentV2
 export struct AccountPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Local auth: AuthService = AuthService.instance;
   @Local cloud: CloudBackupService = CloudBackupService.instance;
   @Local local: LocalBackupService = LocalBackupService.instance;
@@ -402,14 +403,15 @@ export struct AccountPage {
             .height(40)
             .onClick(() => { if (!this.interceptBack()) this.navStack.pop(); })
             .accessibilityText($r('app.string.account_back'))
+          .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
           Text($r('app.string.account_title'))
             .fontSize(AppFont.Title)
             .fontWeight(FontWeight.Bold)
             .fontColor(AppTheme.TextPrimary)
         }
         .width('100%')
-        .padding({ top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
-          left: AppSpace.Sm, right: AppSpace.Md, bottom: AppSpace.Sm })
+        .constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm,
+          left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md, bottom: AppSpace.Sm })
 
         Scroll() {
           Column({ space: AppSpace.Lg }) {

@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "shelf_tools",
+      "value": "多功能菜单"
+    },
+    {
       "name": "shelf_mode_choose",
       "value": "书架视图"
     },

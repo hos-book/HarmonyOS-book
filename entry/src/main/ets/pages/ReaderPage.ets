@@ -34,6 +34,7 @@ import { ChapterSheetActions } from '../components/ChapterSheetActions';
 import { ReaderVolumeKeyService } from '../service/text/ReaderVolumeKeyService';
 import { ReaderSmartKeyService } from '../service/text/ReaderSmartKeyService';
 import { ReadingSessionService, SessionLocation } from '../service/ReadingSessionService';
+import { JianjianReadingCare } from '../service/JianjianCareService';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { KeyCode } from '@kit.InputKit';
 import { ReaderTapPolicy, ReaderTouchTracker } from '../utils/ReaderTapPolicy';
@@ -155,6 +156,8 @@ export struct ReaderPage {
   @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param companionActive: boolean = false;
+  private readingCare: JianjianReadingCare = new JianjianReadingCare();
   @Param bookId: string = '';
   @Param targetResourceIndex: number = -1;
   @Param targetDomPos: string = '';
@@ -350,13 +353,14 @@ export struct ReaderPage {
   private speechScrollOffset: number = -1;
   /** 详情页返回栈内阅读页时按所选章节跳转 */
   private readonly jumpChapterHandler: (e: emitter.EventData) => void = (e) => this.onJumpChapterEvent(e);
-  @Local chapterListOffsetFromCurrent: number = 0;
+  @Local farFromCurrentChapter: boolean = false;
   @Local leftSafeVp: number = WindowUtils.getLeftSafeVp();
   @Local rightSafeVp: number = WindowUtils.getRightSafeVp();
   @Local cutoutTopSafeVp: number = WindowUtils.getCutoutTopVp();
   @Local topSafeVp: number = WindowUtils.getStatusBarHeightVp();
   @Local bottomSafeVp: number = WindowUtils.getBottomSafeVp();
   @Local onlineTextPages: OnlineTextPage[] = [];
+  @Local adjacentIllustrations: OnlineTextPage[] = [];
   @Local onlineTextPageIndex: number = 0;
   @Local continuousRevision: number = 0;
   @Local onlineTextLoading: boolean = false;
@@ -578,9 +582,13 @@ export struct ReaderPage {
   private readerTurnActiveChanged(active: boolean): void {
     this.readerTurnActive = active;
     this.epubOriginalCommands.activeChanged(active);
+    if (active && this.progressTimer >= 0) clearTimeout(this.progressTimer);
+    if (!active && this.progressTimer >= 0) this.scheduleProgressSave();
     if (!active && this.readerReflowPending) {
       this.readerReflowPending = false;
       this.scheduleReaderSettingsRefresh();
+    } else if (!active) {
+      this.scheduleAdjacentPagination();
     }
   }
 
@@ -630,41 +638,10 @@ export struct ReaderPage {
     this.onlineTextLoadSerial++;
     this.onlineTextLoading = false;
     try {
-      await this.restoreReadingSettings();
+      const startup = await Promise.all([this.restoreReadingSettings(), this.prepareReaderBook(this.context)]);
       if (this.leaving) return;
-      let value = SearchCache.get(this.bookId);
-      if (!value) value = await DataService.getBookById(this.context, this.bookId) ?? null;
-      if (!value) {
-        this.failReader(AppLocale.text($r('app.string.localized_reader_page_002')));
-        return;
-      }
-      if (!this.canOpenBook(value)) {
-        this.failReader(AppLocale.text($r('app.string.localized_reader_page_002')));
-        return;
-      }
-      this.book = value;
-      if (this.isOnlineTextBookValue(value) && await BookSourcePromptService.needsSwitch(value)) {
-        if (this.leaving) return;
-        this.failReader(AppLocale.text($r('app.string.book_source_switch_required_message'), value.title));
-        if (await BookSourcePromptService.confirmSwitch(this.getUIContext(), value) && !this.leaving) {
-          this.showSourceSwitch = true;
-        }
-        return;
-      }
-      if (this.isOnlineTextBookValue(value) && value.tocComplete !== false && value.chapters.length === 0) {
-        value.chapters = await DataService.getChaptersForBook(value.id);
-      }
-      if (this.isOnlineTextBookValue(value) && BookSourceService.needsTextToc(value)) {
-        value = await BookSourceService.loadTextBook(value);
-      }
-      if (this.isOnlineTextBookValue(value) && value.chapters.length === 0) {
-        this.failReader(AppLocale.text($r('app.string.localized_reader_page_003')));
-        return;
-      }
-      if (this.leaving) return;
-      // 阅读记录依赖持久书籍身份，已有目录时也必须保存。
-      await DataService.upsertCachedBook(value);
-      await PreferenceService.applyTocOrder(value);
+      const value = startup[1];
+      if (!value) return;
       this.book = value;
       this.epubOriginalTheme = canIUse('SystemCapability.Web.Webview.Core') ?
         await EpubOriginalStore.theme(this.context.filesDir, value.id, value.chapters.length) : null;
@@ -694,6 +671,39 @@ export struct ReaderPage {
     } catch (e) {
       this.failReader(e instanceof Error ? e.message : String(e));
     }
+  }
+
+  private async prepareReaderBook(context: common.UIAbilityContext): Promise<Book | null> {
+    let value = SearchCache.get(this.bookId) ?? await DataService.getBookById(context, this.bookId);
+    if (this.leaving) return null;
+    if (!value || !this.canOpenBook(value)) {
+      this.failReader(AppLocale.text($r('app.string.localized_reader_page_002')));
+      return null;
+    }
+    this.book = value;
+    const online = this.isOnlineTextBookValue(value);
+    if (online && await BookSourcePromptService.needsSwitch(value)) {
+      if (this.leaving) return null;
+      this.failReader(AppLocale.text($r('app.string.book_source_switch_required_message'), value.title));
+      if (await BookSourcePromptService.confirmSwitch(this.getUIContext(), value) && !this.leaving) {
+        this.showSourceSwitch = true;
+      }
+      return null;
+    }
+    if (online && value.tocComplete !== false && value.chapters.length === 0) {
+      value.chapters = await DataService.getChaptersForBook(value.id);
+    }
+    const fetching = online && BookSourceService.needsTextToc(value);
+    if (fetching) value = await BookSourceService.loadTextBook(value);
+    if (online && value.chapters.length === 0) {
+      this.failReader(AppLocale.text($r('app.string.localized_reader_page_003')));
+      return null;
+    }
+    if (this.leaving) return null;
+    // 新拉取的目录已由 loadTextBook 保存，已有目录沿用原有书籍身份写入流程。
+    await Promise.all([PreferenceService.applyTocOrder(value),
+      fetching ? Promise.resolve() : DataService.upsertCachedBook(value)]);
+    return value;
   }
 
   private canOpenBook(book: Book): boolean {
@@ -776,6 +786,7 @@ export struct ReaderPage {
     const serial = ++this.onlineTextLoadSerial;
     this.onlineTextLoading = true;
     this.jumpingResourceIndex = resourceIndex;
+    let loaded: boolean = false;
     try {
       const content = await this.getOnlineTextChapterContent(currentBook, resourceIndex, forceReload);
       if (this.leaving || serial !== this.onlineTextLoadSerial) return false;
@@ -791,7 +802,7 @@ export struct ReaderPage {
         request.offset = this.currentPosition.charOffset; request.end = openLastPage;
         this.epubOriginalRequest = request;
         this.loading = false; this.readerError = '';
-        this.saveProgress();
+        loaded = true;
         return true;
       }
       const hasCharOffset = charOffset > 0;
@@ -814,10 +825,11 @@ export struct ReaderPage {
       this.readerError = '';
       const offset = !openLastPage && hasCharOffset ? Math.min(charOffset, content.length) :
         pages[nextPageIndex].startOffset;
-      this.updateOnlineTextPosition(true, offset);
+      this.updateOnlineTextPosition(false, offset);
       this.updateSpeechPageEnds();
       if (this.pageTurnMode === PageTurnMode.Vertical) this.continuousRevision++;
       this.prefetchAdjacentOnlineTextChapters(resourceIndex);
+      loaded = true;
       return true;
     } catch (e) {
       if (this.leaving || serial !== this.onlineTextLoadSerial) return false;
@@ -835,6 +847,7 @@ export struct ReaderPage {
       if (serial === this.onlineTextLoadSerial) {
         this.onlineTextLoading = false;
         this.jumpingResourceIndex = -1;
+        if (loaded) this.saveProgress();
       }
     }
   }
@@ -1292,7 +1305,7 @@ export struct ReaderPage {
       result.content = value.commentsLoaded ? value.content : OnlineTextPaginator.normalizeContent(value.content);
       result.comments = value.comments;
       result.commentsLoaded = value.commentsLoaded;
-      if (context !== null) await OnlineTextContentCache.write(context, cacheKey, result.content, result.comments, result.commentsLoaded);
+      if (context !== null) OnlineTextContentCache.write(context, cacheKey, result.content, result.comments, result.commentsLoaded);
       return result;
     } catch (error) {
       // 旧缓存首次补齐段评失败时仍可离线阅读正文。
@@ -1435,8 +1448,28 @@ export struct ReaderPage {
   }
 
   private canPaginateAdjacent(): boolean {
-    return !this.leaving && !this.epubOriginalEnabled && this.pageTurnMode !== PageTurnMode.Vertical &&
+    return !this.leaving && !this.readerTurnActive && !this.epubOriginalEnabled && this.pageTurnMode !== PageTurnMode.Vertical &&
       !this.readerReflowPending && this.readerSettingsRefreshTimerId < 0;
+  }
+
+  private collectIllustrations(page: OnlineTextPage, images: OnlineTextPage[]): void {
+    if (page.imageUrl && !images.some((item: OnlineTextPage): boolean =>
+      item.imageUrl === page.imageUrl && item.imageWidth === page.imageWidth &&
+      item.layoutHeight === page.layoutHeight)) images.push(page);
+    for (const part of page.parts) this.collectIllustrations(part, images);
+    for (const column of page.columns) this.collectIllustrations(column, images);
+  }
+
+  private prepareAdjacentIllustrations(step: number): void {
+    const pages = this.onlineTextPages;
+    const index = this.onlineTextPageIndex;
+    const previous = this.chapterPages.get(this.currentResourceIndex - step);
+    const before = pages[index - 1] ?? previous?.[previous.length - 1];
+    const after = pages[index + 1] ?? this.chapterPages.get(this.currentResourceIndex + step)?.[0];
+    const images: OnlineTextPage[] = [];
+    if (after) this.collectIllustrations(after, images);
+    if (before) this.collectIllustrations(before, images);
+    if (images.length > 0 || this.adjacentIllustrations.length > 0) this.adjacentIllustrations = images;
   }
 
   /** 每个空闲帧排一章。连续点击期间也优先准备阅读方向的下一章。 */
@@ -1445,6 +1478,7 @@ export struct ReaderPage {
     if (!book || !this.canPaginateAdjacent()) return;
     const current = this.currentResourceIndex;
     const step = PreferenceService.isTocDescending(book) ? -1 : 1;
+    this.prepareAdjacentIllustrations(step);
     for (const index of [current + step, current - step]) {
       if (this.chapterPages.has(index) || !this.textDocuments.has(index)) continue;
       this.getUIContext().postFrameCallback(new ReaderTurnLayoutFrame((): void => {
@@ -1648,7 +1682,9 @@ export struct ReaderPage {
   /** 翻页和滚动即时更新字符位置，停下后合并写入进度、历史和桌面卡片。 */
   private scheduleProgressSave(): void {
     if (this.progressTimer >= 0) clearTimeout(this.progressTimer);
-    this.progressTimer = setTimeout((): void => this.saveProgress(),
+    this.progressTimer = setTimeout((): void => {
+      if (!this.readerTurnActive) this.saveProgress();
+    },
       Math.min(500, Math.max(0, 5000 - (Date.now() - this.progressSavedAt))));
   }
 
@@ -1658,10 +1694,18 @@ export struct ReaderPage {
     this.progressSavedAt = Date.now();
     this.readingTime.checkpoint(this.book, this.readerVisible && this.readingForeground && !this.leaving &&
       !this.loading && !this.onlineTextLoading && !this.speechState.playing);
-    if (!this.context || !this.currentPosition) return;
+    if (!this.context || !this.currentPosition || this.onlineTextLoading) return;
     const position = this.persistedPosition();
     if (!position) return;
     if (this.book && !this.loading && !this.speechState.playing && !this.speechState.loading) {
+      if (this.companionActive && this.readerVisible && this.readingForeground && !this.leaving) {
+        const chapter = PreferenceService.chapterDisplayIndex(this.book, this.currentResourceIndex);
+        const lastPage = this.epubOriginalEnabled ? this.epubOriginalPage + 1 === this.epubOriginalPageCount :
+          this.onlineTextPageIndex + 1 === this.onlineTextPages.length;
+        const message = this.readingCare.message(chapter, lastPage && chapter === this.book.chapters.length - 1 &&
+          this.book.tocComplete !== false);
+        if (message) this.showToast(message);
+      }
       const location = SessionLocation.text(this.book, position);
       location.total = this.textDocuments.get(this.currentResourceIndex)?.rawLength ?? this.onlineTextContent.length;
       ReadingSessionService.checkpoint('reading', location,
@@ -1679,13 +1723,16 @@ export struct ReaderPage {
     const currentContext = this.context;
     if (currentContext === null) return;
     try {
-      const settings = await TextReadingSettingsService.get(currentContext);
-      this.smartKeySupported = await ReaderSmartKeyService.detectSupport();
+      const preferences = await Promise.all([TextReadingSettingsService.get(currentContext),
+        ReaderSmartKeyService.detectSupport(), PreferenceService.getAutoPageSeconds(false),
+        PreferenceService.getAutoScrollSpeed(false)]);
+      const settings = preferences[0];
+      this.smartKeySupported = preferences[1];
       if (settings.themeId === ReaderThemeId.Custom && settings.customThemeIndex > 0) {
         settings.applyCustomThemeAccess(await MembershipService.instance.hasCurrentEntitlement());
       }
-      this.autoPageSeconds = await PreferenceService.getAutoPageSeconds(false);
-      this.autoScrollSpeed = await PreferenceService.getAutoScrollSpeed(false);
+      this.autoPageSeconds = preferences[2];
+      this.autoScrollSpeed = preferences[3];
       this.followSystemTheme = settings.followSystemTheme;
       this.bodyColor = settings.bodyColor;
       this.headerStyle = settings.headerStyle;
@@ -2263,6 +2310,8 @@ export struct ReaderPage {
     this.showSpeechSheet = false;
     if (data.resourceIndex >= 0) {
       if (data.charOffset >= 0 && this.isOnlineTextBook()) {
+        this.speechBrowsing = false;
+        this.speechFollowOffset = -1;
         this.loadOnlineTextChapter(data.resourceIndex, data.charOffset, 0, false, false);
       } else {
         this.jumpToResourceIndex(data.resourceIndex);
@@ -2305,19 +2354,22 @@ export struct ReaderPage {
           this.jumpingResourceIndex = target.chapterIndex;
           preview.content = await this.pagedTextContent(currentBook, target.chapterIndex);
           if (this.leaving || ticket !== this.onlineTextTurnSerial) return false;
-          preview.pages = this.paginateOnlineTextContent(preview.content, target.chapterIndex);
+          preview.pages = this.chapterPages.get(target.chapterIndex) ??
+            this.paginateOnlineTextContent(preview.content, target.chapterIndex);
           this.chapterPages.set(target.chapterIndex, preview.pages);
         }
       }
       if (this.leaving || ticket !== this.onlineTextTurnSerial) return false;
       preview.pageIndex = target.openLastPage ? Math.max(0, preview.pages.length - 1) : target.pageIndex;
       const page = preview.pages[preview.pageIndex];
-      if (beforeImagePreview && (this.pageHasImage(page) || this.epubStyle(preview.chapterIndex, page.startOffset).image)) {
+      const hasImages = this.pageHasImage(page);
+      if (beforeImagePreview && (hasImages || this.epubStyle(preview.chapterIndex, page.startOffset).image)) {
         await beforeImagePreview();
         if (this.leaving || ticket !== this.onlineTextTurnSerial) return false;
       }
-      const imagesReady = this.waitForTextPageImages(page, `${preview.chapterIndex}:${preview.pageIndex}`);
+      const imagesReady = hasImages ? this.waitForTextPageImages(page, `${preview.chapterIndex}:${preview.pageIndex}`) : null;
       this.onlineTextTurnPreview = preview;
+      if (imagesReady === null) return true;
       // 本地 PDF/插图的解码完成后才允许截图；在线纯文字无图片时立即继续。
       return await imagesReady && !this.leaving && ticket === this.onlineTextTurnSerial;
     } catch (e) {
@@ -2621,6 +2673,7 @@ export struct ReaderPage {
   }
 
   private onlineTextSnapshotKey(): string {
+    if (this.pageTurnMode === PageTurnMode.None) return '';
     return `${this.onlineTextSnapshotRevision}:${this.currentOnlineTextPageContent()}:${this.cornerText(0)}:${this.cornerText(1)}:` +
       `${this.cornerText(2)}:${this.cornerText(3)}:${this.dialogueHighlight}:${this.dialogueHighlightColor}:` +
       `${this.speechMark}:${this.speechMarkColor}:${this.palette.accent}:${this.palette.secondary}:${this.systemNightOverride}:` +
@@ -3169,7 +3222,7 @@ export struct ReaderPage {
       return;
     }
     this.showSettingsSheet = false;
-    this.chapterListOffsetFromCurrent = 0;
+    this.farFromCurrentChapter = false;
     this.chapterQuery = '';
     this.chapterDescending = currentBook.chaptersDescending ?? false;
     this.chapterDataSource.setChapters(PreferenceService.orderedChapters(currentBook));
@@ -3354,11 +3407,11 @@ export struct ReaderPage {
 
   private jumpToCurrentChapter(): void {
     this.scrollChapterListToCurrent();
-    this.chapterListOffsetFromCurrent = 0;
+    this.farFromCurrentChapter = false;
   }
 
   private shouldShowChapterJumpButton(): boolean {
-    return !this.chapterSegmented && Math.abs(this.chapterListOffsetFromCurrent) > READER_CHAPTER_JUMP_DISTANCE;
+    return !this.chapterSegmented && this.farFromCurrentChapter;
   }
 
   private handleReaderTabClick(index: number): void {
@@ -3660,6 +3713,14 @@ export struct ReaderPage {
     return this.readerBarVisible && this.speechState.active && this.speechState.bookId === this.bookId;
   }
 
+  private async stopReaderSpeech(): Promise<void> {
+    const speech = TextToSpeechService.getInstance();
+    speech.stop(false, true);
+    this.speechBrowsing = false;
+    this.speechFollowOffset = -1;
+    await this.loadOnlineTextChapter(speech.state.chapterIndex, speech.currentRawOffset(), 0, false, false);
+  }
+
   private speechMiniTop(): number { return this.readerTopInsetVp() + 48; }
 
   private speechMiniBottom(): number {
@@ -3731,7 +3792,7 @@ export struct ReaderPage {
             SymbolGlyph($r('sys.symbol.xmark')).fontSize(17).fontColor([this.palette.primary])
           }.width(40).height(40).padding(0).backgroundColor(Color.Transparent)
             .accessibilityText($r('app.string.tts_stop')).id('reader-speech-stop')
-            .onClick((): void => { TextToSpeechService.getInstance().stop(false, true); this.saveProgress(); })
+            .onClick((): void => { this.stopReaderSpeech(); })
         }.width(140).height(48).padding(4)
       }.width(140).height(48).attributeModifier(new ReaderControlClip())
         // 内层统一淡化材质与控件，外层位置继续响应握持弹簧与实时拖动。
@@ -4016,6 +4077,17 @@ export struct ReaderPage {
       if (this.pageTurnMode === PageTurnMode.Vertical) {
         this.buildOnlineTextPage()
       } else {
+        // 复用正文的图片地址与显示尺寸，预热层置于翻页纸面之外。
+        if (this.adjacentIllustrations.length > 0) {
+          Stack() {
+            ForEach(this.adjacentIllustrations, (part: OnlineTextPage) => {
+              Image(part.imageUrl)
+                .width(this.getUIContext().px2vp(part.imageWidth))
+                .height(this.getUIContext().px2vp(part.layoutHeight))
+                .objectFit(ImageFit.Contain).draggable(false)
+            }, (part: OnlineTextPage): string => `${part.imageUrl}:${part.imageWidth}:${part.layoutHeight}`)
+          }.opacity(0).hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
+        }
         ReaderPageTurnComponent({
           selectionActive: this.selectingText,
           tapRegions: this.tapRegions,
@@ -4084,7 +4156,7 @@ export struct ReaderPage {
           .fontSize(AppFont.Caption).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
           .onClick((): void => {
             this.chapterSegmented = !this.chapterSegmented;
-            this.chapterListOffsetFromCurrent = 0;
+            this.farFromCurrentChapter = false;
             if (!this.chapterSegmented && this.chapterQuery.length === 0) this.scrollChapterListToCurrent();
           })
         Button({ type: ButtonType.Circle }) {
@@ -4184,8 +4256,9 @@ export struct ReaderPage {
       .cachedCount(8)
       .onScrollIndex((firstIndex: number, lastIndex: number): void => {
         const centerIndex = (firstIndex + lastIndex) / 2;
-        this.chapterListOffsetFromCurrent =
-          (centerIndex - (this.book ? PreferenceService.chapterDisplayIndex(this.book, this.currentResourceIndex) : 0)) * READER_CHAPTER_ROW_HEIGHT;
+        const current = this.book ? PreferenceService.chapterDisplayIndex(this.book, this.currentResourceIndex) : 0;
+        const far = Math.abs(centerIndex - current) * READER_CHAPTER_ROW_HEIGHT > READER_CHAPTER_JUMP_DISTANCE;
+        if (far !== this.farFromCurrentChapter) this.farFromCurrentChapter = far;
       })
       }
       }

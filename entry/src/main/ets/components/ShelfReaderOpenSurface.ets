@@ -18,7 +18,8 @@ export struct ShelfReaderOpenSurface {
     Stack({ alignContent: Alignment.Start }) {
       PhysicalBookCover({ url: this.motion.cover, title: this.motion.title, author: this.motion.author,
         localPlaceholder: this.motion.localPlaceholder, imgWidth: '100%', imgHeight: '100%',
-        useFixedHeight: true, eagerLoad: true, interpolationQuality: ImageInterpolation.High })
+        useFixedHeight: true, eagerLoad: true, interpolationQuality: ImageInterpolation.High,
+        onImageReady: (): void => this.motion.onCoverReady(this.getUIContext()) })
         .opacity(this.motion.frontAlpha)
       Stack() {
         Row().width('100%').height('100%')

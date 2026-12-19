@@ -1,16 +1,17 @@
-import { AppLocale } from '../utils/AppLocale';
+import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { MedalService } from '../service/MedalService';
 import { HdsCompat } from '../utils/HdsCompat';
-import { AppColor, AppRadius, AppSpace, AppFont, AppTheme } from '../theme/Theme';
+import { AppColor, AppRadius, AppSpace, AppFont, AppTheme, AppTitleBar } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeAvatarArtwork } from '../components/ThemeSceneArtwork';
+import { WinterArtwork } from '../components/WinterArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
+import { ThemeButtonRole } from '../model/AppThemeVisual';
 import { AppBackgroundService } from '../service/AppBackgroundService';
 import { AppAppearance } from '../model/AppAppearance';
 import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
-import { SymbolGlyphModifier } from '@kit.ArkUI';
 import { WindowUtils } from '../utils/WindowUtils';
 import { AuthService } from '../service/AuthService';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -45,8 +46,7 @@ const THEME_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.star_fill'), $r('
 const TRANSFER_ITEMS: ProfileItem[] = [
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.profile_local_import'), 'import', '#34C759'),
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.booklist_import'), 'bookListImport', '#69977A'),
-  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.booklist_export'), 'bookListExport', '#4E8FC6'),
-  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.web_article_profile_entry'), 'webArticle', '#A45BB0')
+  new ProfileItem($r('sys.symbol.doc_text'), $r('app.string.booklist_export'), 'bookListExport', '#4E8FC6')
 ];
 const READING_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.book'), $r('app.string.reading_settings_title'),
   'readingSettings', '#4E8FC6');
@@ -71,6 +71,7 @@ export struct ProfilePage {
   @Local appearance: AppAppearance = AppAppearance.current;
   @Local appBackgrounds: AppBackgroundService = AppBackgroundService.instance;
   @Param navStack: NavPathStack = new NavPathStack();
+  @Event onOpenMenu: (name: string) => void = () => {};
   @Param active: boolean = true;
   @Event onScrollerReady: (scroller: Scroller) => void = () => {};
   @Event onContentScroll: (offset: number, state: ScrollState) => void = () => {};
@@ -80,8 +81,10 @@ export struct ProfilePage {
   @Local showMembership: boolean = false;
   @Local compact: boolean = false;
   @Local profileHeight: number = 0;
+  @Local accountHeight: number = 96;
 
   private scrollScroller: Scroller = new Scroller();
+  private readonly profileTitleBarBuilder: CustomBuilder = (): void => this.buildProfileTitleBar();
   private alive: boolean = false;
   private servicesStarted: boolean = false;
 
@@ -117,7 +120,7 @@ export struct ProfilePage {
     const entitled = await MembershipService.instance.hasCurrentEntitlement();
     if (this.alive) {
       if (entitled) {
-        this.navStack.pushPathByName('jianjianSettings', '');
+        this.onOpenMenu('jianjianSettings');
       } else {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.membership_feature_required') });
         this.showMembership = true;
@@ -126,41 +129,16 @@ export struct ProfilePage {
   }
 
   private onItemTap(id: string): void {
-    if (id === 'import') {
-      this.navStack.pushPathByName('import', '');
-    } else if (id === 'bookListImport' || id === 'bookListExport') {
-      this.navStack.pushPathByName(id, '');
-    } else if (id === 'webArticle') {
-      this.navStack.pushPathByName('webArticle', '');
-    } else if (id === 'cloudDrives') {
-      this.navStack.pushPathByName('cloudDrives', '');
-    } else if (id === 'guide') {
-      this.navStack.pushPathByName('guide', '');
-    } else if (id === 'achievements') {
-      this.navStack.pushPathByName('achievements', '');
-    } else if (id === 'account') {
-      this.navStack.pushPathByName('account', '');
-    } else if (id === 'settings') {
-      this.navStack.pushPathByName('settings', '');
-
-    } else if (id === 'readingSettings') {
-      this.navStack.pushPathByName('readingSettings', '');
-    } else if (id === 'pluginManagement') {
-      this.navStack.pushPathByName('pluginManagement', '');
+    if (id === 'jianjianSettings') {
+      this.openJianjianSettings();
     } else if (id === 'hicar') {
       this.navStack.pushPathByName('hicar', '');
-    } else if (id === 'jianjianSettings') {
-      this.openJianjianSettings();
-    } else if (id === 'membership') {
-      this.navStack.pushPathByName('membership', '');
-    } else if (id === 'ruleSources') {
-      this.navStack.pushPathByName('ruleSources', '');
-    } else if (id === 'about') {
-      this.navStack.pushPathByName('about', '');
     } else if (id === 'wechat') {
       this.copyWechatName();
     } else if (id === 'community') {
       this.openCommunityGroup();
+    } else {
+      this.onOpenMenu(id);
     }
   }
 
@@ -186,6 +164,22 @@ export struct ProfilePage {
         duration: 2000
       });
     }
+  }
+
+  @LocalBuilder
+  private buildProfileTitleBar() {
+    Row({ space: AppSpace.Sm }) {
+      Text($r('app.string.bottom_tab_icon_profile')).fontSize(AppTitleBar.TabTitle).fontWeight(FontWeight.Bold)
+        .fontColor(AppTheme.TextPrimary).maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+      ImmersiveCircleButton({ icon: $r('sys.symbol.gearshape'),
+        themeButtonRole: ThemeButtonRole.ProfileSettings,
+        label: $r('app.string.reader_settings'), diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+        iconColor: AppTheme.IconPrimary,
+        onPress: (): void => this.onItemTap('settings') })
+        .id('profile-settings').flexShrink(0)
+    }.width('100%').height(MINI_TITLE_BAR_HEIGHT)
+      .padding({ left: AppSpace.Md, right: AppSpace.Md })
   }
 
   build() {
@@ -223,19 +217,7 @@ export struct ProfilePage {
       .titleBar({
         avoidLayoutSafeArea: true,
         content: {
-          title: {
-            mainTitle: AppLocale.text($r('app.string.bottom_tab_icon_profile'))
-          },
-          menu: {
-            value: [{
-              content: {
-                componentId: 'profile-settings',
-                icon: new SymbolGlyphModifier($r('sys.symbol.gearshape')).fontSize('26vp').fontColor([AppTheme.IconPrimary]),
-                label: $r('app.string.reader_settings'),
-                action: (): void => this.onItemTap('settings')
-              }
-            }]
-          }
+          stackBuilder: this.profileTitleBarBuilder
         },
         style: {
           scrollEffectOpts: {
@@ -277,9 +259,25 @@ export struct ProfilePage {
 
   }
 
+  @Computed
+  get winterAccount(): boolean {
+    return this.appearance.themeBundleId === 'winter-fleece';
+  }
+
+  @Computed
+  get accountArtwork(): ResourceStr | undefined {
+    const theme = AppTheme.resolve(this.appearance.themeBundleId);
+    return this.hasAppBackground() && !theme.packaged ? undefined : theme.visual.background.profileCardImage;
+  }
+
   @Builder
   buildAccountCard() {
     Column() {
+      if (this.winterAccount && this.accountArtwork) {
+        WinterArtwork({ scene: 'profile', artHeight: this.accountHeight,
+          source: this.accountArtwork })
+          .position({ x: 0, y: 0 })
+      }
       Stack({ alignContent: Alignment.End }) {
         Row({ space: 14 }) {
           if (AppTheme.pageBackground('profile').mode === 'layered') {
@@ -352,19 +350,15 @@ export struct ProfilePage {
       .width('100%')
       .enabled(!this.auth.logging && !this.auth.restoring)
       .onClick(() => {
-        this.navStack.pushPathByName('account', '');
+        this.onOpenMenu('account');
       })
       if (MembershipState.featureEnabled) {
         Divider().strokeWidth(0.5)
-          .color(this.hasAppBackground() ? $r('app.color.profile_background_divider') : AppTheme.Divider)
+          .color(this.menuDivider())
           .margin({ left: 20, right: 20 })
         Row({ space: 12 }) {
         Text($r('app.string.membership_entry_desc')).fontSize(AppFont.Body)
           .fontColor(AppTheme.TextSecondary).layoutWeight(1).maxLines(2)
-        if (AppTheme.pageBackground('profile').layerMember) {
-          Image(AppTheme.pageBackground('profile').layerMember).width(24).height(24).objectFit(ImageFit.Contain)
-            .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-        }
         Button($r('app.string.membership_subscription_title'))
           .height(32).fontSize(13).padding({ left: 14, right: 14 }).flexShrink(0).backgroundColor('#D5B887').fontColor('#55432C')
           .fontWeight(FontWeight.Medium).onClick((): void => { this.showMembership = true; })
@@ -373,9 +367,11 @@ export struct ProfilePage {
     }.width('100%')
     // 自选背景仅降低底色不透明度，前景内容与跟随主题时的卡片外观独立保留。
     .backgroundColor(this.hasAppBackground() ? $r('app.color.profile_background_surface') : AppTheme.Surface)
-    .backgroundImage(this.hasAppBackground() && !AppTheme.resolve().packaged ? undefined :
-      AppTheme.resolve(this.appearance.themeBundleId).visual.background.profileCardImage)
-    .backgroundImageSize(ImageSize.Cover)
+    .onSizeChange((_old: SizeOptions, size: SizeOptions): void => {
+      this.accountHeight = Number(size.height);
+    })
+    .backgroundImage(this.accountArtwork)
+    .backgroundImageSize(this.winterAccount ? { width: '100%', height: '100%' } : ImageSize.Cover)
     .backgroundImagePosition(Alignment.Center)
     .borderRadius(AppRadius.Lg).clip(true)
     .bindSheet($$this.showMembership, this.membershipSheet(), {

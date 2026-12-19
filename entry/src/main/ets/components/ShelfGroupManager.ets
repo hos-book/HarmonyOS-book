@@ -1,5 +1,5 @@
 import { BookPresentation } from '../model/BookPresentation';
-import { AppColor } from '../theme/Theme';
+import { AppTheme, AppColor } from '../theme/Theme';
 import { ListDataSource } from '../utils/ListDataSource';
 import { ImmersiveCircleButton } from './ImmersiveCircleButton';
 import { WindowUtils } from '../utils/WindowUtils';
@@ -160,7 +160,7 @@ export struct ShelfGroupManager {
         title: $r('app.string.shelf_group_delete_title'),
         message: $r('app.string.shelf_group_delete_message', group),
         buttons: [
-          { text: $r('app.string.common_cancel'), color: $r('sys.color.font_primary') },
+          { text: $r('app.string.common_cancel'), color: AppTheme.TextPrimary },
           { text: $r('app.string.common_delete'), color: $r('sys.color.ohos_id_color_warning') }
         ]
       });
@@ -191,20 +191,20 @@ export struct ShelfGroupManager {
         Blank().width(20)
       } else {
         SymbolGlyph($r('sys.symbol.line_3_horizontal')).fontSize(20)
-          .fontColor([$r('sys.color.font_tertiary')]).accessibilityText($r('app.string.shelf_group_drag_hint'))
+          .fontColor([AppTheme.TextTertiary]).accessibilityText($r('app.string.shelf_group_drag_hint'))
       }
       if (this.assignment !== undefined && group !== '') {
         Row({ space: 6 }) {
           Radio({ value: group, group: 'shelf-book-assignment' }).checked(this.assignment === group)
             .radioStyle({ checkedBackgroundColor: AppColor.Brand })
             .onChange((checked: boolean): void => { if (checked) this.assignment = group; })
-          Text(this.groupLabel(group)).layoutWeight(1).maxLines(2).fontColor($r('sys.color.font_primary'))
+          Text(this.groupLabel(group)).layoutWeight(1).maxLines(2).fontColor(AppTheme.TextPrimary)
         }.layoutWeight(1).constraintSize({ minHeight: 44 })
           .enabled(!this.saving && this.editingGroup === undefined)
           .accessibilityText(this.groupLabel(group)).accessibilitySelected(this.assignment === group)
           .onClick((): void => { this.assignment = group; })
       } else {
-        Text(this.groupLabel(group)).layoutWeight(1).maxLines(2).fontColor($r('sys.color.font_primary'))
+        Text(this.groupLabel(group)).layoutWeight(1).maxLines(2).fontColor(AppTheme.TextPrimary)
       }
       if (group !== '' && group !== BookPresentation.UNGROUPED) {
         this.groupAction($r('sys.symbol.square_and_pencil'), $r('app.string.common_edit'), AppColor.Brand,
@@ -234,11 +234,11 @@ export struct ShelfGroupManager {
               catch (_error) { /* The row may have scrolled out of view. */ }
             }, 0);
           })
-        this.groupAction($r('sys.symbol.xmark'), $r('app.string.common_cancel'), $r('sys.color.font_secondary'),
+        this.groupAction($r('sys.symbol.xmark'), $r('app.string.common_cancel'), AppTheme.TextSecondary,
           true, (): void => this.cancelEdit())
       }.width('100%')
       if (this.duplicateName()) {
-        Text($r('app.string.shelf_group_duplicate')).fontSize(13).fontColor($r('sys.color.font_secondary'))
+        Text($r('app.string.shelf_group_duplicate')).fontSize(13).fontColor(AppTheme.TextSecondary)
       }
     }.width('100%').alignItems(HorizontalAlign.Start).padding(8)
   }
@@ -247,7 +247,7 @@ export struct ShelfGroupManager {
     Column({ space: 16 }) {
       Row({ space: 12 }) {
         Text(this.assignment === undefined ? $r('app.string.shelf_group_manage') : $r('app.string.shelf_group_settings')).fontSize(22).fontWeight(FontWeight.Bold)
-          .layoutWeight(1).fontColor($r('sys.color.font_primary'))
+          .layoutWeight(1).fontColor(AppTheme.TextPrimary)
         Row({ space: 12 }) {
           ImmersiveCircleButton({ icon: $r('sys.symbol.plus'), label: $r('app.string.common_add'),
             useMaterial: false, onPress: (): void => this.editGroup('') })
@@ -261,7 +261,7 @@ export struct ShelfGroupManager {
         }
       }.width('100%')
       Text($r('app.string.shelf_group_keep_one')).fontSize(12).width('100%')
-        .fontColor($r('sys.color.font_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        .fontColor(AppTheme.TextSecondary).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       List({ space: 8, scroller: this.scroller }) {
         ListItem() { this.groupRow('') }
         LazyForEach(this.groupData, (group: string | undefined) => {
@@ -276,7 +276,7 @@ export struct ShelfGroupManager {
           .onMove(this.saving || this.changingVisibility || this.editingGroup !== undefined ? undefined : this.moveHandler)
       }.width('100%').layoutWeight(1).scrollBar(BarState.Auto).enabled(!this.saving)
       if (this.failed) {
-        Text($r('app.string.rule_source_operation_failed')).fontColor($r('sys.color.font_secondary'))
+        Text($r('app.string.rule_source_operation_failed')).fontColor(AppTheme.TextSecondary)
       }
     }.width('100%').height('100%').padding({ left: 20, right: 20, top: 16, bottom: WindowUtils.getBottomSafeVp() + 16 })
   }

@@ -1,6 +1,5 @@
 import { Book, Chapter } from '../model/Book';
 import { BookSourceService } from './BookSourceService';
-import { ReaderImageMarker } from './rulesource/light/upstream/core/book/ReaderImageMarker';
 import { ReaderImageDimensions } from './rulesource/light/upstream/core/book/ReaderImageDimensions';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { fileUri, fileIo } from '@kit.CoreFileKit';
@@ -8,10 +7,12 @@ import { common } from '@kit.AbilityKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { OnlineTextContentCache } from './text/OnlineTextContentCache';
 import { LightSourceRequest } from './rulesource/light/LightSourceRequestPolicy';
-import { ReaderCacheService } from './ReaderCacheService';
+import { ReaderCacheFileInfo, ReaderCacheService } from './ReaderCacheService';
 import { ComicImageLoader } from './ComicImageLoader';
 import { image } from '@kit.ImageKit';
 import { LocalTextImage } from './text/LocalTextImage';
+import { taskpool } from '@kit.ArkTS';
+import { readComicImages } from './ComicImageWorker';
 
 export class ComicPage {
   splitSide: number = 0;
@@ -128,7 +129,7 @@ export class ComicReaderService {
     // Notify mounted offscreen image nodes before persisting the chapter manifest.
     emitter.emit('app.comic.image.ready');
     const pages = ComicReaderService.chapterPages.get(page.cacheKey);
-    if (!pages || !pages.includes(page)) return page.url;
+    if (!pages || pages[page.index] !== page) return page.url;
     const key = page.cacheKey;
     ComicReaderService.dirtySaves.add(key);
     if (!ComicReaderService.saves.has(key)) {
@@ -147,28 +148,36 @@ export class ComicReaderService {
       ComicReaderService.dirtySaves.delete(key);
       const pages = ComicReaderService.chapterPages.get(key);
       if (!pages || pages.length === 0) return;
-      const local = pages.filter((item: ComicPage): boolean => item.url.startsWith('file://'));
+      const complete = pages.every((item: ComicPage): boolean => item.url.startsWith('file://'));
       const startedAt = Date.now();
       const saving = OnlineTextContentCache.write(context, key, ComicReaderService.encodePages(pages));
       if (Date.now() - startedAt >= 8) console.info(`[ComicPerf] manifest-encode ms=${Date.now() - startedAt} pages=${pages.length}`);
       await saving;
-      await ReaderCacheService.record(local.map((item: ComicPage): string => item.url));
-      if (local.length === pages.length && ComicReaderService.chapterPages.get(key) === pages) {
+      // LightSourceCore registers each materialized image at download time.
+      if (complete && ComicReaderService.chapterPages.get(key) === pages) {
         emitter.emit('app.chapter.cache.updated', { data: { chapterId: pages[0].chapterId } });
       }
     }
   }
 
-  /** 当前章只预取阅读位置后的有限窗口，不跨章；单页失败不阻断后续图片。 */
+  /** 目标页优先使用前台图片队列。 */
+  static prepareFirstImage(page: ComicPage, context: common.Context, cancelled: () => boolean): void {
+    if (page.url.startsWith('file://') || page.url.startsWith('/')) return;
+    ComicImageLoader.load(page.sourceUrl, page.url, cancelled, true)
+      .then((path: string): Promise<string> => ComicReaderService.imageReady(page, path, context))
+      .catch((): void => {});
+  }
+
   static async preloadNearbyImages(pages: ComicPage[], pageIndex: number, count: number,
     context: common.Context, cancelled: () => boolean,
-    keepPage: (index: number) => boolean = (): boolean => true): Promise<void> {
+    keepPage: (index: number) => boolean = (): boolean => true, direction: number = 1): Promise<void> {
     if (!Number.isInteger(pageIndex) || !Number.isInteger(count) || count <= 0) return;
-    const start = Math.max(0, pageIndex + 1);
-    const end = Math.min(pages.length, start + Math.min(count, 20));
     const tasks: Promise<void>[] = [];
-    for (let index = start; index < end; index++) {
+    for (let step = 1; step <= Math.min(count, 20); step++) {
+      const index = pageIndex + direction * step;
+      if (index < 0 || index >= pages.length) break;
       const page = pages[index];
+      if (page.url.startsWith('file://') && page.width > 0 && page.height > 0) continue;
       const stopped = (): boolean => cancelled() || !keepPage(index);
       if (stopped()) continue;
       // The shared loader bounds background downloads to two and prioritizes visible pages.
@@ -229,6 +238,35 @@ export class ComicReaderService {
     }
   }
 
+  private static async readImageBatch(pages: ComicPage[], paths: string[], files?: ReaderCacheFileInfo[],
+    reuseRequests: boolean = false): Promise<boolean> {
+    if (paths.length === 0) return true;
+    const needSize = new Uint8Array(paths.length);
+    for (let i = 0; i < pages.length; i++) {
+      needSize[i] = pages[i].width > 0 && pages[i].height > 0 ? 0 : 1;
+    }
+    const result = await taskpool.execute(readComicImages, paths, needSize);
+    if (!(result instanceof ArrayBuffer)) throw new Error('Comic image batch result');
+    const rows = new Uint32Array(result);
+    let complete = true;
+    for (let i = 0; i < pages.length; i++) {
+      const page = pages[i];
+      const offset = i * 5;
+      const size = rows[offset] + rows[offset + 1] * 4294967296;
+      if (size === 0) {
+        if (reuseRequests && page.requestUrl && !page.requestUrl.startsWith('file://')) page.url = page.requestUrl;
+        else complete = false;
+        continue;
+      }
+      files?.push(new ReaderCacheFileInfo(size, rows[offset + 2]));
+      if (rows[offset + 3] > 0 && rows[offset + 4] > 0) {
+        page.width = rows[offset + 3];
+        page.height = rows[offset + 4];
+      }
+    }
+    return complete;
+  }
+
   static async cached(context: common.Context, book: Book, chapter: Chapter): Promise<ComicPage[]> {
     if (book.id.startsWith('import_') && chapter.source.type === 'file') {
       try { return await ComicReaderService.localPages(context, book, chapter); } catch (_error) { return []; }
@@ -241,12 +279,16 @@ export class ComicReaderService {
     try {
       const pages: ComicPage[] = JSON.parse(saved);
       if (!Array.isArray(pages) || pages.length === 0) return [];
+      const paths: string[] = [];
       for (const page of pages) {
         if (typeof page.url !== 'string' || !page.url.startsWith('file://')) return [];
         const path = new fileUri.FileUri(page.url).path;
-        if (!path.startsWith(`${context.cacheDir}/comic_images/`) || (await fileIo.stat(path)).size <= 0) return [];
+        if (!path.startsWith(`${context.cacheDir}/comic_images/`)) return [];
+        paths.push(path);
       }
-      await ReaderCacheService.record(pages.map((page: ComicPage): string => page.url));
+      const files: ReaderCacheFileInfo[] = [];
+      if (!await ComicReaderService.readImageBatch(pages, paths, files)) return [];
+      await ReaderCacheService.record(paths, files);
       return pages;
     } catch (_error) { return []; }
   }
@@ -286,6 +328,17 @@ export class ComicReaderService {
 
   private static async readOrLoad(book: Book, chapter: Chapter, key: string, request: LightSourceRequest,
     context?: common.Context, force: boolean = false): Promise<ComicPage[]> {
+    const prepared = ComicReaderService.chapterPages.get(key);
+    if (!force && prepared && prepared.length > 0) {
+      let reusable = true;
+      if (context) {
+        const local = prepared.filter((page: ComicPage): boolean => page.url.startsWith('file://'));
+        reusable = await ComicReaderService.readImageBatch(local,
+          local.map((page: ComicPage): string => new fileUri.FileUri(page.url).path), undefined, true);
+      }
+      if (request.isCancelled()) throw new Error('Comic request cancelled');
+      if (reusable) return prepared;
+    }
     if (context) {
       const cached = await ComicReaderService.cached(context, book, chapter);
       if (!force && cached.length > 0) {
@@ -302,29 +355,14 @@ export class ComicReaderService {
         await OnlineTextContentCache.removeChapter(context, key);
       }
     }
-    const prepared = ComicReaderService.chapterPages.get(key);
-    if (!force && prepared && prepared.length > 0) {
-      let reusable = true;
-      if (context) {
-        for (const page of prepared) {
-          if (!page.url.startsWith('file://')) continue;
-          try {
-            if ((await fileIo.stat(new fileUri.FileUri(page.url).path)).size > 0) continue;
-          } catch (_error) { /* 已被缓存清理，重新下载这一页。 */ }
-          if (page.requestUrl && !page.requestUrl.startsWith('file://')) page.url = page.requestUrl;
-          else reusable = false;
-        }
-      }
-      if (request.isCancelled()) throw new Error('Comic request cancelled');
-      if (reusable) return prepared;
-    }
     if (request.isCancelled()) throw new Error('Comic request cancelled');
     const pages = await ComicReaderService.fetch(book, chapter, request);
     if (request.isCancelled()) throw new Error('Comic request cancelled');
     ComicReaderService.registerPages(book, chapter, key, pages);
     if (context && pages.length > 0) {
-      await OnlineTextContentCache.write(context, key, ComicReaderService.encodePages(pages));
-      emitter.emit('app.chapter.cache.updated', { data: { chapterId: chapter.id } });
+      const saving = OnlineTextContentCache.write(context, key, ComicReaderService.encodePages(pages))
+        .then((): void => { emitter.emit('app.chapter.cache.updated', { data: { chapterId: chapter.id } }); });
+      if (request.priority !== 2) await saving;
     }
     return pages;
   }
@@ -348,7 +386,6 @@ export class ComicReaderService {
       result.mediaType, result.imageUrls?.length ?? -1,
       result.imageUrls.filter((url: string): boolean => url.startsWith('/') || url.startsWith('file://')).length,
       'true', result.richContent?.length ?? -1, result.content?.length ?? -1);
-    const markers = result.richContent.match(/\[\[LEGADO_EPUB_IMAGE:[\s\S]*?\]\]/g) ?? [];
     const pages: ComicPage[] = [];
     const occurrences = new Map<string, number>();
     for (let index = 0; index < result.imageUrls.length; index++) {
@@ -362,11 +399,8 @@ export class ComicReaderService {
       const occurrence = occurrences.get(url) ?? 0;
       occurrences.set(url, occurrence + 1);
       page.key = `${chapter.id}:${url}:${occurrence}`;
-      if (index < markers.length) {
-        const info = ReaderImageMarker.parse(markers[index]);
-        page.width = info.width;
-        page.height = info.height;
-      }
+      page.width = result.imageSizes[index * 2];
+      page.height = result.imageSizes[index * 2 + 1];
       pages.push(page);
     }
     return pages;
@@ -381,11 +415,14 @@ export class ComicReaderService {
     const content = await fileIo.readText(path);
     const pattern = LocalTextImage.pattern();
     const pages: ComicPage[] = [];
+    const paths: string[] = [];
     let match = pattern.exec(content);
     while (match !== null) {
       const imagePath = match[1];
-      if (!imagePath.startsWith(directory) || !/^image_\d+_\d+\.img$/.test(imagePath.substring(directory.length)) ||
-        (await fileIo.stat(imagePath)).size <= 0) throw new Error('Local comic image missing');
+      if (!imagePath.startsWith(directory) || !/^image_\d+_\d+\.img$/.test(imagePath.substring(directory.length))) {
+        throw new Error('Local comic image missing');
+      }
+      paths.push(imagePath);
       const page = new ComicPage();
       page.index = pages.length;
       page.key = `${chapter.id}:${imagePath}:${pages.length}`;
@@ -395,6 +432,7 @@ export class ComicReaderService {
       pages.push(page);
       match = pattern.exec(content);
     }
+    if (!await ComicReaderService.readImageBatch(pages, paths)) throw new Error('Local comic image missing');
     return pages;
   }
 

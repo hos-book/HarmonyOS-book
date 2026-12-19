@@ -21,7 +21,6 @@ export struct HomeBookRow {
   @Param detailed: boolean = false;
   @Param showDivider: boolean = false;
   @Param favorite: boolean = false;
-  @Param savingFavorite: boolean = false;
   @Event onOpen: (result: SearchResult, nodeId: string, radius: number) => void = () => {};
   @Event onFavorite: (result: SearchResult) => void = () => {};
   @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
@@ -83,7 +82,7 @@ export struct HomeBookRow {
         .alignItems(HorizontalAlign.Start)
         .justifyContent(FlexAlign.Center)
 
-        Button({ type: ButtonType.Circle }) {
+        Button({ type: ButtonType.Circle, stateEffect: false }) {
           SymbolGlyph(this.favorite ? $r('sys.symbol.heart_fill') : $r('sys.symbol.heart'))
             .fontSize(22)
             .fontColor([this.favorite ? AppColor.Brand : $r('sys.color.font_secondary')])
@@ -91,7 +90,6 @@ export struct HomeBookRow {
         .width(40)
         .height(40)
         .backgroundColor(Color.Transparent)
-        .enabled(!this.savingFavorite)
         .accessibilityText(this.favorite ?
           $r('app.string.home_favorite_remove') : $r('app.string.home_favorite_add'))
         .onClick(() => {

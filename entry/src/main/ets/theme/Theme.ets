@@ -342,6 +342,12 @@ export class AppSpace {
   static readonly Xl: number = 32;
 }
 
+export class AppTitleBar {
+  static readonly ButtonSize: number = 36;
+  static readonly IconSize: number = 22;
+  static readonly TabTitle: number = 24;
+}
+
 export class AppFont {
   static readonly Caption: number = 12;
   static readonly Body: number = 14;

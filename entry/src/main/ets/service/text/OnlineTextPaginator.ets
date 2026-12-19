@@ -3,7 +3,7 @@ import { text as graphicsText } from '@kit.ArkGraphics2D';
 import { ReaderDialogueHighlighter, ReaderDialogueRange } from './ReaderDialogueHighlighter';
 import { ReaderDialogueRules } from '../../model/ReaderDialogueRules';
 import { LocalTextImage } from './LocalTextImage';
-import { transformText, indentReaderText } from 'libhsda_core.so';
+import { transformText, indentReaderText, readerPageEnds, readerScrollOffsets } from 'libhsda_core.so';
 
 export class OnlineTextPaintState {
   color: string = '';
@@ -40,6 +40,7 @@ export class OnlineTextPage {
   commentLineExtra: number[] = [];
   trailingSpacing: number = 0;
   lineMetrics: graphicsText.LineMetrics[] = [];
+  lineSourceOffsets?: Uint32Array;
   paintState: OnlineTextPaintState = new OnlineTextPaintState();
   text: string = '';
   // Keep the measured paragraph: slicing text and laying it out again loses justification.
@@ -62,24 +63,13 @@ export class OnlineTextPage {
   }
 }
 
-class OnlineTextIndent {
-  sourceStart: number;
-  contentStart: number;
-  displayStart: number;
-
-  constructor(sourceStart: number, contentStart: number, displayStart: number) {
-    this.sourceStart = sourceStart;
-    this.contentStart = contentStart;
-    this.displayStart = displayStart;
-  }
-}
-
 /** Display indentation and collapsed blank paragraphs map back to existing reading positions. */
 export class OnlineTextIndentedContent {
   text: string = '';
   hiddenPrefix: number = 0;
   private sourceLength: number = 0;
-  private indents: OnlineTextIndent[] = [];
+  // Rust 按原文段首、正文起点、显示段首连续存储每个自然段。
+  private indents: Uint32Array = new Uint32Array(0);
   private static readonly INDENT: string = '\u3000\u3000';
 
   static fromNormalized(content: string, hiddenPrefix: number = 0): OnlineTextIndentedContent {
@@ -87,10 +77,7 @@ export class OnlineTextIndentedContent {
     result.sourceLength = content.length;
     result.hiddenPrefix = hiddenPrefix;
     const displayed = indentReaderText(content, hiddenPrefix);
-    for (let index = 0; index < displayed.indents.length; index += 3) {
-      result.indents.push(new OnlineTextIndent(
-        displayed.indents[index], displayed.indents[index + 1], displayed.indents[index + 2]));
-    }
+    result.indents = new Uint32Array(displayed.indents);
     result.text = displayed.text;
     return result;
   }
@@ -113,9 +100,9 @@ export class OnlineTextIndentedContent {
       locale: textStyle.locale,
       letterSpacing: ((textStyle.fontSize ?? 1) * 2 - measure.getMaxIntrinsicWidth()) / 2
     };
-    for (let index = 0; index < this.indents.length; index++) {
-      const start = this.indents[index].displayStart + OnlineTextIndentedContent.INDENT.length;
-      const end = index + 1 < this.indents.length ? this.indents[index + 1].displayStart : this.text.length;
+    for (let index = 2; index < this.indents.length; index += 3) {
+      const start = this.indents[index] + OnlineTextIndentedContent.INDENT.length;
+      const end = index + 3 < this.indents.length ? this.indents[index + 3] : this.text.length;
       // Keep the 2em indent inside each paragraph so wrapping and display offsets share the same text.
       builder.pushStyle(indentStyle);
       builder.addText('  ');
@@ -129,18 +116,34 @@ export class OnlineTextIndentedContent {
     if (offset === 0) return 0;
     if (offset === this.text.length) return this.sourceLength;
     let low = 0;
-    let high = this.indents.length;
+    let high = this.indents.length / 3;
     while (low < high) {
       const middle = Math.floor((low + high) / 2);
-      if (this.indents[middle].displayStart <= offset) low = middle + 1;
+      if (this.indents[middle * 3 + 2] <= offset) low = middle + 1;
       else high = middle;
     }
     if (low === 0) return Math.min(offset, this.sourceLength);
-    const indent = this.indents[low - 1];
-    const relativeOffset = offset - indent.displayStart;
-    if (relativeOffset < OnlineTextIndentedContent.INDENT.length) return indent.sourceStart;
+    const index = (low - 1) * 3;
+    const relativeOffset = offset - this.indents[index + 2];
+    if (relativeOffset < OnlineTextIndentedContent.INDENT.length) return this.indents[index];
     return Math.min(this.sourceLength,
-      indent.contentStart + relativeOffset - OnlineTextIndentedContent.INDENT.length);
+      this.indents[index + 1] + relativeOffset - OnlineTextIndentedContent.INDENT.length);
+  }
+
+  scrollOffsets(lines: Float64Array): Uint32Array {
+    return new Uint32Array(readerScrollOffsets(lines, this.indents));
+  }
+
+  scrollParagraphs(): OnlineTextPage[] {
+    const pages: OnlineTextPage[] = [];
+    let start = 0;
+    for (let index = 5; index < this.indents.length; index += 3) {
+      const end = this.indents[index];
+      pages.push(OnlineTextPage.of(this.text, start, end));
+      start = end;
+    }
+    pages.push(OnlineTextPage.of(this.text, start, this.text.length));
+    return pages;
   }
 
   restoreSourceOffsets(pages: OnlineTextPage[]): OnlineTextPage[] {
@@ -149,19 +152,6 @@ export class OnlineTextIndentedContent {
       page.endOffset = this.sourceOffsetForDisplay(page.endOffset);
     }
     return pages;
-  }
-}
-
-export class OnlineTextMeasuredLine {
-  startOffset: number = 0;
-  heightPx: number = 0;
-  spacingAfterPx: number = 0;
-
-  static of(startOffset: number, heightPx: number): OnlineTextMeasuredLine {
-    const line = new OnlineTextMeasuredLine();
-    line.startOffset = Math.max(0, startOffset);
-    line.heightPx = Math.max(1, heightPx);
-    return line;
   }
 }
 
@@ -216,7 +206,7 @@ class OnlineTextLayout {
   displayed: OnlineTextIndentedContent = new OnlineTextIndentedContent();
   paragraph: graphicsText.Paragraph | null = null;
   metrics: graphicsText.LineMetrics[] = [];
-  lines: OnlineTextMeasuredLine[] = [];
+  lines: Float64Array = new Float64Array(0);
   paintState: OnlineTextPaintState = new OnlineTextPaintState();
   dialogueQuotePairs: string | null = null;
   dialogueRanges: ReaderDialogueRange[] = [];
@@ -237,7 +227,8 @@ export class OnlineTextPaginator {
     alignment: string = 'justify', paragraphSpacing: number = 0, letterSpacingPx: number = 0,
     headingTitle: string = '', headingSizePx: number = fontSizePx, headingStyle: string = 'plain',
     commentOffsets: number[] = [], commentSizePx: number = 0,
-    dialogueQuotePairs: string = ReaderDialogueRules.DEFAULT, headingLayout: ReaderRegionStyle = new ReaderRegionStyle()): OnlineTextPage[] {
+    dialogueQuotePairs: string = ReaderDialogueRules.DEFAULT, headingLayout: ReaderRegionStyle = new ReaderRegionStyle(),
+    continuous: boolean = false): OnlineTextPage[] {
     const heading = headingTitle.trim();
     const hiddenPrefix = OnlineTextPaginator.repeatedHeadingEnd(content, heading);
     const images = LocalTextImage.pattern();
@@ -247,7 +238,7 @@ export class OnlineTextPaginator {
       let start = hiddenPrefix;
       while (match !== null) {
         OnlineTextPaginator.appendImageText(pages, content, start, match.index, widthPx, 1,
-          fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs);
+          fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous);
         const page = OnlineTextPage.of(content, match.index, images.lastIndex);
         page.imageUrl = LocalTextImage.resolve(match[1]);
         if (!page.imageUrl) {
@@ -270,7 +261,7 @@ export class OnlineTextPaginator {
         match = images.exec(content);
       }
       OnlineTextPaginator.appendImageText(pages, content, start, content.length, widthPx, 1,
-        fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs);
+        fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous);
       const result = OnlineTextPaginator.composeHeading(content, pages, widthPx, heightPx, heading, headingSizePx, fontFamily, headingStyle, headingLayout);
       // 纯图片页在阅读视口内居中，图文混排仍按原顺序自然流动。
       if (heightPx > 1) {
@@ -285,10 +276,22 @@ export class OnlineTextPaginator {
       }
       return result;
     }
-    const layout = OnlineTextPaginator.measure(content, widthPx, fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, hiddenPrefix);
+    const stackLines = continuous || heading.length > 0;
+    const layout = OnlineTextPaginator.measure(content, widthPx, fontSizePx, lineHeight, fontFamily, fontWeight,
+      alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, hiddenPrefix, stackLines);
     const displayed = layout.displayed;
     const metrics = layout.metrics;
-    const pages = OnlineTextPaginator.paginateMeasuredLines(displayed.text, layout.lines, heading ? 1 : heightPx);
+    // 先计入标题占用的高度，由原生层一次划分正文页，直接按页建立绘制数据。
+    const headings: OnlineTextPage[] = heading ? OnlineTextPaginator.composeHeading(content, [], widthPx, 1,
+      heading, headingSizePx, fontFamily, headingStyle, headingLayout) : [];
+    let occupied = 0;
+    for (const part of headings) {
+      if (occupied + part.headingTop + part.layoutHeight > heightPx) occupied = 0;
+      occupied += part.headingTop + part.layoutHeight + part.trailingSpacing;
+    }
+    const sourceOffsets = continuous ? displayed.scrollOffsets(layout.lines) : undefined;
+    const pages = continuous ? displayed.scrollParagraphs() :
+      OnlineTextPaginator.paginateMeasuredLines(displayed.text, layout.lines, heightPx, occupied);
     if (layout.dialogueQuotePairs !== dialogueQuotePairs) {
       layout.dialogueRanges = ReaderDialogueHighlighter.ranges(displayed.text, dialogueQuotePairs);
       layout.dialogueQuotePairs = dialogueQuotePairs;
@@ -318,20 +321,23 @@ export class OnlineTextPaginator {
         let last = first;
         let shift = 0;
         while (lineIndex < metrics.length && metrics[lineIndex].startIndex < page.endOffset) {
-          page.lineShifts.push(shift);
+          const lineTop = metrics[lineIndex].baseline - metrics[lineIndex].ascent;
+          page.lineShifts.push(stackLines ? shift - (lineTop - page.layoutTop) : shift);
           page.commentLineExtra.push(layout.commentLineExtra[lineIndex] ?? 0);
           last = metrics[lineIndex];
-          page.trailingSpacing = layout.lines[lineIndex].spacingAfterPx;
-          shift += page.trailingSpacing + (layout.commentLineExtra[lineIndex] ?? 0);
+          page.trailingSpacing = layout.lines[lineIndex * 3 + 2];
+          shift += page.trailingSpacing + (stackLines ? layout.lines[lineIndex * 3 + 1] : layout.commentLineExtra[lineIndex]);
           lineIndex++;
         }
-        page.layoutHeight = last.baseline + last.descent - page.layoutTop + shift - page.trailingSpacing;
+        page.layoutHeight = (stackLines ? shift : last.baseline + last.descent - page.layoutTop + shift) - page.trailingSpacing;
         page.lineMetrics = metrics.slice(page.firstLine, lineIndex);
+        if (sourceOffsets) page.lineSourceOffsets = sourceOffsets.subarray(page.firstLine, lineIndex);
       }
     }
     const restored = displayed.restoreSourceOffsets(pages);
-    return heading ? OnlineTextPaginator.composeHeading(content, restored, widthPx, heightPx,
-      heading, headingSizePx, fontFamily, headingStyle, headingLayout) : restored;
+    if (!heading) return restored;
+    const parts = headings.concat(restored);
+    return heightPx <= 1 ? parts : OnlineTextPaginator.flowParts(content, parts, widthPx, heightPx);
   }
 
   /** 只隐藏章首完整匹配的标题；空白、全半角冒号和拆行不影响匹配，原文坐标保持不变。 */
@@ -413,15 +419,23 @@ export class OnlineTextPaginator {
   private static appendImageText(pages: OnlineTextPage[], content: string, start: number, end: number,
     width: number, height: number, fontSize: number, lineHeight: number, family: string, weight: number,
     alignment: string, spacing: number, letterSpacingPx: number, commentOffsets: number[], commentSizePx: number,
-    dialogueQuotePairs: string): void {
+    dialogueQuotePairs: string, continuous: boolean): void {
     const section = content.substring(start, end);
     if (!section.trim()) return;
     const sourceStart = start + section.length - section.trimStart().length;
     const offsets = commentOffsets.filter((offset: number): boolean => offset > sourceStart && offset <= end)
       .map((offset: number): number => offset - sourceStart);
     const textPages = OnlineTextPaginator.paginate(section.trim(), width, height, fontSize, lineHeight, family, weight, alignment, spacing, letterSpacingPx,
-      '', fontSize, 'center', offsets, commentSizePx, dialogueQuotePairs);
-    for (const page of textPages) { page.startOffset += sourceStart; page.endOffset += sourceStart; pages.push(page); }
+      '', fontSize, 'center', offsets, commentSizePx, dialogueQuotePairs, new ReaderRegionStyle(), continuous);
+    for (const page of textPages) {
+      page.startOffset += sourceStart;
+      page.endOffset += sourceStart;
+      const starts = page.lineSourceOffsets;
+      if (starts) {
+        for (let i = 0; i < starts.length; i++) starts[i] += sourceStart;
+      }
+      pages.push(page);
+    }
     if (textPages.length > 0) textPages[textPages.length - 1].endOffset = end;
   }
 
@@ -465,9 +479,9 @@ export class OnlineTextPaginator {
 
   private static measure(content: string, widthPx: number, fontSizePx: number, lineHeight: number,
     fontFamily: string, fontWeight: number, alignment: string, paragraphSpacing: number, letterSpacingPx: number,
-    commentOffsets: number[], commentSizePx: number, hiddenPrefix: number = 0): OnlineTextLayout {
+    commentOffsets: number[], commentSizePx: number, hiddenPrefix: number, withHeading: boolean): OnlineTextLayout {
     const spacing = Number.isFinite(paragraphSpacing) ? Math.max(0, Math.min(2, paragraphSpacing)) : 0;
-    const key = `${widthPx}:${fontSizePx}:${lineHeight}:${fontWeight}:${alignment}:${fontFamily}:${spacing}:${letterSpacingPx}:${commentSizePx}:${commentOffsets.join(',')}:${hiddenPrefix}`;
+    const key = `${widthPx}:${fontSizePx}:${lineHeight}:${fontWeight}:${alignment}:${fontFamily}:${spacing}:${letterSpacingPx}:${commentSizePx}:${commentOffsets.join(',')}:${hiddenPrefix}:${withHeading}`;
     const cachedIndex = OnlineTextPaginator.layouts.findIndex((item: OnlineTextLayout): boolean =>
       item.key === key && item.source === content);
     if (cachedIndex >= 0) {
@@ -512,10 +526,10 @@ export class OnlineTextPaginator {
     const paragraph = builder.build();
     paragraph.layoutSync(safeWidth);
     const metrics = paragraph.getLineMetrics();
-    const lines: OnlineTextMeasuredLine[] = [];
+    const lines = new Float64Array(metrics.length * 3);
     const comments = new Set<number>(commentOffsets);
     for (let i = 0; i < metrics.length; i++) {
-      const line = OnlineTextMeasuredLine.of(metrics[i].startIndex, metrics[i].height);
+      const metric = metrics[i];
       const next = metrics[i + 1];
       let extra = 0;
       if (comments.size > 0 && commentSizePx > 0) {
@@ -537,11 +551,12 @@ export class OnlineTextPaginator {
         }
       }
       layout.commentLineExtra.push(extra);
-      line.heightPx += extra;
+      lines[i * 3] = metric.startIndex;
+      lines[i * 3 + 1] = (withHeading ? metric.baseline + metric.descent - (metric.baseline - metric.ascent) :
+        Math.max(1, metric.height)) + extra;
       if (next !== undefined && layout.displayed.text.charAt(next.startIndex - 1) === '\n') {
-        line.spacingAfterPx = safeFontSize * spacing;
+        lines[i * 3 + 2] = safeFontSize * spacing;
       }
-      lines.push(line);
     }
     layout.width = safeWidth;
     layout.paragraph = paragraph;
@@ -566,30 +581,14 @@ export class OnlineTextPaginator {
     return graphicsText.TextAlign.JUSTIFY;
   }
 
-  static paginateMeasuredLines(content: string, lines: OnlineTextMeasuredLine[],
-    heightPx: number): OnlineTextPage[] {
-    if (content.length === 0) return [OnlineTextPage.of('', 0, 0)];
-    if (lines.length === 0) return [OnlineTextPage.of(content, 0, content.length)];
-
+  private static paginateMeasuredLines(content: string, lines: Float64Array,
+    heightPx: number, headingHeight: number): OnlineTextPage[] {
+    const ends = new Uint32Array(readerPageEnds(lines, content.length, heightPx, headingHeight));
     const pages: OnlineTextPage[] = [];
-    const safeHeight = Math.max(1, heightPx);
-    let pageStart = 0;
-    let usedHeight = 0;
-    let pendingSpacing = 0;
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const lineStart = Math.max(pageStart, Math.min(line.startOffset, content.length));
-      if (usedHeight > 0 && usedHeight + pendingSpacing + line.heightPx > safeHeight && lineStart > pageStart) {
-        pages.push(OnlineTextPage.of(content, pageStart, lineStart));
-        pageStart = lineStart;
-        usedHeight = 0;
-        pendingSpacing = 0;
-      }
-      usedHeight += pendingSpacing + line.heightPx;
-      pendingSpacing = line.spacingAfterPx;
-    }
-    if (pageStart < content.length || pages.length === 0) {
-      pages.push(OnlineTextPage.of(content, pageStart, content.length));
+    let start = 0;
+    for (let i = 0; i < ends.length; i++) {
+      pages.push(OnlineTextPage.of(content, start, ends[i]));
+      start = ends[i];
     }
     return pages;
   }
@@ -598,10 +597,14 @@ export class OnlineTextPaginator {
     if (pages.length === 0) return 0;
     const offset = Math.max(0, charOffset);
     if (offset === 0) return 0;
-    for (let i = 0; i < pages.length; i++) {
-      if (offset < pages[i].endOffset) return i;
+    let low = 0;
+    let high = pages.length - 1;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (offset < pages[mid].endOffset) high = mid;
+      else low = mid + 1;
     }
-    return pages.length - 1;
+    return low;
   }
 
 }

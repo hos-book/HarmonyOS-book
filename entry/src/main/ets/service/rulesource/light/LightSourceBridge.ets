@@ -166,8 +166,7 @@ export class LightSourceBridge {
   static async toc(source: LocalRuleSource, url: string, variables: Record<string, string>,
     request?: LightSourceRequest): Promise<TocItem[]> {
     if (request?.isCancelled()) return [];
-    const results: TocItem[] = JSON.parse(await LightSourceCore.toc(LightSourceBridge.prepare(source), url, JSON.stringify(variables), request));
-    return results;
+    return LightSourceCore.toc(LightSourceBridge.prepare(source), url, variables, request);
   }
   static async content(source: LocalRuleSource, url: string, variables: Record<string, string>,
     request?: LightSourceRequest, deferReaderImages: boolean = false): Promise<LocalRuleContentResult> {
@@ -177,14 +176,9 @@ export class LightSourceBridge {
     const context = JSON.stringify(variables);
     LightSourceTiming.end(timingId, 'bridge-serialize', startedAt);
     try {
-    const json = await LightSourceCore.content(localJson, url, context, timingId, request, deferReaderImages);
-    const decodeStartedAt = Date.now();
-    const result: LocalRuleContentResult = JSON.parse(json);
-    const payload: Record<string, Object> = JSON.parse(json);
-    const updates: Record<string, string> = JSON.parse(JSON.stringify(payload['variables'] ?? {}));
-    for (const key of Object.keys(updates)) variables[key] = updates[key];
-    LightSourceTiming.end(timingId, 'bridge-decode', decodeStartedAt);
-    return result;
+      const result = await LightSourceCore.content(localJson, url, context, timingId, request, deferReaderImages);
+      for (const key of Object.keys(result.variables)) variables[key] = result.variables[key];
+      return result;
     } finally { LightSourceTiming.end(timingId, 'content-total', startedAt); }
   }
 }

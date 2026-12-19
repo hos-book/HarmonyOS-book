@@ -106,6 +106,11 @@ export class WindowUtils {
     WindowUtils.refreshAvoidArea();
   }
 
+  static async setFollowSystemRotation(enabled: boolean): Promise<void> {
+    await WindowUtils.mainWindow?.setPreferredOrientation(enabled ?
+      window.Orientation.AUTO_ROTATION_RESTRICTED : window.Orientation.PORTRAIT);
+  }
+
   static releaseWindow(): void {
     const win = WindowUtils.mainWindow;
     WindowUtils.cancelPendingRefreshes();

@@ -22,14 +22,15 @@ const folderResources = {
   dark: new Map(darkResources.color.map(item => [item.name, item.value]))
 };
 const buttonSymbols = {
+  tools: 'line_3_horizontal',
   chart: 'histogram', chartActive: 'histogram',
   search: 'magnifyingglass', searchActive: 'magnifyingglass', filter: 'filter', filterActive: 'filter',
   overviewExpand: 'chevron_down', overviewCollapse: 'chevron_up',
   group: 'folder', groupActive: 'folder', groupManage: 'folder', import: 'doc_text_badge_arrow_up',
-  updates: 'arrow_clockwise', viewList: 'list_bullet', viewCollection: 'shelf', viewGrid: 'square_grid_2x2',
+  updates: 'arrow_clockwise', viewList: 'list_bullet', viewCollection: 'shelf', viewTimeline: 'list_bullet', viewGrid: 'square_grid_2x2',
   add: 'plus', expand: 'arrow_up_left_and_arrow_down_right', collapse: 'arrow_down_right_and_arrow_up_left',
   close: 'xmark', back: 'chevron_left', excerpt: 'bookmark', history: 'clock', edit: 'square_and_pencil',
-  done: 'checkmark', locked: 'lock'
+  done: 'checkmark', locked: 'lock', settings: 'gearshape'
 };
 
 function el(tag, className = '', text = '') {
@@ -50,7 +51,9 @@ function picture(src, className, alt = '') {
 function symbol(name, className = '') {
   const icon = el('span', `hm-symbol ${className}`);
   icon.setAttribute('aria-hidden', 'true');
-  if (name === 'histogram') {
+  if (name === 'line_3_horizontal') {
+    icon.style.cssText = 'display:inline-block;width:1em;height:1em;background:repeating-linear-gradient(currentColor 0 2px,transparent 2px 30%) center/85% 85% no-repeat';
+  } else if (name === 'histogram') {
     icon.style.cssText = 'display:inline-block;width:1em;height:1em;background:linear-gradient(currentColor 0 0) 8% 90%/19% 47% no-repeat,linear-gradient(currentColor 0 0) 50% 80%/19% 88% no-repeat,linear-gradient(currentColor 0 0) 92% 88%/19% 65% no-repeat';
   } else if (name === 'shelf' || name === 'filter') {
     icon.classList.add('vector-symbol');
@@ -208,6 +211,7 @@ export function renderDevice(context) {
     const shell = el('header', `preview-header harmony-titlebar harmony-titlebar--normal ${scene === 'home' ? 'home-header' : ''}`);
     shell.append(statusbar());
     const row = el('div', 'preview-title-row');
+    shell.append(row);
     if (scene === 'home') {
       const search = edit(el('div', 'home-search'), 'color.homeControl');
       search.append(themedIcon('icon.Search', 'magnifyingglass'), el('span', '', copy.search));
@@ -221,24 +225,27 @@ export function renderDevice(context) {
       const actions = el('div', 'preview-header-actions');
       const selected = (normal, variants) => variants.includes(buttonPreview) ? buttonPreview : normal;
       if (scene === 'shelf') {
-        const viewKey = { grid: 'viewList', list: 'viewCollection', collection: 'viewGrid' }[shelfLayout];
-        const keys = [selected('button.shelf.search', ['button.shelf.searchActive'])];
-        keys.push(shelfLayout === 'collection' ?
-          selected('button.shelf.overviewCollapse', ['button.shelf.overviewExpand']) : 'button.shelf.filter');
-        keys.push(selected(`button.shelf.${shelfLayout === 'collection' ? 'groupManage' : 'group'}`, ['button.shelf.groupActive', 'button.shelf.groupManage']),
-          'button.shelf.import', 'button.shelf.updates', selected(`button.shelf.${viewKey}`, ['button.shelf.viewList', 'button.shelf.viewCollection', 'button.shelf.viewGrid']));
+        const keys = [selected('button.shelf.search', ['button.shelf.searchActive']), 'button.shelf.tools'];
         keys.forEach(key => actions.append(toolbarButton(key)));
+        if (buttonPreview.startsWith('button.shelf.') && !keys.includes(buttonPreview) &&
+            !['add', 'expand', 'collapse', 'close'].includes(buttonPreview.split('.')[2])) {
+          const sample = el('div', 'preview-menu-sample');
+          sample.append(toolbarButton(buttonPreview));
+          shell.append(sample);
+        }
       } else if (scene === 'record') {
         if (buttonPreview === 'button.record.back') row.prepend(toolbarButton(buttonPreview));
         if (!layered && (hero || buttonPreview === 'button.record.chart' || buttonPreview === 'button.record.chartActive')) {
           actions.append(toolbarButton(selected('button.record.chart', ['button.record.chartActive'])));
         }
-        [selected('button.record.filter', ['button.record.filterActive']), 'button.record.excerpt', 'button.record.history',
+        [selected('button.record.filter', ['button.record.filterActive']), 'button.record.excerpt',
           selected('button.record.edit', ['button.record.done', 'button.record.locked'])].forEach(key => actions.append(toolbarButton(key)));
+        if (buttonPreview === 'button.record.history') actions.append(toolbarButton(buttonPreview));
+      } else if (scene === 'profile') {
+        actions.append(toolbarButton('button.profile.settings'));
       }
       row.append(actions);
     }
-    shell.append(row);
     return shell;
   }
 
@@ -358,6 +365,45 @@ export function renderDevice(context) {
       return;
     }
     scroll.append(chips(copy.shelfGroups, 0, 'shelf-segments'));
+    if (shelfLayout === 'timeline') {
+      const timelineColor = (key, fallback) => cssColor(value(`timeline.${key}`) || fallback);
+      const summary = edit(el('p', 'shelf-timeline-summary', copy.timelineSummary
+        .replace('{groups}', copy.collectionNames.length).replace('{books}', copy.books.length)), 'timeline.summaryColor');
+      summary.style.color = timelineColor('summaryColor', value('color.textTertiary'));
+      scroll.append(summary);
+      const timeline = el('div', 'shelf-timeline');
+      copy.collectionNames.forEach((name, index) => {
+        const section = el('section', 'shelf-timeline-group');
+        const line = edit(el('div', 'shelf-timeline-line'), 'timeline.lineColor');
+        line.style.backgroundColor = timelineColor('lineColor', value('color.divider'));
+        const node = edit(el('span', 'shelf-timeline-node'), 'timeline.nodeColor');
+        node.style.backgroundColor = timelineColor('nodeColor', value('color.brand'));
+        const books = copy.books.slice(index * 2, index * 2 + 2);
+        const title = edit(el('h4', '', name), 'timeline.titleColor');
+        title.style.color = timelineColor('titleColor', value('color.textPrimary'));
+        const count = edit(el('span', 'shelf-timeline-count', copy.collectionCount.replace('{count}', books.length)), 'timeline.countColor');
+        count.style.color = timelineColor('countColor', value('color.textTertiary'));
+        const more = edit(el('span', 'shelf-timeline-more', copy.timelineAll), 'timeline.moreColor');
+        more.style.color = timelineColor('moreColor', value('color.textTertiary'));
+        const header = el('div', 'shelf-timeline-heading');
+        header.append(title, count, more);
+        const row = el('div', 'shelf-timeline-books');
+        books.forEach(book => {
+          const item = el('article', 'shelf-timeline-book');
+          const bookTitle = edit(el('div', 'shelf-timeline-book-title', book.title), 'timeline.bookTitleColor');
+          bookTitle.style.color = timelineColor('bookTitleColor', value('color.textPrimary'));
+          const author = edit(el('div', 'shelf-timeline-author', book.author), 'timeline.authorColor');
+          author.style.color = timelineColor('authorColor', value('color.textTertiary'));
+          item.append(cover(book, book.local ? 'local' : 'online'), bookTitle, author);
+          row.append(item);
+        });
+        const viewport = el('div', 'shelf-timeline-viewport');
+        viewport.append(row);
+        section.append(line, node, header, viewport); timeline.append(section);
+      });
+      scroll.append(timeline);
+      return;
+    }
     const grid = el('div', shelfLayout === 'list' ? 'shelf-list' : 'shelf-grid');
     copy.books.forEach(book => {
       const item = el('article', 'shelf-book');
@@ -444,7 +490,6 @@ export function renderDevice(context) {
     }
     const membership = el('div', 'profile-membership');
     membership.append(el('span', '', copy.membershipHint));
-    if (layered) addLayer(membership, 'Member');
     membership.append(el('span', 'membership-label', copy.membership));
     card.append(account, membership); scroll.append(card);
     copy.profileGroups.forEach(items => {
@@ -540,9 +585,9 @@ export function renderDevice(context) {
     const size = Math.min(width * .34, height * .22, 184);
     art.style.height = `${size}px`;
     art.style.maxWidth = `${size * 3.4}px`;
-    if (scene !== 'shelf') addLayer(art, 'Left');
+    if (scene === 'home' || scene === 'record') addLayer(art, 'Left');
     addLayer(art, 'Center');
-    if (scene !== 'shelf') addLayer(art, 'Right');
+    if (scene === 'home' || scene === 'record') addLayer(art, 'Right');
     if (art.childElementCount) scroll.append(art);
   }
   if (hero) scroll.style.paddingTop = `${Math.max(scene === 'home' ? 92 : 104, height * hero / 100)}px`;

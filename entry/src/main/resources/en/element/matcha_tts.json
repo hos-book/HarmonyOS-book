@@ -42,7 +42,7 @@
     },
     {
       "name": "matcha_description",
-      "value": "Choose the 8-in-1 total package to import all 8 sounds at once, or choose a single original model package.分组开关统一启用或禁用全部音色，分组删除一次移除全部模型；每个音色也可独立启停和删除。开启后显示在音色管理，可用于试听、朗读及多角色配音；关闭后隐藏音色，模型文件继续保留。"
+      "value": "Import the plugin for all eight local voices, or choose a previous bundle or a single voice ZIP. Manage voices together or individually. Enabled voices are available for preview, narration and character casting."
     },
     {
       "name": "matcha_empty",
@@ -70,7 +70,7 @@
     },
     {
       "name": "matcha_remove_all_hint",
-      "value": "Delete all %d emotion sounds and their model files? It can then be re-imported through the 8-in-1 turnkey package."
+      "value": "Remove all %d voices and their model files? You can import the voice plugin again later."
     },
     {
       "name": "matcha_operation_failed",

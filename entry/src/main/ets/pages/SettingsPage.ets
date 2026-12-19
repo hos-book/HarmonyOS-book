@@ -123,6 +123,7 @@ struct LayoutInteractionSwitch {
 @ComponentV2
 export struct SettingsPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local generalSettings: GeneralSettings = GeneralSettings.current;
   @Local appearance: AppAppearance = AppAppearance.current;
@@ -678,18 +679,19 @@ export struct SettingsPage {
         .fontSize(24)
         .fontColor([AppTheme.TextPrimary])
         .onClick(() => this.navStack.pop())
+        .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
       Text($r('app.string.reader_settings'))
         .fontSize(AppFont.TitleL)
         .fontColor(AppTheme.TextPrimary)
         .fontWeight(FontWeight.Bold)
-        .margin({ left: AppSpace.Sm })
+        .margin({ left: this.profileRoot ? 0 : AppSpace.Sm })
     }
     .width('100%')
-    .padding({
-      top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
-      left: AppSpace.Md,
-      right: AppSpace.Md,
-      bottom: this.isCompactLayout() ? AppSpace.Sm : AppSpace.Md
+    .constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({
+      top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm,
+      left: this.profileRoot ? 20 : AppSpace.Md,
+      right: this.profileRoot ? 60 : AppSpace.Md,
+      bottom: this.profileRoot || this.isCompactLayout() ? AppSpace.Sm : AppSpace.Md
     })
   }
 
@@ -802,11 +804,29 @@ export struct SettingsPage {
       this.buildGroupTitle($r('app.string.settings_interaction_group'))
       Column() {
         LayoutInteractionSwitch({
+          title: $r('app.string.settings_follow_system_rotation'),
+          isOn: this.generalSettings.followSystemRotation,
+          controlId: 'settings-follow-system-rotation',
+          onSave: async (enabled: boolean): Promise<void> => {
+            await PreferenceService.setFollowSystemRotation(enabled);
+            await WindowUtils.setFollowSystemRotation(enabled);
+          }
+        })
+        this.buildDivider()
+        LayoutInteractionSwitch({
           title: $r('app.string.appearance_floating_bottom_tabs'),
           isOn: this.appearance.verticalBottomTabs,
           available: PlatformCompat.supports(24),
           controlId: 'appearance-floating-bottom-tabs',
           onSave: PreferenceService.setVerticalBottomTabs
+        })
+        this.buildDivider()
+        LayoutInteractionSwitch({
+          title: $r('app.string.settings_hide_bottom_bar_on_scroll'),
+          hint: $r('app.string.settings_hide_bottom_bar_on_scroll_desc'),
+          isOn: this.generalSettings.hideBottomBarOnScroll,
+          controlId: 'settings-hide-bottom-bar-on-scroll',
+          onSave: PreferenceService.setHideBottomBarOnScroll
         })
         this.buildDivider()
         LayoutInteractionSwitch({

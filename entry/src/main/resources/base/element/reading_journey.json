@@ -64,6 +64,30 @@
       "value": "留住一句，也留住此刻。"
     },
     {
+      "name": "gallery_medals",
+      "value": "成就勋章"
+    },
+    {
+      "name": "gallery_more",
+      "value": "更多"
+    },
+    {
+      "name": "gallery_less",
+      "value": "收起"
+    },
+    {
+      "name": "gallery_detail",
+      "value": "勋章详情"
+    },
+    {
+      "name": "gallery_share",
+      "value": "炫耀一下"
+    },
+    {
+      "name": "gallery_brand",
+      "value": "简听阅读"
+    },
+    {
       "name": "journey_gallery_heading",
       "value": "把时间，读成自己的故事"
     },

@@ -1,6 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { AppStorageV2 } from '@kit.ArkUI';
 import { PlayerState, PLAYER_STATE_KEY, SleepMode } from '../model/PlayerState';
+import { GeneralSettings } from '../model/GeneralSettings';
 import { PreferenceService } from './PreferenceService';
 import { StatsService } from './StatsService';
 import { LocalRuleSourceRepository } from './rulesource/LocalRuleSourceRepository';
@@ -18,6 +19,24 @@ export class JianjianCompanionInfo {
 
 /** Local feedback only: opening or tapping the companion never sends an AI request. */
 export class JianjianCompanionService {
+  static touch(y: number, previous: number): JianjianCompanionInfo {
+    const librarian = GeneralSettings.current.jianjianLibrarian;
+    const info = new JianjianCompanionInfo();
+    if (y < 0.32) {
+      info.expression = previous === 10 ? 8 : 10;
+      info.greeting = previous === 10 ? $r('app.string.jianjian_reply_heart') :
+        (librarian ? $r('app.string.jianjian_lib_pet') : $r('app.string.jianjian_cat_pet'));
+    } else if (y < 0.63) {
+      info.expression = previous === 11 ? 13 : 11;
+      info.greeting = previous === 11 ? $r('app.string.jianjian_pout') :
+        (librarian ? $r('app.string.jianjian_lib_poke') : $r('app.string.jianjian_cat_poke'));
+    } else {
+      info.expression = previous === 12 ? 17 : 12;
+      info.greeting = librarian ? $r('app.string.jianjian_lib_read') : $r('app.string.jianjian_cat_paw');
+    }
+    return info;
+  }
+
   static async feedback(context: common.Context): Promise<JianjianCompanionInfo> {
     const info = new JianjianCompanionInfo();
     let hasHistory: boolean = true;
@@ -56,6 +75,6 @@ export class JianjianCompanionService {
 
   static quietRoute(route: string): boolean {
     return ['reader', 'comicReader', 'player', 'ruleSourceLogin', 'jianjianChat', 'jianjianAiSettings', 'jianjianAiConfig',
-      'jianjianPromptSettings'].includes(route);
+      'jianjianSettings', 'jianjianPromptSettings'].includes(route);
   }
 }

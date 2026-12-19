@@ -1,4 +1,5 @@
 import { CharsetCodec } from '../../utils/CharsetCodec';
+import { LightSourceDefinition } from './light/LightSourceDefinition';
 
 // 本模块只能依赖后台可用的基础库，不能导入含 @Trace/@ObservedV2 的模型或业务服务。
 class ImportJsonSource {
@@ -35,8 +36,8 @@ export function parseImportBuffer(content: ArrayBuffer): string[] {
   for (let index = 0; index < count; index++) {
     const item = items[index];
     if (item === null || typeof item !== 'object' || Array.isArray(item)) { rejected++; continue; }
-    const raw = JSON.stringify(item);
-    entries.push(raw);
+    try { entries.push(LightSourceDefinition.appDefinition(JSON.stringify(item))); }
+    catch (_error) { entries.push(''); }
   }
   entries[0] = String(rejected);
   return entries;

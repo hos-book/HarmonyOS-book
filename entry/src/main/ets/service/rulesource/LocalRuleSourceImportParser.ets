@@ -77,7 +77,11 @@ export class LocalRuleSourceImportParser {
   }
 
   private static parseSource(record: Record<string, Object>): LocalRuleSource | undefined {
-    const parsed: LocalRuleSource = JSON.parse(LightSourceDefinition.appDefinition(JSON.stringify(record)));
+    return LocalRuleSourceImportParser.fromDefinition(LightSourceDefinition.appDefinition(JSON.stringify(record)));
+  }
+
+  static fromDefinition(definition: string): LocalRuleSource {
+    const parsed: LocalRuleSource = JSON.parse(definition);
     const source = new LocalRuleSource();
     source.bookSourceUrl = parsed.bookSourceUrl;
     source.bookSourceName = parsed.bookSourceName;
@@ -104,11 +108,11 @@ export class LocalRuleSourceImportParser {
     source.rawSourceJson = parsed.rawSourceJson;
     source.engine = parsed.engine;
     source.nativeSearch = parsed.nativeSearch;
-    source.ruleSearch = LocalRuleSourceImportParser.parseSearchRule(LocalRuleSourceImportParser.asRecord(JSON.parse(JSON.stringify(parsed.ruleSearch))) ?? {});
-    source.ruleExplore = LocalRuleSourceImportParser.parseSearchRule(LocalRuleSourceImportParser.asRecord(JSON.parse(JSON.stringify(parsed.ruleExplore))) ?? {});
-    source.ruleBookInfo = LocalRuleSourceImportParser.parseBookInfoRule(LocalRuleSourceImportParser.asRecord(JSON.parse(JSON.stringify(parsed.ruleBookInfo))) ?? {});
-    source.ruleToc = LocalRuleSourceImportParser.parseTocRule(LocalRuleSourceImportParser.asRecord(JSON.parse(JSON.stringify(parsed.ruleToc))) ?? {});
-    source.ruleContent = LocalRuleSourceImportParser.parseContentRule(LocalRuleSourceImportParser.asRecord(JSON.parse(JSON.stringify(parsed.ruleContent))) ?? {});
+    source.ruleSearch = LocalRuleSourceImportParser.parseSearchRule(LocalRuleSourceImportParser.asRecord(parsed.ruleSearch) ?? {});
+    source.ruleExplore = LocalRuleSourceImportParser.parseSearchRule(LocalRuleSourceImportParser.asRecord(parsed.ruleExplore) ?? {});
+    source.ruleBookInfo = LocalRuleSourceImportParser.parseBookInfoRule(LocalRuleSourceImportParser.asRecord(parsed.ruleBookInfo) ?? {});
+    source.ruleToc = LocalRuleSourceImportParser.parseTocRule(LocalRuleSourceImportParser.asRecord(parsed.ruleToc) ?? {});
+    source.ruleContent = LocalRuleSourceImportParser.parseContentRule(LocalRuleSourceImportParser.asRecord(parsed.ruleContent) ?? {});
     source.validationMessage = AppLocale.text($r('app.string.localized_local_rule_source_import_parser_006'));
     return source;
   }

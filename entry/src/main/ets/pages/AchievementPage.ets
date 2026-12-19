@@ -1,3 +1,4 @@
+import { AccountAvatar } from '../components/AccountAvatar';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { MEDALS, MedalAward, MedalDefinition } from '../model/Medal';
@@ -7,18 +8,16 @@ import { ProfileMenuDestination } from '../components/ProfileMenuDestination';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { AppTheme, AppColor, AppFont, AppRadius, AppSpace } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
-import { common, sendableContextManager } from '@kit.AbilityKit';
-import { systemShare } from '@kit.ShareKit';
 import { ReadingJourneyService, ReadingJourneySummary } from '../service/ReadingJourneyService';
 import { StatsService } from '../service/StatsService';
 import { ReadingExcerptService } from '../service/text/ReadingExcerptService';
 import { ReadingExcerptSummary } from '../model/ReadingExcerpt';
-import { ReadingExcerptShareService, ReadingPaperShareContent } from '../service/text/ReadingExcerptShareService';
 import { ReadingPaper } from '../theme/ReadingPaper';
 
 @ComponentV2
 export struct AchievementPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local auth: AuthService = AuthService.instance;
   @Local medalService: MedalService = MedalService.instance;
@@ -27,16 +26,8 @@ export struct AchievementPage {
   @Local excerptSummary: ReadingExcerptSummary = new ReadingExcerptSummary();
   @Local journeyReady: boolean = false;
   @Local journeyFailed: boolean = false;
-  @Local focusedMedal: MedalDefinition | undefined = undefined;
-  @Local celebrationOpacity: number = 0;
-  @Local celebrationScale: number = 0.92;
+  @Local expanded: boolean = false;
   private alive: boolean = false;
-  private shareController: systemShare.ShareController | undefined = undefined;
-  private dismissShare = (): void => {
-    if (this.shareController) this.shareController.off('dismiss', this.dismissShare);
-    this.shareController = undefined;
-    if (this.alive) this.medalBusy = false;
-  };
   private readonly medals: MedalDefinition[] = MEDALS;
 
   private awardDateLabel(id: string): ResourceStr {
@@ -62,46 +53,6 @@ export struct AchievementPage {
     }
   }
 
-  private async chooseMedal(item: MedalDefinition): Promise<void> {
-    if (!this.auth.isLoggedIn || !this.medalService.ready || this.medalBusy) return;
-    this.focusedMedal = item;
-    const unlocked = this.medalService.isUnlocked(item.id);
-    const wearing = this.medalService.selectedMedalId === item.id;
-    const award = this.medalService.awards.find((value: MedalAward): boolean => value.medalId === item.id);
-    let message: ResourceStr = $r('app.string.account_national_day_medal_date');
-    if (item.hours > 0) {
-      if (!unlocked) {
-        const minutes = Math.max(1, Math.ceil((item.hours * 3600 - this.medalService.totalSeconds) / 60));
-        message = $r('app.string.medal_remaining', item.hours, Math.floor(minutes / 60), minutes % 60);
-      } else if (award?.historical) {
-        message = $r('app.string.medal_historical', item.hours);
-      } else if (award !== undefined) {
-        const date = new Date(award.unlockedAt);
-        message = $r('app.string.medal_awarded_date', item.hours,
-          `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, '0')}.${String(date.getDate()).padStart(2, '0')}`);
-      }
-    }
-    this.medalBusy = true;
-    try {
-      const result = await this.getUIContext().getPromptAction().showDialog({
-        title: item.name,
-        message,
-        buttons: unlocked ? [
-          { text: $r('app.string.medal_close'), color: AppTheme.TextSecondary },
-          { text: wearing ? $r('app.string.medal_unequip') : $r('app.string.medal_equip'), color: AppColor.Brand }
-        ] : [{ text: $r('app.string.medal_close'), color: AppColor.Brand }]
-      });
-      if (unlocked && result.index === 1 && this.auth.isLoggedIn) {
-        await this.medalService.equipMedal(wearing ? '' : item.id);
-        this.toast(wearing ? $r('app.string.medal_unequipped') : $r('app.string.medal_equipped'));
-      }
-    } catch (_error) {
-      this.toast($r('app.string.medal_save_failed'));
-    } finally {
-      this.medalBusy = false;
-    }
-  }
-
   aboutToAppear(): void {
     this.alive = true;
     const context = this.getUIContext().getHostContext();
@@ -110,7 +61,7 @@ export struct AchievementPage {
     this.loadJourney();
   }
 
-  aboutToDisappear(): void { this.alive = false; this.dismissShare(); }
+  aboutToDisappear(): void { this.alive = false; }
 
   private async loadJourney(): Promise<void> {
     const context = this.getUIContext().getHostContext();
@@ -127,83 +78,31 @@ export struct AchievementPage {
     } catch (_error) { if (this.alive) this.journeyFailed = true; }
   }
 
-  private heroMedal(): MedalDefinition {
-    if (this.focusedMedal) return this.focusedMedal;
-    const earned = this.medals.filter((medal: MedalDefinition): boolean => this.medalService.isUnlocked(medal.id));
-    return earned.length > 0 ? earned[earned.length - 1] : this.medals[0];
-  }
-
   private nextMedal(): MedalDefinition | undefined {
     return this.medals.find((medal: MedalDefinition): boolean => !this.medalService.isUnlocked(medal.id));
   }
 
-  private celebrate(): void {
-    this.getUIContext().animateTo({ duration: 650, curve: Curve.EaseOut }, (): void => {
-      this.celebrationOpacity = 1;
-      this.celebrationScale = 1;
-    });
-  }
-
-  private async shareMedal(): Promise<void> {
-    const medal = this.heroMedal();
-    const award = this.medalService.awards.find((item: MedalAward): boolean => item.medalId === medal.id);
-    const host = this.getUIContext().getHostContext();
-    if (!host || !award || this.medalBusy) return;
-    const context: common.UIAbilityContext = sendableContextManager.convertToUIAbilityContext(
-      sendableContextManager.convertFromContext(host));
-    const card = new ReadingPaperShareContent();
-    card.heading = context.resourceManager.getStringSync($r('app.string.journey_share_heading').id);
-    card.date = award.historical || award.unlockedAt <= 0 ?
-      context.resourceManager.getStringSync($r('app.string.medal_historical_date').id) : ReadingPaper.date(award.unlockedAt);
-    card.title = context.resourceManager.getStringSync(medal.name.id);
-    card.author = context.resourceManager.getStringSync($r('app.string.journey_medal_hours').id, medal.hours);
-    card.text = context.resourceManager.getStringSync(ReadingJourneyService.medalStory(medal.hours).id);
-    card.art = medal.image;
-    this.medalBusy = true;
-    try {
-      const paths = await ReadingExcerptShareService.paperCards(context, card, (): boolean => !this.alive);
-      if (!this.alive) return;
-      this.shareController = ReadingExcerptShareService.imageController(paths, card.title);
-      this.shareController.on('dismiss', this.dismissShare);
-      await this.shareController.show(context, { selectionMode: systemShare.SelectionMode.SINGLE,
-        previewMode: systemShare.SharePreviewMode.DETAIL });
-    } catch (_error) {
-      this.dismissShare();
-      if (this.alive) this.toast($r('app.string.reader_excerpt_share_failed'));
-    }
-  }
-
   @Builder
-  private journeyHero() {
-    Column({ space: 16 }) {
-      Text($r('app.string.journey_gallery_heading')).fontSize(13).letterSpacing(2).fontColor(AppTheme.TextSecondary)
-      Image(this.heroMedal().image).width(120).height(120).objectFit(ImageFit.Contain)
-        .grayscale(this.medalService.isUnlocked(this.heroMedal().id) ? 0 : 1)
-        .opacity(this.medalService.isUnlocked(this.heroMedal().id) ?
-          (this.medalService.newAwardCount > 0 ? this.celebrationOpacity : 1) : 0.45)
-        .scale({ x: this.medalService.newAwardCount > 0 ? this.celebrationScale : 1,
-          y: this.medalService.newAwardCount > 0 ? this.celebrationScale : 1 })
-      Text(this.medalService.isUnlocked(this.heroMedal().id) ? this.heroMedal().name : $r('app.string.journey_first_medal'))
-        .fontSize(25).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary).textAlign(TextAlign.Center)
-      Text(this.medalService.isUnlocked(this.heroMedal().id) ? ReadingJourneyService.medalStory(this.heroMedal().hours) :
-        $r('app.string.journey_beginning')).fontSize(16).lineHeight(27).fontColor(AppTheme.TextSecondary)
-        .textAlign(TextAlign.Center).width('100%')
+  private galleryHeader() {
+    Column({ space: 8 }) {
+      AccountAvatar({ uri: this.auth.avatarUri, avatarSize: 64 })
+      Row({ space: 6 }) {
+        Text(this.auth.nickName || $r('app.string.hw_auth_account_title'))
+          .fontSize(20).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ maxWidth: '80%' })
+        ForEach(this.medals.filter((m: MedalDefinition) => m.id === this.medalService.selectedMedalId),
+          (m: MedalDefinition) => {
+            Image(m.badge).width(24).height(24).objectFit(ImageFit.Contain)
+          }, (m: MedalDefinition) => m.id)
+      }
+      Text($r('app.string.medal_summary', this.medalService.awards.length, this.medals.length,
+        (Math.floor(this.medalService.totalSeconds / 360) / 10).toFixed(1)))
+        .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
       if (this.medalService.newAwardCount > 0) {
-        Text($r('app.string.journey_new_medal')).fontSize(14).fontColor(AppColor.Brand)
-          .opacity(this.celebrationOpacity).scale({ x: this.celebrationScale, y: this.celebrationScale })
-          .onAppear((): void => this.celebrate())
+        Text($r('app.string.medal_new_awards', this.medalService.newAwardCount))
+          .fontSize(AppFont.Caption).fontColor(AppColor.Brand)
       }
-      if (this.medalService.isUnlocked(this.heroMedal().id)) {
-        Text(this.awardDateLabel(this.heroMedal().id)).fontSize(12).fontColor(AppTheme.TextTertiary)
-        Button($r('app.string.journey_share_card')).fontSize(14).fontColor(AppColor.Brand)
-          .backgroundColor(AppColor.BrandSoft).enabled(!this.medalBusy).onClick((): void => { this.shareMedal(); })
-      }
-      if (this.nextMedal()) { this.nextMilestone(this.nextMedal()!) }
-      else {
-        Text($r('app.string.journey_all_medals')).fontSize(13).lineHeight(23).fontColor(AppTheme.TextSecondary)
-          .textAlign(TextAlign.Center)
-      }
-    }.width('100%').padding(24).backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
+    }.width('100%').padding({ top: 14, bottom: 12 })
   }
 
   @Builder
@@ -256,7 +155,6 @@ export struct AchievementPage {
           .onClick((): void => { this.loadJourney(); })
       } else { InfinityLoadingIndicator({ indicatorSize: 24 }) }
     }.width('100%').padding(20).alignItems(HorizontalAlign.Start)
-      .backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
   }
 
   private toast(message: ResourceStr): void {
@@ -266,13 +164,17 @@ export struct AchievementPage {
   build() {
     ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
       Stack({ alignContent: Alignment.Top }) {
+        Column().width('100%').height(350)
+          .linearGradient({ angle: 180, colors: [['#4098BEFF', 0], ['#0098BEFF', 1]] })
+          .hitTestBehavior(HitTestMode.None)
         // 两个方向均使用原生弹簧反馈；横向内容与视口等宽，仅作边界回弹。
         Scroll() {
           Scroll() {
             Column({ space: AppSpace.Lg }) {
               if (this.auth.isLoggedIn) {
-                if (this.medalService.ready) { this.journeyHero() }
-                this.medalCard()
+                if (this.medalService.ready) { this.galleryHeader() }
+                this.medalGallery()
+                if (this.medalService.ready && this.nextMedal()) { this.nextMilestone(this.nextMedal()!) }
               } else {
                 Column({ space: AppSpace.Md }) {
                   Text($r('app.string.achievement_login_hint'))
@@ -313,11 +215,12 @@ export struct AchievementPage {
             SymbolGlyph($r('sys.symbol.chevron_left'))
               .fontSize(24).fontColor([AppTheme.TextPrimary]).width(44).height(44)
               .onClick(() => this.navStack.pop()).accessibilityText($r('app.string.account_back'))
+            .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
             Text($r('app.string.achievement_title')).fontSize(AppFont.Title)
               .fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
           }.width('100%')
-            .padding({ top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
-              left: AppSpace.Sm, right: AppSpace.Md, bottom: AppSpace.Sm })
+            .constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm,
+              left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md, bottom: AppSpace.Sm })
         }
       }
       .width('100%')
@@ -328,82 +231,42 @@ export struct AchievementPage {
   }
 
   @Builder
-  medalCard() {
-    Column({ space: AppSpace.Md }) {
-      Text($r('app.string.account_medal_list'))
-        .fontSize(AppFont.BodyL)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppTheme.TextPrimary)
+  private medalGallery() {
+    Column({ space: 14 }) {
       if (this.medalService.failed) {
-        Button($r('app.string.medal_load_failed'))
-          .fontColor(AppColor.Brand)
-          .backgroundColor(Color.Transparent)
-          .enabled(!this.medalBusy)
-          .onClick(() => this.loadMedals())
-      }
-      if (this.medalService.ready) {
-        Text($r('app.string.medal_summary', this.medalService.awards.length, this.medals.length,
-          (Math.floor(this.medalService.totalSeconds / 360) / 10).toFixed(1)))
-          .fontSize(AppFont.Caption)
-          .fontColor(AppTheme.TextSecondary)
-        if (this.medalService.newAwardCount > 0) {
-          Text($r('app.string.medal_new_awards', this.medalService.newAwardCount))
-            .fontSize(AppFont.Caption)
-            .fontColor(AppColor.Brand)
-        }
-        Grid() {
-          ForEach(this.medals, (item: MedalDefinition) => {
-            GridItem() {
-              Column({ space: 4 }) {
-                Image(item.image)
-                  .width(64)
-                  .height(64)
-                  .objectFit(ImageFit.Contain)
-                  .interpolation(ImageInterpolation.Medium)
+        Button($r('app.string.medal_load_failed')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+          .enabled(!this.medalBusy).onClick(() => this.loadMedals())
+      } else if (this.medalService.ready) {
+        Text($r('app.string.gallery_medals')).fontSize(17).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
+        Row().width(48).height(3).borderRadius(2).backgroundColor(AppColor.Brand)
+        GridRow({ columns: 3, gutter: { x: 8, y: 18 } }) {
+          ForEach(this.expanded ? this.medals : this.medals.slice(0, 6), (item: MedalDefinition) => {
+            GridCol() {
+              Column({ space: 5 }) {
+                Image(item.image).width('90%').constraintSize({ maxWidth: 110 }).aspectRatio(1)
+                  .objectFit(ImageFit.Contain).interpolation(ImageInterpolation.Medium)
                   .grayscale(this.medalService.isUnlocked(item.id) ? 0 : 1)
                   .opacity(this.medalService.isUnlocked(item.id) ? 1 : 0.4)
-                  .accessibilityText(item.name)
-                Text(item.name)
-                  .fontSize(AppFont.Caption)
-                  .fontColor(AppTheme.TextPrimary)
-                  .maxLines(1)
-                  .textOverflow({ overflow: TextOverflow.Ellipsis })
-                Text(this.awardDateLabel(item.id))
-                  .fontSize(11)
-                  .fontColor(AppTheme.TextSecondary)
-                  .textAlign(TextAlign.Center)
-                if (this.medalService.selectedMedalId === item.id) {
-                  Text($r('app.string.medal_wearing'))
-                    .fontSize(11)
-                    .fontColor(AppColor.Brand)
-                }
-              }
-              .width('100%')
-              .padding({ top: AppSpace.Sm, bottom: AppSpace.Sm })
-              .borderRadius(AppRadius.Md)
-              .border({ width: 1, color: this.medalService.selectedMedalId === item.id ? AppColor.Brand : Color.Transparent })
-              .alignItems(HorizontalAlign.Center)
-              .onClick(() => this.chooseMedal(item))
-              .enabled(!this.medalBusy)
+                Text(item.name).fontSize(13).fontColor(AppTheme.TextPrimary).textAlign(TextAlign.Center)
+                Text(this.medalService.selectedMedalId === item.id ?
+                  $r('app.string.medal_wearing') : this.awardDateLabel(item.id))
+                  .fontSize(11).textAlign(TextAlign.Center)
+                  .fontColor(this.medalService.selectedMedalId === item.id ? AppColor.Brand : AppTheme.TextSecondary)
+              }.width('100%').enabled(!this.medalBusy)
+              .onClick((): void => { this.navStack.pushPathByName('medalDetail', item); })
             }
           }, (item: MedalDefinition) => item.id)
-        }
-        .columnsTemplate('1fr 1fr 1fr')
-        .columnsGap(AppSpace.Sm)
-        .rowsGap(AppSpace.Sm)
-        .width('100%')
-        Text($r('app.string.medal_scope_hint'))
-          .fontSize(11)
-          .fontColor(AppTheme.TextTertiary)
-      } else if (!this.medalService.failed) {
+        }.width('100%')
+        Row({ space: 4 }) {
+          Text(this.expanded ? $r('app.string.gallery_less') : $r('app.string.gallery_more'))
+            .fontSize(14).fontColor(AppTheme.TextSecondary)
+          SymbolGlyph(this.expanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'))
+            .fontSize(14).fontColor([AppTheme.TextSecondary])
+        }.height(44).padding({ left: 20, right: 20 })
+        .onClick((): void => { this.expanded = !this.expanded; })
+      } else {
         InfinityLoadingIndicator({ indicatorSize: 24 })
       }
-    }
-    .alignItems(HorizontalAlign.Start)
-    .width('100%')
-    .padding(AppSpace.Md)
-    .backgroundColor(SecondaryPageTheme.surface())
-    .borderRadius(AppRadius.Lg)
+    }.width('100%').constraintSize({ maxWidth: 620 })
   }
-
 }

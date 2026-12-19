@@ -1,7 +1,124 @@
 use crate::{ascii_eq, find, js_space, starts, tag_end, word};
 
+/// One packed row per system-measured line: UTF-16 start, height, paragraph gap.
+pub fn page_ends(lines: &[f64], length: u32, height: f64, heading: f64) -> Vec<u32> {
+    let mut ends = Vec::new();
+    let mut start = 0;
+    let mut used = heading;
+    let mut spacing = 0.0;
+    let height = height.max(1.0);
+    for (i, line) in lines.chunks_exact(3).enumerate() {
+        let offset = (line[0] as u32).min(length);
+        if used > 0.0 && used + spacing + line[1] > height && (i == 0 || offset > start) {
+            if offset > start {
+                ends.push(offset);
+                start = offset;
+            }
+            used = 0.0;
+            spacing = 0.0;
+        }
+        used += spacing + line[1];
+        spacing = line[2];
+    }
+    if start < length || ends.is_empty() { ends.push(length); }
+    ends
+}
+
+/// Map measured line starts to source UTF-16 positions in one ordered pass.
+/// Each indent contains the paragraph start, body start and display start.
+pub fn scroll_offsets(lines: &[f64], indents: &[u32]) -> Vec<u32> {
+    let mut paragraphs = indents.chunks_exact(3).peekable();
+    let mut current = None;
+    let mut offsets = Vec::with_capacity(lines.len() / 3);
+    for line in lines.chunks_exact(3) {
+        let start = line[0] as u32;
+        while paragraphs.peek().is_some_and(|p| p[2] <= start) {
+            current = paragraphs.next();
+        }
+        let source = match current {
+            _ if start == 0 => 0,
+            Some(p) if start - p[2] < 2 => p[0],
+            Some(p) => p[1] + (start - p[2] - 2),
+            None => start,
+        };
+        offsets.push(source);
+    }
+    offsets
+}
+
 const BLOCKS: &[&[u8]] = &[b"p", b"div", b"section", b"article", b"li",
     b"h1", b"h2", b"h3", b"h4", b"h5", b"h6"];
+
+/// Return half-open UTF-16 offsets for closed dialogue spans in reading order.
+pub fn dialogue_offsets(text: &[u16], pairs: &[u16]) -> Vec<u32> {
+    let mut ranges = Vec::new();
+    let mut open = None;
+    for (index, &unit) in text.iter().enumerate() {
+        if let Some((start, closing)) = open {
+            if unit == closing {
+                ranges.extend([start, index as u32 + 1]);
+                open = None;
+            }
+        } else if let Some(pair) = pairs.chunks_exact(2).find(|pair| pair[0] == unit) {
+            open = Some((index as u32, pair[1]));
+        }
+    }
+    ranges
+}
+
+// Each stage starts with its edit count, then input and display half-open ranges.
+pub fn replace_literals(raw: &[u16], rules: &[&[u16]]) -> Option<Display> {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(1000);
+    let mut text = raw.to_vec();
+    let mut output = Vec::new();
+    let mut ranges = Vec::new();
+    for rule in rules.chunks_exact(2) {
+        let (pattern, replacement) = (rule[0], rule[1]);
+        if pattern.is_empty() || std::time::Instant::now() >= deadline { return None; }
+        let prefix = crate::search_prefix(pattern);
+        let stage = ranges.len();
+        ranges.push(0);
+        output.clear();
+        let (mut cursor, mut matched, mut i) = (0, 0, 0);
+        while i < text.len() {
+            if i % 4096 == 0 && std::time::Instant::now() >= deadline { return None; }
+            // Treat the reader's embedded image marker as an indivisible token.
+            if text[i] == 0xfff9 {
+                let mut end = i + 1;
+                while end < text.len() && end - i <= 1024 && !matches!(text[end], 0xfff9 | 0xfffb | 10) {
+                    end += 1;
+                }
+                if end > i + 1 && text.get(end) == Some(&0xfffb) {
+                    matched = 0;
+                    i = end + 1;
+                    continue;
+                }
+            }
+            let c = text[i];
+            while matched > 0 && c != pattern[matched] { matched = prefix[matched - 1]; }
+            if c == pattern[matched] { matched += 1; }
+            i += 1;
+            if matched != pattern.len() { continue; }
+            let start = i - matched;
+            output.extend_from_slice(&text[cursor..start]);
+            let display = output.len();
+            output.extend_from_slice(replacement);
+            ranges[stage] += 1;
+            ranges.extend([start as u32, i as u32, display as u32, output.len() as u32]);
+            if ranges[stage] > 50_000 || output.len() > 2_097_152 { return None; }
+            cursor = i;
+            matched = 0;
+        }
+        if ranges[stage] == 0 {
+            ranges.pop();
+        } else {
+            output.extend_from_slice(&text[cursor..]);
+            std::mem::swap(&mut text, &mut output);
+        }
+        if text.len() > 2_097_152 || text.len() + ranges.len() * 4 > 8 * 1024 * 1024 { return None; }
+    }
+    Some(Display { text, indents: ranges })
+}
 
 pub fn trim(text: &[u16]) -> &[u16] {
     let start = text.iter().position(|&c| !js_space(c)).unwrap_or(text.len());
@@ -113,7 +230,8 @@ pub fn normalize(input: &[u16]) -> Vec<u16> {
             _ => value.push(c),
         }
     }
-    replace_entities(&mut value, &[b"&nbsp;", b"&#160;"], 32);
+    let entities = value.contains(&38);
+    if entities { replace_entities(&mut value, &[b"&nbsp;", b"&#160;"], 32); }
     if html_blocks(&value) {
         for (opening, closing) in [(b"<!--".as_slice(), b"-->".as_slice()),
             (b"<script", b"</script>"), (b"<style", b"</style>")] {
@@ -121,10 +239,12 @@ pub fn normalize(input: &[u16]) -> Vec<u16> {
         }
         for phase in 0..4 { replace_tags(&mut value, phase); }
     }
-    for (patterns, replacement) in [(&[b"&quot;".as_slice()][..], 34),
-        (&[b"&#39;".as_slice(), b"&apos;"][..], 39), (&[b"&lt;".as_slice()][..], 60),
-        (&[b"&gt;".as_slice()][..], 62), (&[b"&amp;".as_slice()][..], 38)] {
-        replace_entities(&mut value, patterns, replacement);
+    if entities {
+        for (patterns, replacement) in [(&[b"&quot;".as_slice()][..], 34),
+            (&[b"&#39;".as_slice(), b"&apos;"][..], 39), (&[b"&lt;".as_slice()][..], 60),
+            (&[b"&gt;".as_slice()][..], 62), (&[b"&amp;".as_slice()][..], 38)] {
+            replace_entities(&mut value, patterns, replacement);
+        }
     }
     let mut written = 0;
     let mut newlines = 0;

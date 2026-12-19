@@ -63,6 +63,13 @@ export class CoverLoader {
       JSON.stringify([url, CoverLoader.requestHeaders(url)]);
   }
 
+  /** 滚动书卡直接复用内存路径，文件失效由 Image 的加载错误回调处理。 */
+  static displayPath(url: string): string {
+    if (!url.startsWith('http')) return '';
+    if (SourceCoverService.isEncoded(url)) return SourceCoverService.displayPath(url);
+    return CoverLoader.files.get(CoverLoader.key(url)) ?? '';
+  }
+
   static cached(url: string): string {
     if (SourceCoverService.isEncoded(url)) return SourceCoverService.cached(url);
     const key = CoverLoader.key(url);

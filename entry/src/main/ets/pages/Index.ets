@@ -1,13 +1,14 @@
 import { common } from '@kit.AbilityKit';
 import { StartupSplash } from '../components/StartupSplash';
 import { image } from '@kit.ImageKit';
+import { BuilderNode, FrameNode, NodeController, RectShape, UIContext } from '@kit.ArkUI';
 import { MainPage } from './MainPage';
 import { HiCarPage } from './HiCarPage';
 import { HiCarState } from '../model/HiCar';
 import { HiCarService } from '../service/HiCarService';
 import { WebEngineGate } from '../service/WebEngineGate';
 import { WebBookFetchRuntimeHost } from '../service/rulesource/light/WebBookFetchRuntimeHost';
-import { PlayerDragState, PlayerDragTransition } from '../utils/PlayerDragTransition';
+import { PlayerDragState, PlayerDragTransition, PlayerPreviewPass } from '../utils/PlayerDragTransition';
 import { PlayerTransitionMiniBar } from '../components/PlayerTransitionMiniBar';
 import { PlayerBarSurface } from '../components/PlayerBarSurface';
 import { BookDetailPage, DetailBackInterceptor, DetailTitleBarActions, DetailTitleBarState } from './BookDetailPage';
@@ -35,6 +36,8 @@ import { AboutPage } from './AboutPage';
 import { TechnicalSupportPage } from './TechnicalSupportPage';
 import { AccountPage } from './AccountPage';
 import { AchievementPage } from './AchievementPage';
+import { MedalDetailPage } from './MedalDetailPage';
+import { MedalDefinition } from '../model/Medal';
 import { GuidePage } from './GuidePage';
 import { ImportPage } from './ImportPage';
 import { WebArticlePage } from './WebArticlePage';
@@ -76,6 +79,7 @@ import { HdsNavDestination, HdsNavDestinationTitleMode } from '@kit.UIDesignKit'
 import { HdsCompat } from '../utils/HdsCompat';
 import { AppTheme, AppMotion, AppCurve } from '../theme/Theme';
 import { ProfileMenuDestination } from '../components/ProfileMenuDestination';
+import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { WindowUtils } from '../utils/WindowUtils';
 import { JianjianCompanionComponent } from '../components/JianjianCompanionComponent';
 import { JianjianAiSettingsPage } from './JianjianAiSettingsPage';
@@ -85,6 +89,8 @@ import { JianjianPromptSettingsPage } from './JianjianPromptSettingsPage';
 import { JianjianChatPage } from './JianjianChatPage';
 import { JianjianCompanionService } from '../service/JianjianCompanionService';
 import { JianjianCareService } from '../service/JianjianCareService';
+import { ReadingJourneyService } from '../service/ReadingJourneyService';
+import { EVT_USAGE_STATS_UPDATED, StatsService } from '../service/StatsService';
 import { JianjianChatRoute, JianjianAiConfigRoute } from '../model/JianjianAi';
 import { GeneralSettings } from '../model/GeneralSettings';
 import { EVT_JIANJIAN_COMPANION_CHANGED } from '../service/PreferenceService';
@@ -136,6 +142,10 @@ struct Index {
   @Local companionQuiet: boolean = false;
   @Local companionTemporarilyHidden: boolean = false;
   @Local navStack: NavPathStack = new NavPathStack();
+  @Local profileStack: NavPathStack = new NavPathStack();
+  @Local profileVisible: boolean = false;
+  @Local profileCentered: boolean = false;
+  @Local profileRoot: boolean = false;
   @Local navigationWidth: number = 0;
   @Local parallelNavigation: boolean = false;
   @Local playerRenderGroup: boolean = false;
@@ -145,6 +155,7 @@ struct Index {
   @Local rankingReaderVeil: number = 0;
   @Local rankingReaderOpacity: number = 1;
   @Local playerDragState: PlayerDragState = PlayerDragTransition.getInstance().state;
+  @Local playerPreview: PlayerPreviewController | undefined = undefined;
   @Local navigationEnabled: boolean = true;
   @Local homeCoveredByDetail: boolean = false;
   /**
@@ -174,6 +185,19 @@ struct Index {
   private detailEntryHandler: ((complete: boolean) => void) | undefined = undefined;
   private widgetSubscribed: boolean = false;
   @Local companionCarePulse: number = 0;
+  @Local goalReached: boolean = false;
+  private readingSince: number = 0;
+  private readonly checkReadingGoal = (event: emitter.EventData): void => {
+    if (!this.careEligible() || !event.data) return;
+    const seconds = Number(event.data.seconds);
+    const hidden = ReadingJourneyService.hiddenBooks();
+    if (!(seconds > 0) || hidden.has(String(event.data.bookId))) return;
+    const stats = StatsService.getCachedStatsBundle(7, hidden);
+    if (!stats) return;
+    const goal = GeneralSettings.current.jianjianGoalMinutes * 60;
+    const today = stats.summary.todaySeconds;
+    if (today >= goal && today - seconds < goal) this.showCare(true);
+  };
   private careTimer: number = -1;
   private careForegroundSince: number = 0;
   private homeBackHandler: (() => boolean) | undefined = undefined;
@@ -183,7 +207,7 @@ struct Index {
   /** 已消费过的路由 ts，避免冷启动时 AppStorage + emitter 两条路径同时触发同一个 push */
   private lastConsumedRouteTs: number = 0;
   private browserLoginOpener: (route: RuleSourceLoginRouteParams) => void = (route: RuleSourceLoginRouteParams): void => {
-    this.navStack.pushPathByName('ruleSourceLogin', route);
+    this.activeStack().pushPathByName('ruleSourceLogin', route);
   };
 
   aboutToAppear(): void {
@@ -191,6 +215,7 @@ struct Index {
     AppStorage.setOrCreate<boolean>('gelStartupSplashShown', true);
     this.companionEnabled = GeneralSettings.current.jianjianCompanionEnabled;
     emitter.on(EVT_JIANJIAN_COMPANION_CHANGED, this.companionChangedListener);
+    emitter.on(EVT_USAGE_STATS_UPDATED, this.checkReadingGoal);
     // 详情页顶栏（HDS 标题栏内容）不是本组件的常规子树，收不到外部 @ObservedV2 的刷新，
     // 只能由这里在被通知后改自己的 @Local，重跑 titleBar 的 stackBuilder 来刷新。
     this.titleBarBridge.onChanged = (): void => {
@@ -204,6 +229,14 @@ struct Index {
     this.navStack.setInterception({
       willShow: (): void => { this.updateNavigationLayout(); },
       didShow: (): void => {
+        this.updateNavigationLayout();
+        this.syncReaderWindowMode();
+      }
+    });
+    this.profileStack.setInterception({
+      willShow: (): void => this.updateNavigationLayout(),
+      didShow: (): void => {
+        this.profileVisible = this.profileStack.size() > 0;
         this.updateNavigationLayout();
         this.syncReaderWindowMode();
       }
@@ -231,6 +264,7 @@ struct Index {
     WindowUtils.removeReaderColorListener(this.detailStatusBarColorListener);
     this.stopNightCare();
     emitter.off(EVT_JIANJIAN_COMPANION_CHANGED, this.companionChangedListener);
+    emitter.off(EVT_USAGE_STATS_UPDATED, this.checkReadingGoal);
     LocalRuleBrowserLoginCoordinator.unbindNavigation(this.browserLoginOpener);
     if (this.widgetSubscribed) {
       try {
@@ -254,7 +288,16 @@ struct Index {
   private startNightCare(): void {
     this.stopNightCare();
     this.careForegroundSince = Date.now();
-    this.careTimer = setInterval((): void => { this.checkNightCare(); }, 30000);
+    this.readingSince = this.careForegroundSince;
+    this.careTimer = setInterval((): void => {
+      if (this.careEligible() && (this.companionRoute === 'reader' || this.companionRoute === 'comicReader') &&
+        Date.now() - this.readingSince >= 45 * 60000) {
+        this.readingSince = Date.now();
+        this.getUIContext().getPromptAction().showToast({ message: $r('app.string.jianjian_long_read'), duration: 5000 });
+      } else {
+        this.checkNightCare();
+      }
+    }, 30000);
   }
 
   private stopNightCare(): void {
@@ -263,27 +306,66 @@ struct Index {
     this.careForegroundSince = 0;
   }
 
-  private nightCareEligible(): boolean {
+  private careEligible(): boolean {
     return !this.hiCarState.carWindow && this.companionRoute !== 'hicar' &&
       this.companionActive && this.companionEnabled && !this.companionTemporarilyHidden &&
-      GeneralSettings.current.jianjianNightCareEnabled && this.careForegroundSince > 0 &&
-      Date.now() - this.careForegroundSince >= 30000 && !this.showStartupSplash &&
+      !this.showStartupSplash &&
       !['ruleSourceLogin', 'jianjianSettings', 'jianjianAiSettings', 'jianjianAiConfig',
         'jianjianPromptSettings'].includes(this.companionRoute);
+  }
+
+  private nightCareEligible(): boolean {
+    return this.careEligible() && GeneralSettings.current.jianjianNightCareEnabled &&
+      this.careForegroundSince > 0 && Date.now() - this.careForegroundSince >= 30000;
   }
 
   private async checkNightCare(): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context || !this.nightCareEligible()) return;
     if (!await JianjianCareService.claim(context, new Date(), (): boolean => this.nightCareEligible())) return;
+    this.showCare(false);
+  }
+
+  private showCare(goal: boolean): void {
     if (this.companionQuiet) {
-      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.jianjian_night_toast'), duration: 5000 });
-    } else this.companionCarePulse++;
+      this.getUIContext().getPromptAction().showToast({ message: goal ? $r('app.string.jianjian_goal_hit') :
+        $r('app.string.jianjian_night_toast'), duration: 5000 });
+    } else {
+      this.goalReached = goal;
+      this.companionCarePulse++;
+    }
+  }
+
+  private activeStack(): NavPathStack {
+    return this.profileVisible ? this.profileStack : this.navStack;
+  }
+
+  private closeTabDetail(): void {
+    if (this.parallelNavigation && this.navStack.getAllPathName().includes('detail')) {
+      this.navStack.clear(false);
+    }
+  }
+
+  private openProfileMenu(name: string): void {
+    if (this.navigationWidth < 720) {
+      this.navStack.pushPathByName(name, '');
+      return;
+    }
+    this.profileStack.clear(false);
+    this.profileStack.pushPathByName(name, '', false);
+    this.profileVisible = true;
+    this.updateNavigationLayout();
   }
 
   private updateNavigationLayout(): void {
-    const paths: string[] = this.navStack.getAllPathName();
-    this.companionRoute = paths.length > 0 ? paths[paths.length - 1] : '';
+    const paths: string[] = this.activeStack().getAllPathName();
+    if (this.profileVisible && paths.length > 0) {
+      this.profileCentered = AdaptiveLayout.navigationUsesColumns(this.navigationWidth, paths);
+      this.profileRoot = this.profileCentered && paths.length === 1;
+    }
+    const route = paths.length > 0 ? paths[paths.length - 1] : '';
+    if (route !== this.companionRoute) this.readingSince = Date.now();
+    this.companionRoute = route;
     this.companionQuiet = this.companionRoute === 'hicar' || JianjianCompanionService.quietRoute(this.companionRoute);
     this.parallelNavigation = AdaptiveLayout.navigationUsesColumns(
       this.navigationWidth, this.navStack.getAllPathName());
@@ -296,11 +378,11 @@ struct Index {
       HiCarService.instance.minimize();
       return true;
     }
-    if (this.playerDragState.previewing) {
+    if (this.playerDragState.previewing && !this.playerDragState.settling) {
       PlayerDragTransition.getInstance().cancel();
       return true;
     }
-    if (this.navStack.size() > 0) return false;
+    if (this.profileVisible || this.navStack.size() > 0) return false;
     if (this.homeBackHandler?.()) return true;
     if (PlatformCompat.desktopWindow) {
       WindowUtils.minimize();
@@ -327,7 +409,7 @@ struct Index {
 
   private syncReaderWindowMode(): void {
     // onHidden 也会在退后台触发；阅读路由仍在栈顶时保留系统栏和安全区。
-    const paths: string[] = this.navStack.getAllPathName();
+    const paths: string[] = this.activeStack().getAllPathName();
     WindowUtils.setReaderActive(!this.hiCarState.carWindow && paths.length > 0 &&
       (paths[paths.length - 1] === 'reader' || paths[paths.length - 1] === 'comicReader'));
   }
@@ -388,7 +470,10 @@ struct Index {
           if (paths.length === 0) {
             const transition = PlayerDragTransition.getInstance();
             const origin = transition.capture(this.getUIContext());
-            if (origin !== undefined) transition.beginTap(origin);
+            if (origin !== undefined && transition.beginTap(origin)) {
+              this.openMiniPlayer(bookId);
+              return;
+            }
           }
           this.navStack.pushPathByName('player', bookId);
         }));
@@ -452,45 +537,59 @@ struct Index {
     if (operation === NavigationOperation.POP && from.name === 'player' &&
       (this.navStack.size() === 0 || PlayerDragTransition.getInstance().canReturnTo(to.name ?? ''))) {
       const drag = PlayerDragTransition.getInstance();
+      let interrupted = false;
       let finished: boolean = false;
       const animation: NavigationAnimatedTransition = {
         timeout: 1800,
         transition: (proxy: NavigationTransitionProxy): void => {
-          this.navigationEnabled = false;
+          const liveHome = from.param instanceof MiniPlayerRoute;
+          this.navigationEnabled = liveHome;
           this.playerRenderGroup = false;
           this.playerOpacity = 1;
           PlayerEntryDecider.markLeaving();
-          // POP 后先让来源页恢复布局，再测详情封面或首页播控，不复用入场旧坐标。
-          this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
+          const startReturn = (): void => {
             if (finished) return;
+            // 跟手返回沿用松手位置，系统返回从完整播放页开始。
+            const origin = drag.state.dismissing || drag.state.settling ? drag.captureReturnTarget(this.getUIContext())
+              : drag.prepareReturn(this.getUIContext());
+            if (origin?.sourceNodeId === 'mini-player-bar') {
+              this.navigationEnabled = true;
+              drag.startMiniReturn(this.getUIContext(), origin, (takenOver: boolean): void => {
+                if (finished) return;
+                interrupted = takenOver;
+                proxy.finishTransition();
+              });
+              return;
+            }
             this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
               if (finished) return;
-              // 下拖确认时保留手指位置，不能重新把播放页重置到全屏。
-              const origin = drag.state.dismissing ? drag.captureReturnTarget(this.getUIContext())
-                : drag.prepareReturn(this.getUIContext());
-              this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
-                if (finished) return;
-                this.getUIContext().animateTo({
-                  curve: AppCurve.PlayerCollapse,
-                  onFinish: (): void => {
-                    if (finished) return;
-                    drag.finishAtMiniBar(this.getUIContext(), (): void => {
-                      if (!finished) proxy.finishTransition();
-                    });
-                  }
-                }, (): void => {
-                  if (origin === undefined) this.playerOpacity = 0;
-                  else drag.collapseToBar(origin, false);
-                });
-                // 正文先收起，避免文字与播控一路挤进来源封面；几何完成后再结束导航。
-                this.getUIContext().animateTo({ duration: AppMotion.Fast, curve: AppCurve.Accelerate },
-                  (): void => { this.playerDragState.contentOpacity = 0; });
-              }));
+              this.getUIContext().animateTo({
+                curve: AppCurve.PlayerCollapse,
+                onFinish: (): void => {
+                  if (!finished) proxy.finishTransition();
+                }
+              }, (): void => {
+                if (origin === undefined) this.playerOpacity = 0;
+                else drag.collapseToBar(origin, false);
+              });
+              // 正文先收起，避免文字与播控一路挤进来源封面；几何完成后再结束导航。
+              this.getUIContext().animateTo({ duration: AppMotion.Fast, curve: AppCurve.Accelerate },
+                (): void => { this.playerDragState.contentOpacity = 0; });
             }));
-          }));
+          };
+          // 叠层下的原生栏已完成布局，松手即可测量；标准路由等待来源页恢复。
+          if (liveHome) {
+            startReturn();
+          } else {
+            this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
+              if (finished) return;
+              this.getUIContext().postFrameCallback(new OneShotLayoutCallback(startReturn));
+            }));
+          }
         },
         onTransitionEnd: (): void => {
           finished = true;
+          if (interrupted) return;
           drag.complete();
           drag.clearReturnTarget();
           this.playerOpacity = 0;
@@ -501,14 +600,24 @@ struct Index {
     }
     if (operation === NavigationOperation.PUSH && to.name === 'player' && this.playerDragState.active) {
       const drag = PlayerDragTransition.getInstance();
+      if (drag.state.previewing && drag.state.settling) drag.resumeTap();
+      let expandingMini = false;
       let finished: boolean = false;
       const animation: NavigationAnimatedTransition = {
         timeout: 1400,
         transition: (proxy: NavigationTransitionProxy): void => {
-          // 点击与上拖确认共用弹簧收敛；以几何动画完成回调结束导航。
-          this.navigationEnabled = false;
+          // 展开期间保留真实首页和播放页手势，详情封面沿用原转场。
+          this.navigationEnabled = drag.state.sourceNodeId === 'mini-player-bar';
           this.playerOpacity = 1;
           this.playerRenderGroup = false;
+          const prepared = to.param instanceof MiniPlayerRoute ? to.param.page : undefined;
+          if (prepared && prepared.cover && prepared.viewport) {
+            expandingMini = true;
+            drag.startMiniExpansion(this.getUIContext(), prepared.cover, prepared.viewport, (): void => {
+              if (!finished) proxy.finishTransition();
+            });
+            return;
+          }
           // 目标封面属于刚创建的子树，必须等布局提交后读取；零尺寸不能作为动画终点。
           this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
             if (finished) return;
@@ -529,6 +638,13 @@ struct Index {
               }
               console.info(`[PlayerTransition] target cover=${cover.leftPx},${cover.topPx},` +
                 `${cover.widthPx},${cover.heightPx}`);
+              if (drag.state.sourceNodeId === 'mini-player-bar') {
+                expandingMini = true;
+                drag.startMiniExpansion(this.getUIContext(), cover, viewport, (): void => {
+                  if (!finished) proxy.finishTransition();
+                });
+                return;
+              }
               this.getUIContext().animateTo({ curve: AppCurve.PlayerExpand,
                 onFinish: (): void => {
                   if (finished) return;
@@ -551,7 +667,7 @@ struct Index {
         },
         onTransitionEnd: (success: boolean): void => {
           finished = true;
-          drag.complete();
+          if (!expandingMini || !success) drag.complete();
           this.navigationEnabled = true;
           this.playerOpacity = 1;
           this.playerRenderGroup = false;
@@ -729,9 +845,12 @@ struct Index {
    * 而按钮的刷新状态/动作由详情页通过 DetailTitleBarState 单例同步（组件自己订阅 @Trace）。
    */
   @Builder
-  detailTitleBarContent() {
+  detailTitleBarContent(stack: NavPathStack) {
     Row() {
       DetailTitleBarActions({
+        onBack: (): void => {
+          if (!DetailBackInterceptor.consume()) stack.pop();
+        },
         refreshing: this.detailRefreshing,
         refreshBusy: this.detailRefreshBusy,
         toolsVisible: this.detailToolsVisible,
@@ -747,9 +866,19 @@ struct Index {
 
   @Builder
   routerMap(name: string, param: object) {
+    this.buildRoute(name, param, this.navStack)
+  }
+
+  @Builder
+  profileRouterMap(name: string, param: object) {
+    this.buildRoute(name, param, this.profileStack)
+  }
+
+  @Builder
+  buildRoute(name: string, param: object, stack: NavPathStack) {
     if (name === 'shelfCollection' && param instanceof ShelfCollectionRoute) {
       NavDestination() {
-        ShelfCollectionPage({ route: param, navStack: this.navStack, active: this.collectionRouteActive,
+        ShelfCollectionPage({ route: param, navStack: stack, active: this.collectionRouteActive,
           onBackHandlerChange: (handler: (() => boolean) | undefined): void => { this.collectionBackHandler = handler; } })
       }.hideTitleBar(true).mode(NavDestinationMode.DIALOG).backgroundColor(Color.Transparent)
         .onBackPressed((): boolean => this.collectionBackHandler?.() ?? false)
@@ -759,7 +888,7 @@ struct Index {
     } else if (name === 'detail') {
       HdsNavDestination() {
         DetailPageWrapper({
-          navStack: this.navStack,
+          navStack: stack,
           bookId: param as Object as string,
           contentScroller: this.detailScroller,
           allowCoverTransition: this.navigationWidth < 720,
@@ -792,7 +921,7 @@ struct Index {
       .titleBar({
         avoidLayoutSafeArea: true,
         content: {
-          stackBuilder: (): void => { this.detailTitleBarContent() }
+          stackBuilder: (): void => { this.detailTitleBarContent(stack) }
         },
         style: {
           scrollEffectOpts: {
@@ -832,8 +961,15 @@ struct Index {
       .systemTransition(NavigationSystemTransitionType.NONE)
     } else if (name === 'player') {
       NavDestination() {
-        PlayerPageWrapper({ navStack: this.navStack, param: param as Object, deferEntry: this.playerDragState.active })
+        if (param instanceof MiniPlayerRoute && param.page) {
+          NodeContainer(param.page).width('100%').height('100%')
+        } else {
+          PlayerPageWrapper({ navStack: stack, param: param instanceof MiniPlayerRoute ? param.bookId : param,
+            deferEntry: this.playerDragState.active })
+        }
       }
+      // 迷你栏路由始终叠在真实首页上，展开、下拉和反向接管共用同一层首页。
+      .mode(param instanceof MiniPlayerRoute ? NavDestinationMode.DIALOG : NavDestinationMode.STANDARD)
       .hideTitleBar(true)
       .onWillAppear((): void => {
         // 挂载前准备首帧；淡入时整页合成，保持封面与深色遮罩的层次。
@@ -850,17 +986,20 @@ struct Index {
       .onBackPressed((): boolean => {
         if (PlayerDragTransition.getInstance().cancel()) return true;
         if (PlayerBackInterceptor.consume()) return true;
+        PlayerDragTransition.getInstance().finishMiniExpansion();
         PlayerEntryDecider.markLeaving();
-        this.navStack.pop();
+        stack.pop();
         return true;
       })
       .backgroundColor(this.playerDragState.active ? Color.Transparent : '#000000')
+      .hitTestBehavior(this.playerDragState.returningToMini ? HitTestMode.None : HitTestMode.Default)
       .renderGroup(this.playerRenderGroup)
       .opacity(this.playerDragState.active ? 1 : this.playerOpacity)
     } else if (name === 'comicReader') {
       NavDestination() {
         Stack() {
-          ComicReaderPageWrapper({ navStack: this.navStack,
+          ComicReaderPageWrapper({ navStack: stack,
+            companionActive: this.careEligible() && this.companionRoute === 'comicReader',
             params: param instanceof TextReaderRouteParams ? param : new TextReaderRouteParams() })
           this.rankingReaderReturnVeil()
         }.width('100%').height('100%')
@@ -875,7 +1014,8 @@ struct Index {
     } else if (name === 'reader') {
       NavDestination() {
         Stack() {
-          ReaderPageWrapper({ navStack: this.navStack, param: param as Object })
+          ReaderPageWrapper({ navStack: stack, param: param as Object,
+            companionActive: this.careEligible() && this.companionRoute === 'reader' })
           this.rankingReaderReturnVeil()
         }.width('100%').height('100%')
       }
@@ -888,178 +1028,182 @@ struct Index {
         RankingReaderTransition.canReturn('reader', param.bookId)) ?
         NavigationSystemTransitionType.NONE : NavigationSystemTransitionType.SLIDE_RIGHT)
     } else if (name === 'search') {
-      SearchPage({ navStack: this.navStack, initialKeyword: this.resolveParam(param, 'keyword'),
+      SearchPage({ navStack: stack, initialKeyword: this.resolveParam(param, 'keyword'),
         searchTransitionProgress: this.searchTransitionProgress, entryTransitionReady: this.searchTransitionReady })
     } else if (name === 'achievements') {
-      AchievementPage({ navStack: this.navStack })
+      AchievementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
+    } else if (name === 'medalDetail' && param instanceof MedalDefinition) {
+      MedalDetailPage({ navStack: stack, medal: param })
     } else if (name === 'account') {
-      AccountPage({ navStack: this.navStack })
+      AccountPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
     } else if (name === 'settings') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        SettingsPage({ navStack: this.navStack })
+        SettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'jianjianSettings') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        JianjianSettingsPage({ navStack: this.navStack })
+        JianjianSettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot,
+          active: this.companionActive && this.companionRoute === 'jianjianSettings' })
       }
     } else if (name === 'jianjianPromptSettings') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        JianjianPromptSettingsPage({ navStack: this.navStack })
+        JianjianPromptSettingsPage({ navStack: stack })
       }
     } else if (name === 'jianjianAiSettings') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        JianjianAiSettingsPage({ navStack: this.navStack,
+        JianjianAiSettingsPage({ navStack: stack,
           active: this.companionActive && this.companionRoute === 'jianjianAiSettings' })
       }
     } else if (name === 'jianjianAiConfig') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        JianjianAiConfigPage({ navStack: this.navStack,
+        JianjianAiConfigPage({ navStack: stack,
           configId: param instanceof JianjianAiConfigRoute ? param.configId : 0,
           active: this.companionActive && this.companionRoute === 'jianjianAiConfig' })
       }
     } else if (name === 'jianjianChat') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        JianjianChatPage({ navStack: this.navStack,
+        JianjianChatPage({ navStack: stack,
           route: param instanceof JianjianChatRoute ? param : new JianjianChatRoute(),
           active: this.companionActive && this.companionRoute === 'jianjianChat' })
       }
     } else if (name === 'readingExcerpts') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        ReadingExcerptPage({ navStack: this.navStack,
+        ReadingExcerptPage({ navStack: stack,
           route: param instanceof ReadingExcerptRoute ? param : new ReadingExcerptRoute() })
       }
     } else if (name === 'readingExcerptDetail') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        ReadingExcerptDetailPage({ navStack: this.navStack,
+        ReadingExcerptDetailPage({ navStack: stack,
           excerpt: param instanceof ReadingExcerpt ? param : new ReadingExcerpt() })
       }
     } else if (name === 'readingSettings') {
       ProfileMenuDestination() {
-        ReadingSettingsPage({ navStack: this.navStack })
+        ReadingSettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'speechDisplaySettings') {
       ProfileMenuDestination() {
-        SpeechDisplaySettingsPage({ navStack: this.navStack })
+        SpeechDisplaySettingsPage({ navStack: stack })
       }
     } else if (name === 'dialogueHighlightSettings') {
       ProfileMenuDestination() {
-        DialogueHighlightSettingsPage({ navStack: this.navStack })
+        DialogueHighlightSettingsPage({ navStack: stack })
       }
     } else if (name === 'speechSynthesisSettings') {
       ProfileMenuDestination() {
-        SpeechSynthesisSettingsPage({ navStack: this.navStack })
+        SpeechSynthesisSettingsPage({ navStack: stack })
       }
     } else if (name === 'roleSpeechSettings') {
-      RoleSpeechSettingsPage({ navStack: this.navStack,
+      RoleSpeechSettingsPage({ navStack: stack,
         book: param instanceof RoleSpeechBook ? param : new RoleSpeechBook() })
     } else if (name === 'aiModelSettings' || name === 'pluginManagement') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        PluginManagementPage({ navStack: this.navStack })
+        PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'shengqiaoAccount') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        ShengqiaoAccountPage({ navStack: this.navStack })
+        ShengqiaoAccountPage({ navStack: stack })
       }
     } else if (name === 'shengqiaoDebug') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        ShengqiaoDebugPage({ navStack: this.navStack })
+        ShengqiaoDebugPage({ navStack: stack })
       }
     } else if (name === 'fontManagement') {
       ProfileMenuDestination() {
-        FontManagementPage({ navStack: this.navStack, importFileUri: this.resolveParam(param, 'uri') })
+        FontManagementPage({ navStack: stack, importFileUri: this.resolveParam(param, 'uri') })
       }
     } else if (name === 'voiceManagement') {
       ProfileMenuDestination() {
-        VoiceManagementPage({ navStack: this.navStack })
+        VoiceManagementPage({ navStack: stack })
       }
     } else if (name === 'membershipSubscription') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
         if (MembershipState.featureEnabled) {
-          MembershipSubscriptionPage({ navStack: this.navStack })
+          MembershipSubscriptionPage({ navStack: stack })
         } else {
-          MembershipPage({ navStack: this.navStack })
+          MembershipPage({ navStack: stack })
         }
       }
     } else if (name === 'themeEditor') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        ThemeEditorPage({ navStack: this.navStack, themeId: param instanceof ThemeEditorRoute ? param.themeId : 'default',
+        ThemeEditorPage({ navStack: stack, themeId: param instanceof ThemeEditorRoute ? param.themeId : 'default',
           importedDraft: param instanceof ThemeEditorRoute ? param.draft : undefined })
       }
     } else if (name === 'membership' || name === 'appBackground') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        MembershipPage({ navStack: this.navStack, initialTab: name === 'appBackground' ? 1 : 0 })
+        MembershipPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot, initialTab: name === 'appBackground' ? 1 : 0 })
       }
     } else if (name === 'ruleSources') {
       // RuleSourcePage 自带 ProfileMenuDestination：页内多级视图需拦截侧滑返回
-      RuleSourcePage({ navStack: this.navStack })
+      RuleSourcePage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
     } else if (name === 'ruleSourceNotice') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        RuleSourceNoticePage({ navStack: this.navStack })
+        RuleSourceNoticePage({ navStack: stack })
       }
     } else if (name === 'ruleSourceLogin') {
       ProfileMenuDestination() {
         RuleSourceLoginPage({
-          navStack: this.navStack,
+          navStack: stack,
           route: param instanceof RuleSourceLoginRouteParams ?
             param : new RuleSourceLoginRouteParams()
         })
       }
     } else if (name === 'RuleSourceEditPage') {
       RuleSourceEditPage({
-        navStack: this.navStack,
+        navStack: stack,
         sourceUrl: param ? String((param as Record<string, string>).sourceUrl) : ''
       })
     } else if (name === 'RuleSourceDebugPage') {
       RuleSourceDebugPage({
-        navStack: this.navStack,
+        navStack: stack,
         sourceUrl: param ? String((param as Record<string, string>).sourceUrl) : ''
       })
     } else if (name === 'ruleSourceExplore' || name === 'ruleSourceLoginPanel') {
-      RuleSourcePanelPage({ navStack: this.navStack, sourceUrl: String(param), login: name === 'ruleSourceLoginPanel' })
+      RuleSourcePanelPage({ navStack: stack, sourceUrl: String(param), login: name === 'ruleSourceLoginPanel' })
     } else if (name === 'logs') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        LogManagementPage({ navStack: this.navStack })
+        LogManagementPage({ navStack: stack })
       }
     } else if (name === 'downloads') {
       ProfileMenuDestination({ pageBackground: $r('sys.color.background_secondary') }) {
-        DownloadManagerPage({ navStack: this.navStack })
+        DownloadManagerPage({ navStack: stack })
       }
     } else if (name === 'about') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        AboutPage({ navStack: this.navStack })
+        AboutPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'technicalSupport') {
       ProfileMenuDestination() {
-        TechnicalSupportPage({ navStack: this.navStack })
+        TechnicalSupportPage({ navStack: stack })
       }
     } else if (name === 'guide') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        GuidePage({ navStack: this.navStack })
+        GuidePage({ navStack: stack })
       }
     } else if (name === 'guideDetail') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        GuidePage({ navStack: this.navStack, topicId: String(param) })
+        GuidePage({ navStack: stack, topicId: String(param) })
       }
     } else if (name === 'cloudDrives') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        CloudDrivePage({ navStack: this.navStack })
+        CloudDrivePage({ navStack: stack })
       }
     } else if (name === 'cloudDriveAdd') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        CloudDriveAddPage({ navStack: this.navStack, mountId: typeof param === 'string' ? param : '' })
+        CloudDriveAddPage({ navStack: stack, mountId: typeof param === 'string' ? param : '' })
       }
     } else if (name === 'cloudDriveFiles') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        CloudDriveFilesPage({ navStack: this.navStack, route: param instanceof CloudDriveRoute ? param : new CloudDriveRoute() })
+        CloudDriveFilesPage({ navStack: stack, route: param instanceof CloudDriveRoute ? param : new CloudDriveRoute() })
       }
     } else if (name === 'bookListImport' || name === 'bookListExport') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        BookListPage({ navStack: this.navStack, exporting: name === 'bookListExport' })
+        BookListPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot, exporting: name === 'bookListExport' })
       }
     } else if (name === 'import') {
       ProfileMenuDestination() {
         ImportPage({
-          navStack: this.navStack,
+          profileRoot: stack === this.profileStack && this.profileRoot,
+          navStack: stack,
           importFileUri: param ? this.resolveParam(param, 'uri') : '',
           importFileType: param ? this.resolveParam(param, 'fileType') : ''
         })
@@ -1067,13 +1211,13 @@ struct Index {
     } else if (name === 'webArticle') {
       ProfileMenuDestination() {
         WebArticlePage({
-          navStack: this.navStack,
+          navStack: stack,
           initialUrl: param instanceof WebArticleRoute ? param.url : this.resolveParam(param, 'url')
         })
       }
     } else if (name === 'stats') {
       NavDestination() {
-        ReadingStatsPage({ navStack: this.navStack,
+        ReadingStatsPage({ navStack: stack,
           onBackHandlerChange: (handler: (() => boolean) | undefined): void => { this.statsBackHandler = handler; } })
       }
       .onBackPressed((): boolean => this.statsBackHandler?.() ?? false)
@@ -1081,10 +1225,10 @@ struct Index {
       .backgroundColor($r('sys.color.background_primary'))
       .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
     } else if (name === 'sessionHistory') {
-      SessionHistoryPage({ navStack: this.navStack, bookIds: this.resolveParam(param, 'bookIds') })
+      SessionHistoryPage({ navStack: stack, bookIds: this.resolveParam(param, 'bookIds') })
     } else if (name === 'unfavoriteHistory') {
       NavDestination() {
-        UnfavoritedHistoryPage({ navStack: this.navStack,
+        UnfavoritedHistoryPage({ navStack: stack,
           onBackHandlerChange: (handler: (() => boolean) | undefined): void => { this.historyBackHandler = handler; } })
       }
       .onBackPressed((): boolean => this.historyBackHandler?.() ?? false)
@@ -1093,7 +1237,7 @@ struct Index {
       .systemTransition(NavigationSystemTransitionType.SLIDE_RIGHT)
     } else if (name === 'hicar') {
       NavDestination() {
-        HiCarPage({ onExit: (): void => { this.navStack.pop(); },
+        HiCarPage({ onExit: (): void => { stack.pop(); },
           onBackHandlerChange: (handler: (() => boolean) | undefined): void => {
             this.manualCarBackHandler = handler;
           } })
@@ -1101,29 +1245,45 @@ struct Index {
         .onBackPressed((): boolean => this.manualCarBackHandler?.() ?? false)
     } else if (name === 'privacy') {
       ProfileMenuDestination() {
-        PrivacyPage({ navStack: this.navStack })
+        PrivacyPage({ navStack: stack })
       }
     } else if (name === 'compliance') {
       ProfileMenuDestination() {
-        CompliancePage({ navStack: this.navStack })
+        CompliancePage({ navStack: stack })
       }
     } else if (name === 'openSource') {
       ProfileMenuDestination() {
-        OpenSourcePage({ navStack: this.navStack })
+        OpenSourcePage({ navStack: stack })
       }
     } else if (name === 'blockMore') {
-      BlockMorePageWrapper({ navStack: this.navStack, param: param })
+      BlockMorePageWrapper({ navStack: stack, param: param })
     }
   }
 
-  private updatePlayerPreviewTarget(bookId: string): void {
+  @Monitor('playerDragState.previewBookId')
+  private preparePlayerNode(): void {
+    const bookId = this.playerDragState.previewBookId;
+    this.playerPreview = bookId.length > 0 ? new PlayerPreviewController(this.navStack, bookId) : undefined;
+  }
+
+  private openMiniPlayer(bookId: string): void {
+    const preview = this.playerPreview;
+    const node = preview?.bookId === bookId ? preview.takePage() : undefined;
+    this.navStack.pushPathByName('player', new MiniPlayerRoute(bookId, node));
+  }
+
+  private updatePlayerPreviewTarget(preview: PlayerPreviewController): void {
     this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
       this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
         const drag = PlayerDragTransition.getInstance();
-        if (drag.state.previewBookId !== bookId) return;
-        drag.setPreviewTarget(
-          PlayerDragTransition.measure(this.getUIContext(), 'player-preview-cover'),
-          PlayerDragTransition.measure(this.getUIContext(), 'player-preview-surface'));
+        if (this.playerPreview !== preview || !preview.page) return;
+        const cover = PlayerDragTransition.measure(this.getUIContext(), 'player-preview-cover');
+        const viewport = PlayerDragTransition.measure(this.getUIContext(), 'player-preview-surface');
+        if (cover.isValid() && viewport.isValid()) {
+          preview.page.cover = cover;
+          preview.page.viewport = viewport;
+          drag.setPreviewTarget(cover, viewport);
+        }
       }));
     }));
   }
@@ -1138,9 +1298,13 @@ struct Index {
     } else {
     Navigation(this.navStack) {
       MainPage({
+        onOpenProfileMenu: (name: string): void => this.openProfileMenu(name),
+        parallelNavigation: this.parallelNavigation,
+        onCloseTabDetail: (): void => this.closeTabDetail(),
         navStack: this.navStack,
         contentActive: this.companionActive && (this.parallelNavigation || this.companionRoute.length === 0),
         allowPlayerDrag: this.navigationWidth < 720,
+        onOpenMiniPlayer: (bookId: string): void => this.openMiniPlayer(bookId),
         onHomeShownHandlerChange: (handler: (() => void) | undefined): void => {
           this.homeShownHandler = handler;
         },
@@ -1183,16 +1347,20 @@ struct Index {
     .width('100%')
     .height('100%')
     .id(OneShotTransitionIds.ROOT_NAVIGATION)
-    if (this.playerDragState.previewBookId.length > 0) {
-      ForEach([this.playerDragState.previewBookId], (bookId: string): void => {
-        PlayerPageWrapper({ navStack: this.navStack, param: bookId, deferEntry: true, previewOnly: true })
+    if (this.playerPreview) {
+      ForEach([this.playerPreview], (preview: PlayerPreviewController): void => {
+        NodeContainer(preview)
           .width('100%').height('100%')
-          .visibility(this.playerDragState.previewing ? Visibility.Visible : Visibility.Hidden)
+          .zIndex(this.playerDragState.previewing ? 0 : -1)
+          .visibility(this.playerDragState.previewing ||
+            (this.playerDragState.previewPass === PlayerPreviewPass.Drawing && !this.playerDragState.active)
+            ? Visibility.Visible : Visibility.Hidden)
           .enabled(false)
           .hitTestBehavior(HitTestMode.None)
-          .onAppear((): void => this.updatePlayerPreviewTarget(bookId))
-          .onSizeChange((): void => this.updatePlayerPreviewTarget(bookId))
-      }, (bookId: string): string => bookId)
+          .accessibilityLevel('no-hide-descendants')
+          .onAppear((): void => this.updatePlayerPreviewTarget(preview))
+          .onSizeChange((): void => this.updatePlayerPreviewTarget(preview))
+      }, (preview: PlayerPreviewController): string => preview.bookId)
     }
     }
     // Keep the rendering transport active when the home NavDestination is hidden.
@@ -1201,7 +1369,7 @@ struct Index {
     }
     if (this.companionEnabled && !this.hiCarState.carWindow) {
       JianjianCompanionComponent({ active: this.companionActive && !this.companionQuiet && !this.companionTemporarilyHidden,
-        carePulse: this.companionCarePulse,
+        carePulse: this.companionCarePulse, goalReached: this.goalReached,
         onOpen: (): void => { this.navStack.pushPathByName('jianjianChat', ''); },
         onNavigate: (route: string): void => { this.navStack.pushPathByName(route, ''); },
         onHide: (): void => {
@@ -1211,6 +1379,33 @@ struct Index {
         .visibility(this.companionQuiet || this.companionTemporarilyHidden ? Visibility.Hidden : Visibility.Visible)
         // 通用属性生成的全屏包装节点也必须透传，组件内部 Stack 的设置不会覆盖它。
         .hitTestBehavior(HitTestMode.Transparent)
+    }
+    if (this.profileVisible && !this.hiCarState.carWindow) {
+      Stack() {
+        Column()
+          .width('100%').height('100%').backgroundColor('#66000000')
+          .onClick((): void => this.profileStack.clear(false))
+        Stack({ alignContent: Alignment.TopEnd }) {
+          Navigation(this.profileStack) {
+          }
+          .mode(NavigationMode.Stack)
+          .hideTitleBar(true)
+          .navDestination(this.profileRouterMap)
+          .width('100%').height('100%')
+          if (this.profileCentered) {
+            ImmersiveCircleButton({ icon: $r('sys.symbol.xmark'), label: $r('app.string.common_close'),
+              diameter: 32, iconSize: 16, useMaterial: false,
+              onPress: (): void => this.profileStack.clear(false) })
+              .margin({ top: this.profileRoot ? 12 : 4, right: 16 })
+          }
+        }
+        .width(this.profileCentered ? '86%' : '100%')
+        .constraintSize({ maxWidth: this.profileCentered ? 680 : '100%' })
+        .height(this.profileCentered ? '88%' : '100%')
+        .backgroundColor(AppTheme.SettingsBackground)
+        .borderRadius(this.profileCentered ? 24 : 0).clip(true)
+        .hitTestBehavior(HitTestMode.Default)
+      }.width('100%').height('100%')
     }
     if (this.showStartupSplash && !this.hiCarState.carWindow) {
       StartupSplash({ onFinished: (): void => { this.showStartupSplash = false; } })
@@ -1277,7 +1472,8 @@ struct DetailPageWrapper {
       return;
     }
     const payload = OneShotTransitionCoordinator.getInstance().claim(this.bookId);
-    if (payload === undefined || payload.snapshot === undefined) {
+    if (payload === undefined ||
+      (payload.snapshot === undefined && payload.sourceNodeId !== OneShotTransitionIds.STELLAR_COVER)) {
       this.onTransitionStarted(true, false);
       this.setContentOpacity(0);
       return;
@@ -1384,7 +1580,8 @@ struct DetailPageWrapper {
       return;
     }
     if (isPush) payload.viewportRect = viewport;
-    const source = isPush ? payload.sourceRect : this.measureRect(payload.sourceNodeId);
+    const stellar = payload.sourceNodeId === OneShotTransitionIds.STELLAR_COVER;
+    const source = isPush || stellar ? payload.sourceRect : this.measureRect(payload.sourceNodeId);
     if (source === undefined || source.topPx + source.heightPx <= viewport.topPx ||
       source.topPx >= viewport.topPx + viewport.heightPx ||
       source.leftPx + source.widthPx <= viewport.leftPx || source.leftPx >= viewport.leftPx + viewport.widthPx ||
@@ -1393,10 +1590,11 @@ struct DetailPageWrapper {
       this.fadeFallback(isPush, proxy);
       return;
     }
-    const useRowCover = payload.sourceNodeId.startsWith('home-row-') ||
+    const useRowCover = stellar || payload.sourceNodeId.startsWith('home-row-') ||
+      payload.sourceNodeId.startsWith('search-row-') ||
       (isPush && payload.sourceNodeId.startsWith('record-cover-'));
     this.rowCoverBook = useRowCover ?
-      (isPush ? payload.cardBook : SearchCache.get(this.bookId) ?? payload.cardBook) : undefined;
+      (isPush && !stellar ? payload.cardBook : SearchCache.get(this.bookId) ?? payload.cardBook) : undefined;
     this.rowImageReady = !this.rowCoverBook?.cover.startsWith('http');
     if (!isPush) {
       // 返回使用当前详情图片，避免详情刷新封面后倒退成进入前的截图。
@@ -1585,10 +1783,10 @@ struct DetailPageWrapper {
       .borderRadius(12 * this.cardInset)
       .renderFit(RenderFit.TOP_LEFT)
       .clip(this.cardActive)
-      if (this.previewVisible && this.snapshot !== undefined) {
+      if (this.previewVisible) {
         if (this.rowCoverBook !== undefined) {
           this.buildRowTransitionCover()
-        } else {
+        } else if (this.snapshot !== undefined) {
           Image(this.snapshot)
             .syncLoad(true)
             .width(this.previewBaseWidth).height(this.previewBaseHeight)
@@ -1607,17 +1805,122 @@ struct DetailPageWrapper {
   }
 }
 
+class MiniPlayerRoute {
+  readonly bookId: string;
+  readonly page: PreparedPlayerNode | undefined;
+
+  constructor(bookId: string, page: PreparedPlayerNode | undefined) {
+    this.bookId = bookId;
+    this.page = page;
+  }
+}
+
+@ObservedV2
+class PlayerMount {
+  @Trace previewOnly: boolean = true;
+  readonly navStack: NavPathStack;
+  readonly bookId: string;
+
+  constructor(stack: NavPathStack, bookId: string) {
+    this.navStack = stack;
+    this.bookId = bookId;
+  }
+}
+
+@Builder
+function preparedPlayer(mount: PlayerMount) {
+  PlayerPageWrapper({ navStack: mount.navStack, param: mount.bookId, deferEntry: true, mount: mount })
+}
+
+// 页面节点只构建一次。预览宿主交出节点后，生命周期由播放路由持有。
+class PreparedPlayerNode extends NodeController {
+  readonly mount: PlayerMount;
+  readonly content: BuilderNode<[PlayerMount]>;
+  cover: OneShotRect | undefined = undefined;
+  viewport: OneShotRect | undefined = undefined;
+
+  constructor(context: UIContext, stack: NavPathStack, bookId: string) {
+    super();
+    this.mount = new PlayerMount(stack, bookId);
+    this.content = new BuilderNode<[PlayerMount]>(context);
+    this.content.build(wrapBuilder<[PlayerMount]>(preparedPlayer), this.mount);
+  }
+
+  makeNode(_context: UIContext): FrameNode | null {
+    return this.content.getFrameNode();
+  }
+
+  aboutToDisappear(): void {
+    this.content.dispose();
+  }
+}
+
+class PlayerPreviewController extends NodeController {
+  private readonly stack: NavPathStack;
+  readonly bookId: string;
+  page: PreparedPlayerNode | undefined = undefined;
+
+  constructor(stack: NavPathStack, bookId: string) {
+    super();
+    this.stack = stack;
+    this.bookId = bookId;
+  }
+
+  makeNode(context: UIContext): FrameNode | null {
+    if (!this.page && PlayerDragTransition.getInstance().state.previewBookId === this.bookId) {
+      this.page = new PreparedPlayerNode(context, this.stack, this.bookId);
+    }
+    return this.page?.content.getFrameNode() ?? null;
+  }
+
+  takePage(): PreparedPlayerNode | undefined {
+    const page = this.page;
+    if (page) {
+      this.page = undefined;
+      this.rebuild();
+      page.mount.previewOnly = false;
+    }
+    return page;
+  }
+
+  aboutToDisappear(): void {
+    this.page?.content.dispose();
+  }
+}
+
 @ComponentV2
 struct PlayerPageWrapper {
   @Param navStack: NavPathStack = new NavPathStack();
   @Param param: Object = '';
   @Param deferEntry: boolean = false;
-  @Param previewOnly: boolean = false;
+  @Param mount: PlayerMount | undefined = undefined;
+  private get previewOnly(): boolean {
+    return this.mount?.previewOnly ?? false;
+  }
   @Local dragState: PlayerDragState = PlayerDragTransition.getInstance().state;
   private draggingDismiss: boolean = false;
 
   private usesTransitionFrame(): boolean {
     return this.previewOnly || this.dragState.active;
+  }
+
+  private usesMiniFrame(): boolean {
+    return this.usesTransitionFrame() && this.dragState.sourceNodeId === 'mini-player-bar' &&
+      this.dragState.miniBarWidth > 0 && this.dragState.miniBarHeight > 0;
+  }
+
+  private usesExpansionBounds(): boolean {
+    if (this.previewOnly && !this.dragState.active) {
+      return this.dragState.previewPass === PlayerPreviewPass.Drawing;
+    }
+    return this.usesMiniFrame() && this.dragState.settling &&
+      !this.dragState.previewing && !this.dragState.returningToMini;
+  }
+
+  private panelClip(): RectShape | undefined {
+    if (!this.usesTransitionFrame() || this.usesExpansionBounds()) return undefined;
+    return new RectShape({ width: this.dragState.frameWidth, height: this.dragState.frameHeight,
+      radius: this.dragState.radius });
   }
 
   private readyCoverSource(source: string): ResourceStr {
@@ -1671,18 +1974,15 @@ struct PlayerPageWrapper {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (this.dragState.dismissing && this.dragState.backdropSnapshot !== undefined) {
-        Image(this.dragState.backdropSnapshot)
-          .width('100%').height('100%').objectFit(ImageFit.Fill)
-          .opacity(this.dragState.miniBarRevealed ? 0 : 1)
-          .hitTestBehavior(HitTestMode.None)
-      }
       Stack({ alignContent: Alignment.TopStart }) {
-        if (this.previewOnly || (this.dragState.active && this.dragState.sourceNodeId === 'mini-player-bar')) {
-          PlayerBarSurface({ surfaceWidth: this.dragState.frameWidth,
-            surfaceHeight: this.dragState.frameHeight, surfaceRadius: this.dragState.radius })
-            .width('100%').height('100%')
-            .opacity(1 - this.dragState.contentOpacity)
+        if (this.usesMiniFrame()) {
+          // 材质宿主只按原生栏尺寸布局，外层裁剪统一控制运动圆角。
+          PlayerBarSurface({ surfaceWidth: this.dragState.miniBarWidth,
+            surfaceHeight: this.dragState.miniBarHeight, surfaceRadius: 0 })
+            .width(this.dragState.miniBarWidth).height(this.dragState.miniBarHeight)
+            .scale({ x: this.dragState.frameWidth / this.dragState.miniBarWidth,
+              y: this.dragState.frameHeight / this.dragState.miniBarHeight, centerX: 0, centerY: 0 })
+            .opacity(this.dragState.compactOpacity)
             .hitTestBehavior(HitTestMode.None)
         }
         PlayerPage({
@@ -1699,15 +1999,15 @@ struct PlayerPageWrapper {
           .translate({ x: this.usesTransitionFrame() ? -this.dragState.frameX : 0,
             y: this.usesTransitionFrame() ? -this.dragState.frameY : 0 })
           .opacity(this.usesTransitionFrame() ? this.dragState.contentOpacity : 1)
-        if (this.previewOnly || (this.dragState.active && this.dragState.sourceNodeId === 'mini-player-bar')) {
+        if (this.usesMiniFrame()) {
           PlayerTransitionMiniBar()
-            .width('100%')
+            .width(this.dragState.miniBarWidth)
             .height(this.dragState.miniBarHeight)
             .position({ x: 0, y: 0 })
             .opacity(this.dragState.compactOpacity)
             .hitTestBehavior(HitTestMode.None)
         }
-        if (this.dragState.active && (this.dragState.snapshot !== undefined || this.dragState.coverSource.length > 0)) {
+        if (this.usesTransitionFrame() && (this.dragState.snapshot !== undefined || this.dragState.coverSource.length > 0)) {
           Stack() {
             if (this.dragState.snapshot !== undefined) {
               Image(this.dragState.snapshot)
@@ -1718,39 +2018,53 @@ struct PlayerPageWrapper {
               this.decodedTransitionCover(this.dragState.coverSource, this.dragState.coverDecodeSize)
             }
           }
-            .width(this.dragState.coverWidth)
-            .height(this.dragState.coverHeight)
+            .width(this.usesMiniFrame() ? this.dragState.viewportWidth : this.dragState.coverWidth)
+            .height(this.usesMiniFrame() ? this.dragState.viewportWidth : this.dragState.coverHeight)
             .position({ x: 0, y: 0 })
+            .scale({ x: this.usesMiniFrame() ? this.dragState.coverWidth / this.dragState.viewportWidth : 1,
+              y: this.usesMiniFrame() ? this.dragState.coverHeight / this.dragState.viewportWidth : 1,
+              centerX: 0, centerY: 0 })
             .translate({ x: this.dragState.coverX - this.dragState.frameX,
               y: this.dragState.coverY - this.dragState.frameY })
-            .borderRadius(this.dragState.coverRadius)
+            .borderRadius(this.usesMiniFrame() ?
+              this.dragState.coverRadius * this.dragState.viewportWidth / this.dragState.coverWidth :
+              this.dragState.coverRadius)
             .clip(true)
             .transition(TransitionEffect.IDENTITY)
             .hitTestBehavior(HitTestMode.None)
         }
       }
-      .width(this.usesTransitionFrame() ? this.dragState.frameWidth : '100%')
-      .height(this.usesTransitionFrame() ? this.dragState.frameHeight : '100%')
+      // 自动展开由系统插值外框尺寸和圆角，正文保持视口尺寸；跟手与收起沿用实时裁剪。
+      .width(this.usesMiniFrame() && !this.usesExpansionBounds() ? this.dragState.viewportWidth :
+        this.usesTransitionFrame() ? this.dragState.frameWidth : '100%')
+      .height(this.usesMiniFrame() && !this.usesExpansionBounds() ? this.dragState.viewportHeight :
+        this.usesTransitionFrame() ? this.dragState.frameHeight : '100%')
       .translate({ x: this.usesTransitionFrame() ? this.dragState.frameX : 0,
         y: this.usesTransitionFrame() ? this.dragState.frameY : 0 })
-      .borderRadius(this.usesTransitionFrame() ? this.dragState.radius : 0)
-      .scale({ x: this.dragState.miniBarScaleX, y: this.dragState.miniBarScaleY })
-      .opacity(this.dragState.miniBarRevealed ? 0 : 1)
+      .scale({ x: 1 + 0.015 * this.dragState.barStretch, y: 1 - 0.01 * this.dragState.barStretch,
+        centerX: this.dragState.frameWidth / 2, centerY: this.dragState.frameHeight / 2 })
       // HDS 底栏会采样上层背景，退场时不能留下随胶囊收缩的纯黑底板。
-      .backgroundColor(this.dragState.active ? Color.Transparent : '#000000')
-      .clip(true)
+      .backgroundColor(this.usesTransitionFrame() ? Color.Transparent : '#000000')
+      .borderRadius(this.usesExpansionBounds() ? this.dragState.radius : 0)
+      .clipShape(this.panelClip())
+      .clip(this.usesExpansionBounds())
     }
     .width('100%')
     .height('100%')
     .id(this.previewOnly ? 'player-preview-surface' : 'player-drag-surface')
     .gesture(PanGesture({ direction: PanDirection.Vertical, distance: 8 })
       .onActionStart((event: GestureEvent): void => {
-        this.draggingDismiss = !this.previewOnly && !this.dragState.active && event.offsetY > 0;
+        this.draggingDismiss = !this.previewOnly && (!this.dragState.active || this.dragState.settling) &&
+          event.offsetY > 0;
         if (!this.draggingDismiss) return;
         const drag = PlayerDragTransition.getInstance();
         drag.beginDismissGesture(this.getUIContext(), event.offsetY,
           (): void => { this.navStack.pop(); },
           (finish: () => void): void => {
+            if (this.dragState.sourceNodeId === 'mini-player-bar') {
+              drag.settleMiniPlayer(this.getUIContext(), true);
+              return;
+            }
             this.getUIContext().animateTo({ curve: AppCurve.GestureSettle, onFinish: finish },
               (): void => drag.restoreDismiss());
           });
@@ -1795,6 +2109,7 @@ struct BlockMorePageWrapper {
 
 @ComponentV2
 struct ComicReaderPageWrapper {
+  @Param companionActive: boolean = false;
   @Param navStack: NavPathStack = new NavPathStack();
   @Param params: TextReaderRouteParams = new TextReaderRouteParams();
   private inactiveOpening: ShelfReaderOpenState = new ShelfReaderOpenState();
@@ -1805,13 +2120,14 @@ struct ComicReaderPageWrapper {
 
   build() {
     ShelfReaderOpenSurface({ motion: this.openingState() }) {
-      ComicReaderPage({ navStack: this.navStack, params: this.params })
+      ComicReaderPage({ navStack: this.navStack, params: this.params, companionActive: this.companionActive })
     }
   }
 }
 
 @ComponentV2
 struct ReaderPageWrapper {
+  @Param companionActive: boolean = false;
   @Param navStack: NavPathStack = new NavPathStack();
   @Param param: Object = new TextReaderRouteParams();
   private inactiveOpening: ShelfReaderOpenState = new ShelfReaderOpenState();
@@ -1844,6 +2160,7 @@ struct ReaderPageWrapper {
   build() {
     ShelfReaderOpenSurface({ motion: this.openingState() }) {
       ReaderPage({
+        companionActive: this.companionActive,
         navStack: this.navStack,
         bookId: this.resolveBookId(),
         targetResourceIndex: this.resolveResourceIndex(),

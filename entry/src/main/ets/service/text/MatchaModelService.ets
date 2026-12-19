@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
 import { util } from '@kit.ArkTS';
-import { fileIo, picker } from '@kit.CoreFileKit';
+import { fileIo } from '@kit.CoreFileKit';
 import { zlib } from '@kit.BasicServicesKit';
 import { CustomTtsConfig } from '../../model/CustomTtsConfig';
 import { MATCHA_MODEL_IDS, MATCHA_MODEL_NAMES, MATCHA_PROVIDER, MatchaPackage, MatchaInstalledModel,
@@ -79,20 +79,12 @@ export class MatchaModelService {
     return model;
   }
 
-  async importFiles(context: common.UIAbilityContext, beforeChange: () => Promise<void>, expectedId: string = '',
-    selected: string[] = []): Promise<MatchaImportResult> {
+  async importFiles(context: common.UIAbilityContext, beforeChange: () => Promise<void>, expectedId: string,
+    uris: string[]): Promise<MatchaImportResult> {
     await this.initialize(context);
     const result = new MatchaImportResult();
     this.state.busy = true; this.state.current = 0; this.state.total = 0;
     try {
-      let uris = selected;
-      if (uris.length === 0) {
-        const options = new picker.DocumentSelectOptions();
-        options.maxSelectNumber = expectedId ? 1 : MATCHA_MODEL_IDS.length;
-        options.fileSuffixFilters = [`${this.group}|.zip`];
-        uris = await new picker.DocumentViewPicker(context).select(options);
-      }
-      if (uris.length === 0) return result;
       await beforeChange();
       this.state.total = uris.length;
       for (const uri of uris) {
@@ -158,15 +150,11 @@ export class MatchaModelService {
   }
 
   async setEnabled(id: string, enabled: boolean): Promise<void> {
-    this.state.busy = true;
-    this.state.current = 0; this.state.total = 0; this.state.result = '';
-    try {
-      const models = this.state.models.filter((model: MatchaInstalledModel): boolean => !id || model.id === id);
-      for (const model of models) {
-        await this.store?.put(model.id, enabled);
-        model.enabled = enabled;
-      }
-      await this.store?.flush();
-    } finally { this.state.busy = false; }
+    const models = this.state.models.filter((model: MatchaInstalledModel): boolean => !id || model.id === id);
+    for (const model of models) {
+      await this.store?.put(model.id, enabled);
+      model.enabled = enabled;
+    }
+    await this.store?.flush();
   }
 }

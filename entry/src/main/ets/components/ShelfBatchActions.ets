@@ -1,4 +1,4 @@
-import { AppColor, AppSpace } from '../theme/Theme';
+import { AppTheme, AppColor, AppSpace } from '../theme/Theme';
 
 export const SHELF_BATCH_ACTIONS_HEIGHT: number = 104;
 
@@ -32,7 +32,7 @@ export struct ShelfBatchActions {
           .accessibilityText(this.allSelected ? $r('app.string.shelf_deselect_all') : $r('app.string.shelf_select_all'))
           .id('shelf-batch-select-all')
           .onClick((): void => this.onSelectAll())
-          Divider().vertical(true).height(20).color($r('sys.color.comp_divider'))
+          Divider().vertical(true).height(20).color(AppTheme.Divider)
           Button({ type: ButtonType.Capsule, stateEffect: false }) {
             Row({ space: AppSpace.Xs }) {
               SymbolGlyph($r('sys.symbol.folder')).fontSize(20).fontColor([AppColor.Brand])
@@ -55,7 +55,7 @@ export struct ShelfBatchActions {
           }.height(44).layoutWeight(1).padding(0).backgroundColor(Color.Transparent)
             .id('shelf-batch-hide')
             .enabled(this.selectedCount > 0 && !this.busy).onClick((): void => this.onHide())
-          Divider().vertical(true).height(20).color($r('sys.color.comp_divider'))
+          Divider().vertical(true).height(20).color(AppTheme.Divider)
           Button({ type: ButtonType.Capsule, stateEffect: false }) {
             Row({ space: AppSpace.Xs }) {
               SymbolGlyph($r('sys.symbol.trash')).fontSize(20).fontColor([$r('sys.color.ohos_id_color_warning')])
@@ -78,7 +78,7 @@ export struct ShelfBatchActions {
     .width('100%').height(SHELF_BATCH_ACTIONS_HEIGHT)
     .backgroundColor($r('app.color.shelf_toolbar_background'))
     .backgroundBlurStyle(BlurStyle.COMPONENT_THIN)
-    .border({ width: 0.5, color: $r('sys.color.comp_divider') })
+    .border({ width: 0.5, color: AppTheme.Divider })
     .borderRadius(12).clip(true)
   }
 }

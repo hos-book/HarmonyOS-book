@@ -19,6 +19,11 @@ export enum ChapterBadge {
   Failed = 3
 }
 
+export class ChapterDownloadLabel {
+  badge: ChapterBadge = ChapterBadge.None;
+  bytesText: string = '';
+}
+
 @ComponentV2
 @ReusableV2
 export struct ChapterListItem {
@@ -28,15 +33,11 @@ export struct ChapterListItem {
   @Param isTextBook: boolean = false;
   @Param isPlaying: boolean = false;
   @Param isRead: boolean = false;
-  /** 时长文案；为空则隐藏该行 */
-  @Param durationText: string = '';
-  /** 已下载体积文案；为空则隐藏 */
-  @Param bytesText: string = '';
+  @Param download: ChapterDownloadLabel = new ChapterDownloadLabel();
   /** 已播进度百分比文案；为空则隐藏 */
   @Param progressText: string = '';
   /** 与详情页/播放器正文对齐的水平内边距。 */
   @Param horizontalInset: number = AppSpace.Lg;
-  @Param badge: ChapterBadge = ChapterBadge.None;
   @Event onTap: () => void = () => {};
 
   build() {
@@ -51,8 +52,8 @@ export struct ChapterListItem {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .width('100%')
         Row({ space: AppSpace.Xs }) {
-          if (this.bytesText.length > 0) {
-            Text(this.bytesText)
+          if (this.download.bytesText.length > 0) {
+            Text(this.download.bytesText)
               .fontSize(AppFont.Caption)
               .fontColor($r('sys.color.font_tertiary'))
           }
@@ -78,18 +79,18 @@ export struct ChapterListItem {
           SymbolGlyph($r('sys.symbol.speaker_wave_2_fill'))
             .fontSize(18).fontColor([AppColor.BrandDark])
         }
-        if (this.badge === ChapterBadge.Downloaded) {
+        if (this.download.badge === ChapterBadge.Downloaded) {
           SymbolGlyph($r('sys.symbol.checkmark_circle'))
             .fontSize(18).fontColor([AppColor.Brand])
             .accessibilityText($r('app.string.chapter_downloaded'))
-        } else if (this.badge === ChapterBadge.Downloading) {
+        } else if (this.download.badge === ChapterBadge.Downloading) {
           Text($r('app.string.chapter_downloading'))
             .fontSize(AppFont.Caption)
             .fontColor(AppColor.BrandDark)
             .backgroundColor(AppColor.BrandSoft)
             .borderRadius(AppRadius.Xs)
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
-        } else if (this.badge === ChapterBadge.Failed) {
+        } else if (this.download.badge === ChapterBadge.Failed) {
           Text($r('app.string.chapter_download_failed'))
             .fontSize(AppFont.Caption)
             .fontColor('#D03050')
@@ -97,9 +98,9 @@ export struct ChapterListItem {
             .borderRadius(AppRadius.Xs)
             .padding({ left: 6, right: 6, top: 2, bottom: 2 })
         }
-        if (this.badge === ChapterBadge.None && this.book !== null && this.chapter !== null) {
+        if (this.download.badge === ChapterBadge.None && this.book !== null && this.chapter !== null) {
           ChapterCacheIndicator({ book: this.book, chapter: this.chapter })
-        } else if (this.badge === ChapterBadge.None) {
+        } else if (this.download.badge === ChapterBadge.None) {
           SymbolGlyph($r('sys.symbol.cloud'))
             .fontSize(18).fontColor([$r('sys.color.font_tertiary')])
             .accessibilityText($r('app.string.chapter_not_cached'))
@@ -113,10 +114,3 @@ export struct ChapterListItem {
   }
 }
 
-/** 便捷工厂：把父页面派生值映射成本组件的 badge 入参。 */
-export function mapChapterBadge(downloaded: boolean, downloading: boolean, failed: boolean): ChapterBadge {
-  if (downloaded) return ChapterBadge.Downloaded;
-  if (downloading) return ChapterBadge.Downloading;
-  if (failed) return ChapterBadge.Failed;
-  return ChapterBadge.None;
-}

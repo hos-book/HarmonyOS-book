@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { GeneralSettings } from '../model/GeneralSettings';
 import { i18n } from '@kit.LocalizationKit';
 import { ReadingPluginService } from './ReadingPluginService';
 import { relationalStore } from '@kit.ArkData';
@@ -80,8 +81,11 @@ export class JianjianAiService {
   /** 每次发送读取已保存提示词；正文片段仍由阅读页按已读边界筛选。 */
   static async conversationPrompt(context: common.Context, bookMode: boolean, evidence: string = ''): Promise<string> {
     const prompts = await JianjianAiService.loadPrompts(context);
-    if (!bookMode) return prompts.chat;
-    return prompts.book + '\n\n' + ReadingPluginService.instance.assistantPrompts.evidence + '\n' + evidence;
+    const role = GeneralSettings.current.jianjianLibrarian ? $r('app.string.jianjian_librarian_style') :
+      $r('app.string.jianjian_cat_style');
+    const voice = context.resourceManager.getStringSync(role.id) + '\n\n';
+    if (!bookMode) return voice + prompts.chat;
+    return voice + prompts.book + '\n\n' + ReadingPluginService.instance.assistantPrompts.evidence + '\n' + evidence;
   }
 
   static async loadConfig(context: common.Context): Promise<JianjianAiConfig> {

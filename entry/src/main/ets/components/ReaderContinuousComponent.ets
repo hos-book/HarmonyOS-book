@@ -202,13 +202,13 @@ export struct ReaderContinuousComponent {
     const ui = this.getUIContext();
     const fontPx = ui.fp2px(this.fontSize);
     this.rowHeight = ui.px2vp(fontPx) * this.lineHeight;
-    // 高度 1px 将测量结果按行输出；列表按像素连续滚动，不做分页吸附。
+    // 连续模式按自然段构建列表项，段内保留每行的原文位置。
     const title = this.chapterHeadingVisible ? this.getTitle(index) : '';
     const headingPx = ui.fp2px(this.chapterHeadingSize);
     const commentOffsets = this.getComments(index).map((item: ReaderParagraphComment): number => item.offset);
     const lines = OnlineTextPaginator.paginate(content, ui.vp2px(Math.max(1, this.contentWidth)), 1, fontPx, this.lineHeight, this.fontFamily, this.fontWeight, this.textAlignment, this.paragraphSpacing, ui.vp2px(this.letterSpacing), title, headingPx, this.chapterHeadingStyle,
-      commentOffsets, ui.vp2px(ReaderCommentLayout.ICON_SIZE + 2), ReaderDialogueRules.DEFAULT, this.headingLayout.pixels(ui.vp2px(1)));
-    const chapter = OnlineTextScrollChapter.create(index, this.getKey(index), title, content, lines);
+      commentOffsets, ui.vp2px(ReaderCommentLayout.ICON_SIZE + 2), ReaderDialogueRules.DEFAULT, this.headingLayout.pixels(ui.vp2px(1)), true);
+    const chapter = OnlineTextScrollChapter.create(index, this.getKey(index), content, lines);
     chapter.layoutSignature = `${JSON.stringify(this.headingLayout)}:${this.contentWidth}:${fontPx}:${this.fontFamily}:${this.fontWeight}:${this.lineHeight}:${this.textAlignment}:${this.paragraphSpacing}:${this.letterSpacing}:${title}:${headingPx}:${this.chapterHeadingStyle}`;
     return chapter;
   }

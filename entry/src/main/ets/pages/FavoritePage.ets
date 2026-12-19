@@ -2,6 +2,7 @@ import { AppLocale } from '../utils/AppLocale';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { ContentTypeColor } from '../theme/ContentTypeColor';
 import { ShelfCollectionView } from '../components/ShelfCollectionView';
+import { ShelfTimelineView, ShelfTimelineBook } from '../components/ShelfTimelineView';
 import { StellarShelfView } from '../components/StellarShelfView';
 import { ReadingJourneyService, ReadingJourneySummary } from '../service/ReadingJourneyService';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
@@ -26,6 +27,7 @@ import { BookCoverPolicy } from '../utils/BookCoverPolicy';
 import { BookMetadataPolicy } from '../utils/BookMetadataPolicy';
 import { BookMetadataText } from '../utils/BookMetadataText';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
+import { openMainBookDetail } from '../utils/MainBookNavigation';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
 import { ImmersiveMenu } from '../utils/ImmersiveMenu';
@@ -41,6 +43,7 @@ import {
   AppRadius,
   AppSpace,
   AppFont,
+  AppTitleBar,
   AppMotion,
   AppCurve,
   AppMaterial,
@@ -64,7 +67,8 @@ import { StatsService } from '../service/StatsService';
 import { TextToSpeechService } from '../service/text/TextToSpeechService';
 import { PlaybackStore } from '../service/PlaybackStore';
 import { SearchCache } from '../utils/SearchCache';
-import { OneShotCoverState, OneShotLayoutCallback, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
+import { BookOneShotPayload, OneShotCoverState, OneShotLayoutCallback, OneShotRect,
+  OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
 import { PlayerDragState, PlayerDragTransition } from '../utils/PlayerDragTransition';
 import { WindowUtils } from '../utils/WindowUtils';
 import { BookDataSource } from '../utils/BookDataSource';
@@ -194,8 +198,9 @@ export struct FavoritePage {
     onApplicationBackground: (): void => { this.foreground = false; this.cancelAutoUpdate(); this.lockHiddenShelf(); }
   };
   @Local missingFavoriteCount: number = 0;
-  @Local viewMode: number = 3; // 0=网格，1=列表，3=书房，4=环宇星辰
-  @Local viewMenuVisible: boolean = false;
+  @Local viewMode: number = 3; // 0=网格，1=列表，3=书房，4=环宇星辰，5=书房时间线
+  @Local shelfMenuVisible: boolean = false;
+  @Local shelfMenuSection: string = 'main';
   @Param collectionGroup: string | undefined = undefined;
   @Param collectionQuery: string = '';
   @Param collectionInitialData: ShelfCollectionInitialData | undefined = undefined;
@@ -236,7 +241,6 @@ export struct FavoritePage {
   private viewModeSaveTask: Promise<void> = Promise.resolve();
   @Local shelfFilter: number = 0; // 0=全部, 1=有声书, 2=电子书, 3=漫画
   @Local shelfStatusFilter: number = 0; // 0=全部, 1=连载中, 2=已完结
-  @Local statusFilterMenuVisible: boolean = false;
   @Local shelfKeyword: string = '';
   @Local shelfQuery: string = '';
   private shelfSearchTimer: number = -1;
@@ -252,9 +256,14 @@ export struct FavoritePage {
   @Local textProgressMap: Map<string, TextReadingPosition> = new Map();
   @Param visible: boolean = false;
   @Param active: boolean = true;
+  @Param tabSliding: boolean = false;
   @Computed
   private get shelfActive(): boolean {
     return this.visible && this.active && this.foreground && !this.readerOpening.waitingForShelfReturn;
+  }
+
+  private deferShelfProgress(): boolean {
+    return this.tabSliding || this.shelfScrolling || !this.shelfActive;
   }
   @Param bottomTabInset: number = 0;
   @Param miniPlayerVisible: boolean = false;
@@ -299,7 +308,6 @@ export struct FavoritePage {
   @Local shelfDisplaySettings: GeneralSettings = GeneralSettings.current;
   @Local shelfGroup: string = '';
   @Local shelfGroups: string[] = [];
-  @Local groupMenuVisible: boolean = false;
   private groupMenuData: HomeRecommendationDataSource<string> = new HomeRecommendationDataSource<string>();
   @Local groupManagerVisible: boolean = false;
   @Local savingGroups: boolean = false;
@@ -310,6 +318,7 @@ export struct FavoritePage {
   private pendingDeleteFiles: boolean = false;
 
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param parallelNavigation: boolean = false;
   @Event onBookTap: (id: string) => void = () => {};
   @Event onScrollerReady: (scroller: Scroller) => void = () => {};
   @Event onContentScroll: (offset: number, state: ScrollState) => void = () => {};
@@ -504,7 +513,7 @@ export struct FavoritePage {
           title: $r('app.string.shelf_hide_book'),
           message: $r('app.string.shelf_hide_confirm_message'),
           buttons: [
-            { text: $r('app.string.common_cancel'), color: $r('sys.color.font_primary') },
+            { text: $r('app.string.common_cancel'), color: AppTheme.TextPrimary },
             { text: $r('app.string.shelf_hide_confirm_action'), color: AppColor.Brand }
           ]
         }).catch(() => undefined);
@@ -571,6 +580,18 @@ export struct FavoritePage {
     return ShelfCollectionData.ordered(groups, JSON.stringify(visibleGroups));
   }
 
+  @Computed
+  get timelineGroups(): ShelfCollectionGroup[] {
+    const visibleIds = new Set<string>(this.filteredShelfBooks.map((book: Book): string => book.id));
+    return this.collectionGroups.filter((group: ShelfCollectionGroup): boolean =>
+      group.id !== '' && (this.shelfGroup === '' || this.shelfGroup === group.id))
+      .map((group: ShelfCollectionGroup): ShelfCollectionGroup => {
+        const item = new ShelfCollectionGroup(group.id, group.tint);
+        item.books = group.books.filter((book: Book): boolean => visibleIds.has(book.id));
+        return item;
+      }).filter((group: ShelfCollectionGroup): boolean => group.books.length > 0);
+  }
+
   private async saveCollectionOrder(groups: string[]): Promise<void> {
     const current = this.collectionGroups.filter((group: ShelfCollectionGroup): boolean => group.id !== '')
       .map((group: ShelfCollectionGroup): string => group.id);
@@ -602,7 +623,8 @@ export struct FavoritePage {
     initial.pinnedIds = new Set<string>(this.pinnedBookIds);
     initial.history = this.historyMap;
     initial.sourceNames = new Map<string, string>(this.sourceNames);
-    initial.books = this.collectionGroups.find((item: ShelfCollectionGroup): boolean => item.id === group)?.books ?? [];
+    initial.books = (this.viewMode === 5 ? this.timelineGroups : this.collectionGroups)
+      .find((item: ShelfCollectionGroup): boolean => item.id === group)?.books ?? [];
     for (const book of initial.books) {
       const bookId = book.id;
       const chapterIndex = this.chapterIdxMap[bookId];
@@ -641,14 +663,14 @@ export struct FavoritePage {
 
   private async refreshCollectionRecent(history?: PlayHistoryItem[]): Promise<void> {
     if (!this.context || this.loading || !this.historyEnabled || this.collectionGroup !== undefined || this.hiddenShelf) return;
-    if (this.shelfScrolling || !this.shelfActive) { this.recentRefreshPending = true; return; }
+    if (this.deferShelfProgress()) { this.recentRefreshPending = true; return; }
     this.recentRefreshPending = false;
     const serial = ++this.collectionRecentSerial;
     try {
       const records = history ?? await PreferenceService.getHistory();
       const positions = await TextReadingProgressService.getAll(this.context, true);
       if (!this.alive || serial !== this.collectionRecentSerial || !this.historyEnabled) return;
-      if (this.shelfScrolling || !this.shelfActive) { this.recentRefreshPending = true; return; }
+      if (this.deferShelfProgress()) { this.recentRefreshPending = true; return; }
       const books = this.favoriteBooks.concat(this.collectionBooks)
         .filter((book: Book): boolean => !this.pendingShelfRemovalIds.has(book.id) && !this.isMissingCachedBook(book) && !BookPresentation.isHidden(book.id))
         .map((book: Book): Book => BookPresentation.apply(book));
@@ -890,9 +912,7 @@ export struct FavoritePage {
       this.shelfScrolling = false;
       this.cancelShelfDissolve();
       this.pressedShelfBookId = '';
-      this.statusFilterMenuVisible = false;
-      this.groupMenuVisible = false;
-      this.viewMenuVisible = false;
+      this.shelfMenuVisible = false;
     }
     if (this.shelfActive) {
       if (this.hiddenShelf) this.unlockHiddenShelf();
@@ -1007,14 +1027,25 @@ export struct FavoritePage {
   }
 
   private handleShelfScroll(offset: number, state: ScrollState): void {
-    if (this.collectionGroup === undefined) this.shelfScrollY = Math.max(0, this.listScroller.currentOffset().yOffset);
+    if (this.collectionGroup === undefined && this.shelfSceneGap > 0) {
+      const limit = this.shelfSceneGap + this.topSafeVp + SHELF_FILTER_TOP_OFFSET;
+      if (offset <= 0 || this.shelfScrollY < limit) {
+        const y = Math.min(limit, Math.max(0, this.listScroller.currentOffset().yOffset));
+        if (y !== this.shelfScrollY) this.shelfScrollY = y;
+      }
+    }
     if (state !== ScrollState.Idle) this.shelfScrolling = true;
     this.onContentScroll(offset, state);
   }
 
   private finishShelfScroll(): void {
     this.shelfScrolling = false;
-    if (!this.alive || !this.shelfActive) return;
+    this.flushShelfProgress();
+  }
+
+  @Monitor('tabSliding')
+  private flushShelfProgress(): void {
+    if (!this.alive || this.deferShelfProgress()) return;
     if (this.collectionGroup !== undefined && !this.collectionContentReported) return;
     if (this.textRefreshPending) this.refreshTextProgress();
     if (this.historyRefreshPending) this.onHistoryUpdated({});
@@ -1024,7 +1055,7 @@ export struct FavoritePage {
   /** 收到播放进度更新事件:只重算历史相关 map,不重拉书清单,避免列表抖动 */
   private async onHistoryUpdated(_e: emitter.EventData): Promise<void> {
     if (!this.context) return;
-    if (this.shelfScrolling || !this.shelfActive) { this.historyRefreshPending = true; return; }
+    if (this.deferShelfProgress()) { this.historyRefreshPending = true; return; }
     this.historyRefreshPending = false;
     const history = await PreferenceService.getHistory();
     const map: Record<string, PlayHistoryItem> = {};
@@ -1034,7 +1065,7 @@ export struct FavoritePage {
       }
     }
     if (!this.alive) return;
-    if (this.shelfScrolling || !this.shelfActive) { this.historyRefreshPending = true; return; }
+    if (this.deferShelfProgress()) { this.historyRefreshPending = true; return; }
     // 总览只需要最近卡片，点击时复用章节解析，不逐本读取收藏进度。
     if (this.viewMode === 3) {
       this.historyMap = map;
@@ -1045,7 +1076,7 @@ export struct FavoritePage {
     if (this.collectionGroup !== undefined) this.loadSourceNames(progressBooks, this.favoritesLoadSerial);
     const idxMap = await this.buildChapterIndexMap(progressBooks, map);
     if (!this.alive) return;
-    if (this.shelfScrolling || !this.shelfActive) { this.historyRefreshPending = true; return; }
+    if (this.deferShelfProgress()) { this.historyRefreshPending = true; return; }
     this.historyMap = map;
     this.chapterIdxMap = idxMap;
     await this.refreshCollectionRecent(history);
@@ -1259,7 +1290,7 @@ export struct FavoritePage {
   private async refreshTextProgress(ordered?: Book[]): Promise<void> {
     const context = this.context;
     if (context === null) return;
-    if (!this.loading && (this.shelfScrolling || !this.shelfActive)) {
+    if (!this.loading && this.deferShelfProgress()) {
       this.textRefreshPending = true; return;
     }
     this.textRefreshPending = false;
@@ -1275,7 +1306,7 @@ export struct FavoritePage {
           if (position) textProgress.set(book.id, position);
         }
         if (!this.alive || serial !== this.textProgressLoadSerial) return;
-        if (this.shelfScrolling || !this.shelfActive) { this.textRefreshPending = true; return; }
+        if (this.deferShelfProgress()) { this.textRefreshPending = true; return; }
         if (offset === 0 && progressBooks.length > SHELF_PROGRESS_BATCH_SIZE) {
           const first = new Map<string, TextReadingPosition>(this.textProgressMap);
           textProgress.forEach((position: TextReadingPosition, id: string): void => { first.set(id, position); });
@@ -1284,7 +1315,7 @@ export struct FavoritePage {
         if (offset + SHELF_PROGRESS_BATCH_SIZE < progressBooks.length) await this.waitForShelfBatch();
       }
       if (!this.alive) return;
-      if (this.shelfScrolling || !this.shelfActive) { this.textRefreshPending = true; return; }
+      if (this.deferShelfProgress()) { this.textRefreshPending = true; return; }
       if (serial === this.textProgressLoadSerial) {
         this.textProgressMap = textProgress;
         if (!this.loading && ordered === undefined) await this.refreshCollectionRecent();
@@ -1626,7 +1657,7 @@ export struct FavoritePage {
   }
 
   private selectViewMode(mode: number): void {
-    this.viewMenuVisible = false;
+    this.shelfMenuVisible = false;
     if (this.viewMode === mode) return;
     this.viewModeRevision++;
     if (mode === 4 && this.showShelfSearch) {
@@ -1759,7 +1790,7 @@ export struct FavoritePage {
       // 与详情页一致：只有明确的 false 表示连载，缺失状态默认完结。
       if (this.shelfStatusFilter === 1 && book.completed !== false) return false;
       if (this.shelfStatusFilter === 2 && book.completed === false) return false;
-      return entry.matchesKeyword(keyword);
+      return entry.matchesKeyword(keyword) || (this.viewMode === 5 && entry.group.toLowerCase().includes(keyword));
     }).map((entry: ShelfSearchEntry): Book => entry.book);
   }
 
@@ -1772,12 +1803,6 @@ export struct FavoritePage {
     if (index === 1) return $r('app.string.shelf_status_ongoing');
     if (index === 2) return $r('app.string.shelf_status_completed');
     return $r('app.string.shelf_status_all');
-  }
-
-  private showStatusFilter(): void {
-    if (this.removingBook || this.showBatchDelete) return;
-    this.groupMenuVisible = false;
-    this.statusFilterMenuVisible = !this.statusFilterMenuVisible;
   }
 
   private visibleGroupOptions(order: string[] = this.shelfGroupOrder): string[] {
@@ -1823,7 +1848,7 @@ export struct FavoritePage {
   }
 
   private selectShelfGroup(group: string, persist: boolean = true): void {
-    this.groupMenuVisible = false;
+    this.shelfMenuVisible = false;
     if (!this.alive || this.removingBook || this.showBatchDelete) return;
     this.groupSelectionRevision++;
     this.shelfGroup = group;
@@ -1840,21 +1865,9 @@ export struct FavoritePage {
       });
   }
 
-  private groupMenuOptions(): MenuOptions {
-    const options: MenuOptions = {
-      placement: Placement.BottomRight,
-      backgroundColor: AppMaterial.SheetBackground,
-      onDisappear: (): void => { this.groupMenuVisible = false; }
-    };
-    if (PlatformCompat.immersiveMaterial) options.systemMaterial = AppMaterial.Sheet;
-    else options.backgroundBlurStyle = AppMaterial.SheetBlur;
-    return options;
-  }
-
   private openGroupManager(book?: Book): void {
     if (!this.alive || this.removingBook || this.showBatchDelete || this.pendingShelfOrder !== undefined) return;
-    this.groupMenuVisible = false;
-    this.statusFilterMenuVisible = false;
+    this.shelfMenuVisible = false;
     this.shelfGroups = BookPresentation.groups.slice();
     this.groupTarget = book;
     this.groupManagerVisible = true;
@@ -1918,7 +1931,7 @@ export struct FavoritePage {
           ListItem() {
             Text(group === BookPresentation.UNGROUPED ? $r('app.string.shelf_group_none') :
               group || $r('app.string.shelf_group_all'))
-              .fontSize(AppFont.Body).fontColor($r('sys.color.font_primary'))
+              .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary)
               .width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
               .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               .borderRadius(AppRadius.Sm)
@@ -1931,15 +1944,15 @@ export struct FavoritePage {
         .id('shelf-group-list')
       Divider().color(AppColor.Divider)
       Text($r('app.string.shelf_group_manage'))
-        .fontSize(AppFont.Body).fontColor($r('sys.color.font_primary'))
+        .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary)
         .width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
         .onClick((): void => this.openGroupManager())
-    }.width(200).height(Math.min(320, ((this.pendingVisibleGroups ?? this.visibleGroupOptions()).length + 1) * 48 + 1))
+    }.width('100%').height(Math.min(320, ((this.pendingVisibleGroups ?? this.visibleGroupOptions()).length + 1) * 48 + 1))
       .onTouch(ImmersiveMenu.keepOpen)
   }
 
   private selectStatusFilter(value: number): void {
-    this.statusFilterMenuVisible = false;
+    this.shelfMenuVisible = false;
     if (!this.alive || this.removingBook || this.showBatchDelete) return;
     if (value < 0 || value > 2) return;
     this.statusFilterRevision++;
@@ -1957,38 +1970,205 @@ export struct FavoritePage {
     if (mode === 0) return $r('app.string.shelf_mode_grid');
     if (mode === 1) return $r('app.string.shelf_mode_list');
     if (mode === 3) return $r('app.string.shelf_mode_collection');
+    if (mode === 5) return $r('app.string.shelf_mode_timeline');
     return $r('app.string.shelf_mode_stellar');
+  }
+
+  private viewButtonRole(mode: number): ThemeButtonRole {
+    if (mode === 1) return ThemeButtonRole.ShelfViewList;
+    if (mode === 3) return ThemeButtonRole.ShelfViewCollection;
+    if (mode === 5) return ThemeButtonRole.ShelfViewTimeline;
+    return ThemeButtonRole.ShelfViewGrid;
+  }
+
+  @LocalBuilder
+  private shelfMenuIcon(role: ThemeButtonRole, icon?: Resource) {
+    if (AppTheme.resolve().visual.buttons.get(role)) {
+      Image(AppTheme.resolve().visual.buttons.get(role) ?? '')
+        .width(20).height(20).objectFit(ImageFit.Contain).flexShrink(0)
+    } else if (icon) {
+      SymbolGlyph(icon).fontSize(20).fontColor([role === ThemeButtonRole.ShelfGroupActive ?
+        AppColor.Brand : AppTheme.IconPrimary]).flexShrink(0)
+    }
   }
 
   @LocalBuilder
   private buildViewMenu() {
-    Menu() {
-      ForEach([0, 1, 3], (mode: number) => {
-        MenuItem({ content: this.viewLabel(mode) })
-          .contentFont({ size: AppFont.Body })
-          .selected(mode === this.viewMode).selectIcon(true)
+    Column() {
+      ForEach([0, 1, 3, 5], (mode: number) => {
+        Row({ space: AppSpace.Sm }) {
+          this.shelfMenuIcon(this.viewButtonRole(mode))
+          Text(this.viewLabel(mode)).fontSize(AppFont.Body)
+            .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+          if (mode === this.viewMode) {
+            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18)
+              .fontColor([AppTheme.IconPrimary]).flexShrink(0)
+          }
+        }.width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
+          .borderRadius(AppRadius.Sm)
+          .accessibilitySelected(mode === this.viewMode)
           .onClick((): void => this.selectViewMode(mode))
       }, (mode: number): string => mode.toString())
-    }.width(192)
+    }.width('100%').padding(AppSpace.Xxs)
+  }
+
+  private shelfMenuTitle(): Resource {
+    if (this.shelfMenuSection === 'view') return $r('app.string.shelf_mode_choose');
+    if (this.shelfMenuSection === 'status') return $r('app.string.shelf_status_filter');
+    if (this.shelfMenuSection === 'group') return $r('app.string.shelf_group_filter');
+    return $r('app.string.shelf_tools');
+  }
+
+  private shelfMenuLabels(): ResourceStr[] {
+    if (this.shelfMenuSection === 'view') {
+      return [this.viewLabel(0), this.viewLabel(1), this.viewLabel(3), this.viewLabel(5)];
+    }
+    if (this.shelfMenuSection === 'status') {
+      return [this.statusFilterLabel(0), this.statusFilterLabel(1), this.statusFilterLabel(2)];
+    }
+    if (this.shelfMenuSection === 'group') {
+      const labels: ResourceStr[] = [$r('app.string.shelf_group_manage')];
+      for (const group of this.pendingVisibleGroups ?? this.visibleGroupOptions()) {
+        labels.push(group === BookPresentation.UNGROUPED ? $r('app.string.shelf_group_none') :
+          group || $r('app.string.shelf_group_all'));
+      }
+      return labels;
+    }
+    const labels: ResourceStr[] = [$r('app.string.shelf_mode_choose'), $r('app.string.shelf_group_manage'),
+      $r('app.string.profile_local_import'), $r('app.string.shelf_updates_title')];
+    if (this.viewMode === 3) {
+      labels.push(this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
+        $r('app.string.collection_overview_hide') : $r('app.string.collection_overview_show'));
+    } else {
+      labels.push($r('app.string.shelf_status_filter'), $r('app.string.shelf_group_filter'));
+    }
+    return labels;
+  }
+
+  @Computed
+  private get shelfMenuWidth(): number {
+    const ui = this.getUIContext();
+    const measure = ui.getMeasureUtils();
+    let labelWidth: number = 0;
+    for (const label of this.shelfMenuLabels()) {
+      labelWidth = Math.max(labelWidth, ui.px2vp(measure.measureText({
+        textContent: label, fontSize: AppFont.Body, fontWeight: FontWeight.Regular
+      })));
+    }
+    let rowWidth: number = labelWidth + AppSpace.Sm * 2;
+    if (this.shelfMenuSection === 'main') rowWidth += ui.px2vp(ui.fp2px(20)) + AppSpace.Sm;
+    else if (this.shelfMenuSection === 'view' || this.shelfMenuSection === 'status') {
+      rowWidth += ui.px2vp(ui.fp2px(18)) + AppSpace.Sm;
+      if (this.shelfMenuSection === 'view') rowWidth += AppSpace.Xxs * 2;
+    }
+    const titleWidth: number = ui.px2vp(measure.measureText({
+      textContent: this.shelfMenuTitle(), fontSize: AppFont.BodyL, fontWeight: FontWeight.Medium
+    }));
+    const headerWidth: number = titleWidth + 36 + AppSpace.Xs + AppSpace.Xxs * 2 +
+      (this.shelfMenuSection === 'main' ? 0 : 36 + AppSpace.Xxs);
+    const contentWidth: number = Math.ceil(Math.max(rowWidth, headerWidth) + AppSpace.Xxs * 2);
+    return ImmersiveMenu.width(this.shelfWidth, contentWidth);
   }
 
   @LocalBuilder
-  private buildViewChooser() {
+  private buildShelfMenuAction(role: ThemeButtonRole, icon: Resource, label: Resource, available: boolean,
+    onAction: () => void) {
+    Row({ space: AppSpace.Sm }) {
+      this.shelfMenuIcon(role, icon)
+      Text(label).fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary).layoutWeight(1)
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }.width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
+      .borderRadius(AppRadius.Sm).enabled(available).opacity(available ? 1 : 0.4)
+      .onClick(onAction)
+  }
+
+  @LocalBuilder
+  private buildShelfMenu() {
+    Column() {
+      Row({ space: AppSpace.Xxs }) {
+        if (this.shelfMenuSection !== 'main') {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(18)
+              .fontColor([AppTheme.IconPrimary])
+          }.width(36).height(36).backgroundColor(Color.Transparent)
+            .accessibilityText($r('app.string.common_back'))
+            .onClick((): void => { this.shelfMenuSection = 'main'; })
+        }
+        Text(this.shelfMenuTitle()).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
+          .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([AppTheme.IconPrimary])
+        }.width(36).height(36).backgroundColor(Color.Transparent)
+          .accessibilityText($r('app.string.common_close'))
+          .onClick((): void => { this.shelfMenuVisible = false; })
+      }.width('100%').height(44).padding({ left: AppSpace.Xs, right: AppSpace.Xxs })
+      if (this.shelfMenuSection === 'view') {
+        this.buildViewMenu()
+      } else if (this.shelfMenuSection === 'status') {
+        this.buildStatusFilterMenu()
+      } else if (this.shelfMenuSection === 'group') {
+        this.buildGroupMenu()
+      } else {
+        Scroll() {
+          Column() {
+            this.buildShelfMenuAction(this.viewButtonRole(this.viewMode),
+              $r('sys.symbol.square_grid_2x2'), $r('app.string.shelf_mode_choose'),
+              !this.isManaging, (): void => { this.shelfMenuSection = 'view'; })
+            if (this.viewMode === 3) {
+              this.buildShelfMenuAction(this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
+                ThemeButtonRole.ShelfOverviewCollapse : ThemeButtonRole.ShelfOverviewExpand,
+                this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
+                $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'),
+                this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
+                  $r('app.string.collection_overview_hide') : $r('app.string.collection_overview_show'),
+                true, (): void => {
+                  this.shelfMenuVisible = false;
+                  this.toggleCollectionOverview();
+                })
+            } else {
+              this.buildShelfMenuAction(ThemeButtonRole.ShelfFilter, $r('sys.symbol.funnel'), $r('app.string.shelf_status_filter'),
+                true, (): void => { this.shelfMenuSection = 'status'; })
+              this.buildShelfMenuAction(this.shelfGroup.length > 0 ? ThemeButtonRole.ShelfGroupActive : ThemeButtonRole.ShelfGroup,
+                $r('sys.symbol.folder'), $r('app.string.shelf_group_filter'),
+                !this.isManaging, (): void => {
+                  this.groupMenuData.setItems(this.pendingVisibleGroups ?? this.visibleGroupOptions());
+                  this.shelfMenuSection = 'group';
+                })
+            }
+            this.buildShelfMenuAction(ThemeButtonRole.ShelfGroupManage, $r('sys.symbol.folder'), $r('app.string.shelf_group_manage'),
+              !this.isManaging, (): void => this.openGroupManager())
+            this.buildShelfMenuAction(ThemeButtonRole.ShelfImport, $r('sys.symbol.doc_text_badge_arrow_up'),
+              $r('app.string.profile_local_import'), !this.isManaging, (): void => {
+                this.shelfMenuVisible = false;
+                this.navStack.pushPathByName('import', '');
+              })
+            this.buildShelfMenuAction(ThemeButtonRole.ShelfUpdates, $r('sys.symbol.arrow_clockwise'), $r('app.string.shelf_updates_title'),
+              !this.isManaging, (): void => {
+                this.shelfMenuVisible = false;
+                this.showUpdates = true;
+              })
+          }.width('100%')
+        }.width('100%').scrollBar(BarState.Off)
+          .constraintSize({ maxHeight: Math.max(48, ImmersiveMenu.height(this.shelfHeight) - 44) })
+      }
+    }.width(this.shelfMenuWidth).padding(AppSpace.Xxs)
+      .onTouch(ImmersiveMenu.keepOpen)
+  }
+
+  @LocalBuilder
+  private buildShelfToolsButton() {
     ImmersiveCircleButton({
-      diameter: 36, iconSize: 22, useMaterial: false,
-      icon: this.viewMode === 4 ? $r('sys.symbol.line_3_horizontal') : this.viewMode === 3 ? $r('sys.symbol.bookshelf') :
-        this.viewMode === 1 ? $r('sys.symbol.list_bullet') : $r('sys.symbol.square_grid_2x2'),
-      iconColor: this.viewMode === 4 ? (AppAppearance.current.darkMode ? '#F9D598' : '#185A65') :
-        $r('sys.color.icon_primary'),
-      themeButtonRole: this.viewMode === 3 ? ThemeButtonRole.ShelfViewCollection :
-        this.viewMode === 1 ? ThemeButtonRole.ShelfViewList :
-          this.viewMode === 0 ? ThemeButtonRole.ShelfViewGrid : ThemeButtonRole.None,
-      label: $r('app.string.shelf_mode_choose'),
-      onPress: (): void => { this.viewMenuVisible = !this.viewMenuVisible; }
-    }).id('shelf-view-toggle')
-      .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete)
-      .bindMenu(this.viewMenuVisible, this.buildViewMenu, this.shelfMenuOptions((): void => {
-        this.viewMenuVisible = false;
+      diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+      icon: $r('sys.symbol.line_3_horizontal'), label: $r('app.string.shelf_tools'),
+      themeButtonRole: ThemeButtonRole.ShelfTools, iconColor: AppTheme.IconPrimary,
+      onPress: (): void => {
+        this.shelfMenuSection = 'main';
+        this.shelfMenuVisible = !this.shelfMenuVisible;
+      }
+    }).id('shelf-tools-button')
+      .enabled(!this.removingBook && !this.showBatchDelete)
+      .bindMenu(this.shelfMenuVisible, this.buildShelfMenu, this.shelfMenuOptions((): void => {
+        this.shelfMenuVisible = false;
       }))
   }
 
@@ -2005,19 +2185,25 @@ export struct FavoritePage {
 
   @LocalBuilder
   buildStatusFilterMenu() {
-    Menu() {
+    Column() {
       ForEach([0, 1, 2], (index: number) => {
-        MenuItem({ content: this.statusFilterLabel(index) })
-          .contentFont({ size: AppFont.Body }).contentFontColor($r('sys.color.font_primary'))
-          .selected(index === this.shelfStatusFilter)
-          .backgroundColor(index === this.shelfStatusFilter ? $r('sys.color.comp_background_tertiary') : Color.Transparent)
+        Row({ space: AppSpace.Sm }) {
+          Text(this.statusFilterLabel(index)).fontSize(AppFont.Body)
+            .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+          if (index === this.shelfStatusFilter) {
+            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([AppColor.Brand])
+          }
+        }.width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
+          .borderRadius(AppRadius.Sm)
+          .accessibilitySelected(index === this.shelfStatusFilter)
+          .backgroundColor(ImmersiveMenu.selection(index === this.shelfStatusFilter))
           .onClick((): void => this.selectStatusFilter(index))
       }, (index: number): string => index.toString())
-    }.width(180)
+    }.width('100%')
   }
 
   private handleShelfTypeSwipe(event: GestureEvent): void {
-    if (this.viewMode === 3 || GeneralSettings.current.swipeSwitchTabs) return;
+    if (this.viewMode === 3 || this.viewMode === 5 || GeneralSettings.current.swipeSwitchTabs) return;
     if (!this.visible || this.loading || this.isManaging || this.removingBook) return;
     if (Math.abs(event.offsetX) < 48 || Math.abs(event.offsetX) <= Math.abs(event.offsetY) * 1.2) return;
     this.selectShelfFilter(this.shelfFilter + (event.offsetX < 0 ? 1 : -1));
@@ -2033,6 +2219,7 @@ export struct FavoritePage {
 
   private shelfCoverId(book: Book, list: boolean): string {
     if (this.collectionGroup !== undefined) return 'shelf-collection-' + OneShotTransitionIds.sourceCover(book.id);
+    if (this.viewMode === 5) return 'shelf-timeline-' + OneShotTransitionIds.sourceCover(book.id);
     return (list ? 'shelf-list-' : 'shelf-grid-') + OneShotTransitionIds.sourceCover(book.id);
   }
 
@@ -2146,7 +2333,7 @@ export struct FavoritePage {
       paths[paths.length - 1] === 'shelfCollection');
   }
 
-  private handleBookTap(book: Book, coverNodeId: string): void {
+  private handleBookTap(book: Book, coverNodeId: string, stellarRect?: OneShotRect): void {
     if (this.removingBook) return;
     if (this.isManaging) {
       this.toggleBookSelection(book.id);
@@ -2167,10 +2354,33 @@ export struct FavoritePage {
       this.navStack.pushPathByName(book.contentType === 'comic' ? 'comicReader' : 'reader', params, onPop);
       return;
     }
-    this.openShelfAudioBook(book, coverNodeId, onPop);
+    this.openShelfAudioBook(book, coverNodeId, onPop, stellarRect);
   }
 
-  private async openShelfAudioBook(book: Book, coverNodeId: string, onPop: () => void): Promise<void> {
+  private async openShelfAudioBook(book: Book, coverNodeId: string, onPop: () => void,
+    stellarRect?: OneShotRect): Promise<void> {
+    const history = this.historyMap[book.id];
+    if (!history) {
+      const transition = OneShotTransitionCoordinator.getInstance();
+      if (stellarRect) {
+        const payload = new BookOneShotPayload();
+        payload.bookId = book.id;
+        payload.sourceNodeId = OneShotTransitionIds.STELLAR_COVER;
+        payload.sourceRect = stellarRect;
+        payload.sourceRadius = PHYSICAL_BOOK_COVER_RADIUS;
+        payload.createdAt = Date.now();
+        transition.prepare(payload);
+      } else if (coverNodeId) {
+        await transition.captureAsync(this.getUIContext(), book.id, coverNodeId, PHYSICAL_BOOK_COVER_RADIUS);
+        if (!this.isShelfBookRouteVisible()) {
+          transition.discardPending();
+          return;
+        }
+      }
+      transition.expandBookCard(book);
+      openMainBookDetail(this.navStack, this.parallelNavigation, book.id, onPop);
+      return;
+    }
     if (PlaybackStore.getInstance().isCurrentBook(book.id)) {
       this.openShelfPlayer(book.id, coverNodeId, onPop);
       return;
@@ -2187,18 +2397,12 @@ export struct FavoritePage {
         return;
       }
     }
-    const history = this.historyMap[book.id];
-    // 没有进度 → 详情页让用户选章节
-    if (!history) {
-      this.navStack.pushPathByName('detail', book.id, onPop);
-      return;
-    }
     // 章节列表尚未加载 → 在线书源主动拉 toc 后恢复进度;否则交给详情页
     if (!book.chapters || book.chapters.length === 0) {
       if (book.bookUrl && book.sourceUrl && !book.id.startsWith('import_')) {
         this.resumeOnlineWithToc(book, history, onPop, coverNodeId);
       } else {
-        this.navStack.pushPathByName('detail', book.id, onPop);
+        openMainBookDetail(this.navStack, this.parallelNavigation, book.id, onPop);
       }
       return;
     }
@@ -2206,7 +2410,7 @@ export struct FavoritePage {
     const idx = this.chapterIdxMap[book.id] ?? await this.readShelfChapterIndex(book, history);
     if (!this.isShelfBookRouteVisible()) return;
     if (idx < 0) {
-      this.navStack.pushPathByName('detail', book.id, onPop);
+      openMainBookDetail(this.navStack, this.parallelNavigation, book.id, onPop);
       return;
     }
     SearchCache.put(book);
@@ -2259,7 +2463,7 @@ export struct FavoritePage {
       const tocItems = await BookSourceService.getBookToc(source, tocUrl, mergedVars, book.title);
       if (tocItems.length === 0) {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.reader_chapter_load_failed') });
-        this.navStack.pushPathByName('detail', book.id, onPop);
+        openMainBookDetail(this.navStack, this.parallelNavigation, book.id, onPop);
         return;
       }
       book.chapters = tocItems.map((item: TocItem, idx: number): Chapter => ({
@@ -2278,7 +2482,7 @@ export struct FavoritePage {
       const idx = DataService.resolveChapterIndex(book, history.chapterId, history.chapterTitle);
       if (idx < 0) {
         // 标题和 id 都定位不回去(章节可能已下架) → 交给详情页让用户选
-        this.navStack.pushPathByName('detail', book.id, onPop);
+        openMainBookDetail(this.navStack, this.parallelNavigation, book.id, onPop);
         return;
       }
       this.chapterIdxMap[book.id] = idx;
@@ -2290,7 +2494,7 @@ export struct FavoritePage {
       try {
         this.getUIContext().getPromptAction().showToast({ message: $r('app.string.reader_chapter_load_failed') });
       } catch (_e2) { /* ignore */ }
-      this.navStack.pushPathByName('detail', book.id, onPop);
+      openMainBookDetail(this.navStack, this.parallelNavigation, book.id, onPop);
     } finally {
       this.resolvingTocId = '';
     }
@@ -2330,7 +2534,7 @@ export struct FavoritePage {
     this.finishShelfDissolve = undefined;
     finish?.();
     this.pendingDissolveIds.clear();
-    this.dissolvingBookIds = new Set();
+    if (this.dissolvingBookIds.size > 0) this.dissolvingBookIds = new Set<string>();
     const dismiss = this.finishDeleteSheetDismiss;
     this.finishDeleteSheetDismiss = undefined;
     dismiss?.();
@@ -2626,7 +2830,7 @@ export struct FavoritePage {
         const detailBookId = this.pendingDetailBookId;
         this.pendingDetailBookId = '';
         if (detailBookId.length > 0 && this.alive) {
-          this.navStack.pushPathByName('detail', detailBookId, (): void => { this.loadFavorites(); });
+          openMainBookDetail(this.navStack, this.parallelNavigation, detailBookId, (): void => { this.loadFavorites(); });
         }
         const pinBookId = this.pendingPinBookId;
         this.pendingPinBookId = '';
@@ -2653,7 +2857,7 @@ export struct FavoritePage {
     return options;
   }
 
-  private bookActionIcon(icon: Resource, color: ResourceColor = $r('sys.color.font_primary')): SymbolGlyphModifier {
+  private bookActionIcon(icon: Resource, color: ResourceColor = AppTheme.TextPrimary): SymbolGlyphModifier {
     const modifier: SymbolGlyphModifier = new SymbolGlyphModifier(icon);
     modifier.fontSize('18vp').fontColor([color]);
     return modifier;
@@ -2793,13 +2997,13 @@ export struct FavoritePage {
                 if (this.shelfBooks.length === this.pendingShelfRemovalIds.size) {
                   Text(this.hiddenShelf ? (this.hiddenShelfUnlocked ? $r('app.string.shelf_hidden_empty') :
                     $r('app.string.shelf_hidden_locked_hint')) : $r('app.string.shelf_empty_hint')).fontSize(AppFont.Body)
-                    .fontColor($r('sys.color.font_secondary'))
+                    .fontColor(AppTheme.TextSecondary)
                     .textAlign(TextAlign.Center)
                 } else {
                   Text($r('app.string.shelf_filter_empty')).fontSize(AppFont.Body)
-                    .fontColor($r('sys.color.font_secondary'))
+                    .fontColor(AppTheme.TextSecondary)
                   Text($r('app.string.shelf_filter_empty_hint')).fontSize(AppFont.Caption)
-                    .fontColor($r('sys.color.font_tertiary'))
+                    .fontColor(AppTheme.TextTertiary)
                 }
               }.width('100%').padding(AppSpace.Lg)
             }.onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => this.reportCollectionContentLayout(size))
@@ -2809,6 +3013,15 @@ export struct FavoritePage {
          .onDidScroll((offset: number, state: ScrollState): void => this.handleShelfScroll(offset, state))
         .onScrollStop((): void => this.finishShelfScroll())
         .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      } else if (this.viewMode === 5) {
+        ShelfTimelineView({ groups: this.timelineGroups,
+          topInset: this.topSafeVp + MINI_TITLE_BAR_HEIGHT + this.shelfSceneGap + this.shelfHeaderHeight() + 6,
+          bottomInset: this.shelfContentEndOffset(), scroller: this.listScroller,
+          bookContent: (book: Book): void => this.buildTimelineBook(book),
+          onGroup: (group: string): void => this.openCollectionGroup(group),
+          onShelfTouch: (active: boolean): void => this.onRecentTouch(active),
+          onContentScroll: (offset: number, state: ScrollState): void => this.handleShelfScroll(offset, state),
+          onScrollStopped: (): void => this.finishShelfScroll() })
       } else if (this.viewMode === 0) {
         // 三列书卡复用 List 的首尾边界，内容不足一屏时回弹后仍停留在安全起点。
         List({ scroller: this.listScroller }) {
@@ -2818,7 +3031,7 @@ export struct FavoritePage {
                 RecordDissolveEffect({ snapshotId: `${this.shelfCoverId(book, false)}-dissolve`,
                   itemHeight: undefined, particleBudget: this.dissolveParticleBudget,
                   lightweight: this.lightweightShelfDelete,
-                  active: this.visible && this.dissolvingBookIds.has(book.id),
+                  active: this.dissolvingBookIds.has(book.id),
                   content: (): void => this.buildBookTile(book),
                   onFinished: (): void => this.completeShelfDissolve(book.id) })
               }
@@ -2855,7 +3068,7 @@ export struct FavoritePage {
                 RecordDissolveEffect({ snapshotId: `${this.shelfCoverId(book, true)}-dissolve`,
                   itemHeight: undefined, particleBudget: this.dissolveParticleBudget,
                   lightweight: this.lightweightShelfDelete,
-                  active: this.visible && this.dissolvingBookIds.has(book.id),
+                  active: this.dissolvingBookIds.has(book.id),
                   content: (): void => this.buildListItem(book),
                   onFinished: (): void => this.completeShelfDissolve(book.id) })
               }
@@ -2883,10 +3096,12 @@ export struct FavoritePage {
         .backgroundColor(Color.Transparent)
       }
     }
+    // 仅合成网格和列表正文，标题栏、筛选栏与浮动播控独立绘制。
+    .renderGroup(this.tabSliding && this.viewMode < 3 && this.shelfResultCount > 0 && !this.loading && !this.removingBook)
     .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 }).tag('page-type-swipe')
       .onActionEnd((event: GestureEvent): void => this.handleShelfTypeSwipe(event)))
     .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult =>
-      info.tag === 'page-type-swipe' && (this.viewMode === 3 || GeneralSettings.current.swipeSwitchTabs) ?
+      info.tag === 'page-type-swipe' && (this.viewMode === 3 || this.viewMode === 5 || GeneralSettings.current.swipeSwitchTabs) ?
         GestureJudgeResult.REJECT : GestureJudgeResult.CONTINUE)
     .width('100%')
     .height('100%')
@@ -2917,12 +3132,12 @@ export struct FavoritePage {
             active: this.shelfActive, loading: this.loading,
             night: AppAppearance.current.darkMode,
             topInset: this.topSafeVp + 8, bottomInset: this.shelfFloatingBottomInset(),
-            onBook: (book: Book): void => this.handleBookTap(book, ''),
+            onBook: (book: Book, rect?: OneShotRect): void => this.handleBookTap(book, '', rect),
             onGroup: (id: string): void => this.selectShelfGroup(id),
             onShelfTouch: (touching: boolean): void => this.onRecentTouch(touching)
           })
           Row() {
-            this.buildViewChooser()
+            this.buildShelfToolsButton()
           }.margin({ top: this.topSafeVp + 12, right: 12 })
         }.width('100%').height('100%').backgroundColor(AppAppearance.current.darkMode ? '#040509' : '#DEF3F8')
       } else {
@@ -2956,10 +3171,10 @@ export struct FavoritePage {
               },
               contentStyle: {
                 titleStyle: {
-                  mainTitleColor: $r('sys.color.font_primary')
+                  mainTitleColor: AppTheme.TextPrimary
                 },
                 menuStyle: {
-                  iconColor: $r('sys.color.icon_primary')
+                  iconColor: AppTheme.IconPrimary
                 }
               }
             },
@@ -2969,10 +3184,10 @@ export struct FavoritePage {
               },
               contentStyle: {
                 titleStyle: {
-                  mainTitleColor: $r('sys.color.font_primary')
+                  mainTitleColor: AppTheme.TextPrimary
                 },
                 menuStyle: {
-                  iconColor: $r('sys.color.icon_primary')
+                  iconColor: AppTheme.IconPrimary
                 }
               }
             },
@@ -3084,12 +3299,12 @@ export struct FavoritePage {
     Column({ space: 0 }) {
       Column({ space: 8 }) {
         Text($r('app.string.shelf_updates_title'))
-          .fontSize(26).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+          .fontSize(26).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
         Text($r('app.string.shelf_update_daily_hint'))
-          .fontSize(13).fontColor($r('sys.color.font_secondary'))
+          .fontSize(13).fontColor(AppTheme.TextSecondary)
         if (this.updateReport.checkedAt > 0) {
           Text($r('app.string.shelf_update_time', new Date(this.updateReport.checkedAt).toLocaleString()))
-            .fontSize(11).fontColor($r('sys.color.font_tertiary'))
+            .fontSize(11).fontColor(AppTheme.TextTertiary)
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
       .padding({ left: 24, right: 52, top: 12, bottom: 22 })
@@ -3099,7 +3314,7 @@ export struct FavoritePage {
           .fontSize(14).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
         Blank()
         Text($r('app.string.shelf_update_checked_count', this.updateReport.checkedCount))
-          .fontSize(12).fontColor($r('sys.color.font_secondary'))
+          .fontSize(12).fontColor(AppTheme.TextSecondary)
       }.width('100%').padding({ left: 24, right: 24, bottom: 12 })
 
       if (this.updateReport.entries.length > 0) {
@@ -3110,14 +3325,14 @@ export struct FavoritePage {
                 PhysicalBookCover({ url: item.cover, title: item.title, imgWidth: 52 })
                 Column({ space: 7 }) {
                   Text(item.title).fontSize(16).fontWeight(FontWeight.Medium)
-                    .fontColor($r('sys.color.font_primary')).maxLines(2)
+                    .fontColor(AppTheme.TextPrimary).maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text(item.latestChapter || $r('app.string.shelf_update_new_content'))
-                    .fontSize(12).fontColor($r('sys.color.font_secondary')).maxLines(1)
+                    .fontSize(12).fontColor(AppTheme.TextSecondary).maxLines(1)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                   Text(item.isText ? $r('app.string.shelf_update_text_total', item.oldCount, item.newCount) :
                     $r('app.string.shelf_update_audio_total', item.oldCount, item.newCount))
-                    .fontSize(11).fontColor($r('sys.color.font_tertiary'))
+                    .fontSize(11).fontColor(AppTheme.TextTertiary)
                 }.layoutWeight(1).alignItems(HorizontalAlign.Start)
                 Text(item.isText ? $r('app.string.shelf_update_text_delta', item.newCount - item.oldCount) :
                   $r('app.string.shelf_update_audio_delta', item.newCount - item.oldCount))
@@ -3139,21 +3354,21 @@ export struct FavoritePage {
           if (this.checkingUpdates) {
             InfinityLoadingIndicator({ indicatorSize: 36 })
           } else {
-            SymbolGlyph($r('sys.symbol.book')).fontSize(36).fontColor([$r('sys.color.font_tertiary')])
+            SymbolGlyph($r('sys.symbol.book')).fontSize(36).fontColor([AppTheme.TextTertiary])
           }
           Text(this.checkingUpdates ? $r('app.string.shelf_update_checking') :
             this.updateReport.checkedAt > 0 ? $r('app.string.shelf_update_no_new') :
               $r('app.string.shelf_update_no_record'))
-            .fontSize(16).fontColor($r('sys.color.font_secondary'))
+            .fontSize(16).fontColor(AppTheme.TextSecondary)
           Text($r('app.string.shelf_update_empty_hint'))
-            .fontSize(12).fontColor($r('sys.color.font_tertiary')).textAlign(TextAlign.Center)
+            .fontSize(12).fontColor(AppTheme.TextTertiary).textAlign(TextAlign.Center)
         }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center).padding(24)
       }
 
       Column({ space: 12 }) {
         if (this.updateReport.failedCount > 0) {
           Text($r('app.string.shelf_update_failed_count', this.updateReport.failedCount))
-            .fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+            .fontSize(12).fontColor(AppTheme.TextSecondary).width('100%')
         }
         Button(this.checkingUpdates ? $r('app.string.shelf_update_checking') : $r('app.string.shelf_update_check_now'),
           { type: ButtonType.Capsule })
@@ -3175,8 +3390,8 @@ export struct FavoritePage {
     }
     .width(26).height(26)
     .borderRadius(AppRadius.Pill)
-    .backgroundColor(this.selectedBookIds.has(book.id) ? AppColor.Brand : $r('sys.color.comp_background_primary'))
-    .border({ width: 1.5, color: this.selectedBookIds.has(book.id) ? AppColor.Brand : $r('sys.color.font_tertiary') })
+    .backgroundColor(this.selectedBookIds.has(book.id) ? AppColor.Brand : AppTheme.Surface)
+    .border({ width: 1.5, color: this.selectedBookIds.has(book.id) ? AppColor.Brand : AppTheme.TextTertiary })
     .animation({ duration: AppMotion.Fast, curve: AppCurve.Standard })
     .hitTestBehavior(HitTestMode.None)
   }
@@ -3202,10 +3417,10 @@ export struct FavoritePage {
   buildBatchDeleteSheet() {
     Column({ space: AppSpace.Md }) {
       Text($r('app.string.shelf_batch_title', this.selectedBookIds.size))
-        .fontSize(AppFont.Title).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
+        .fontSize(AppFont.Title).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
         .width('100%')
       Text($r('app.string.shelf_batch_description'))
-        .fontSize(AppFont.Body).fontColor($r('sys.color.font_secondary')).width('100%')
+        .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary).width('100%')
       if (this.shelfGroup && this.shelfGroup !== BookPresentation.UNGROUPED) {
         Row({ space: AppSpace.Sm }) {
           Checkbox({ name: 'shelfRemoveFromGroup' }).select(this.deleteGroupOnly).selectedColor(AppColor.Brand)
@@ -3213,7 +3428,7 @@ export struct FavoritePage {
               this.deleteGroupOnly = checked;
               if (checked) this.deleteLocalFiles = false;
             })
-          Text($r('app.string.shelf_remove_from_group')).layoutWeight(1).fontColor($r('sys.color.font_primary'))
+          Text($r('app.string.shelf_remove_from_group')).layoutWeight(1).fontColor(AppTheme.TextPrimary)
         }.width('100%')
       }
       Row({ space: AppSpace.Sm }) {
@@ -3224,9 +3439,9 @@ export struct FavoritePage {
           .accessibilityText($r('app.string.shelf_batch_delete_files'))
         Column({ space: 4 }) {
           Text($r('app.string.shelf_batch_delete_files'))
-            .fontSize(AppFont.Body).fontColor($r('sys.color.font_primary')).width('100%')
+            .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary).width('100%')
           Text($r('app.string.shelf_batch_files_hint'))
-            .fontSize(AppFont.Caption).fontColor($r('sys.color.font_secondary')).width('100%')
+            .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary).width('100%')
         }.layoutWeight(1)
         .onClick((): void => { if (!this.removingBook) { this.deleteLocalFiles = !this.deleteLocalFiles; if (this.deleteLocalFiles) this.deleteGroupOnly = false; } })
       }.width('100%').padding(AppSpace.Sm)
@@ -3272,107 +3487,44 @@ export struct FavoritePage {
     if (this.collectionGroup !== undefined) {
       this.buildCollectionTitleBar()
     } else {
-    Row({ space: 4 }) {
-      Text(this.isManaging ? $r('app.string.shelf_selected_count', this.selectedBookIds.size) :
-        $r('app.string.shelf_title'))
-        .id('shelf-title')
-        .gesture(LongPressGesture({ repeat: false, duration: 800 }).onAction((): void => this.openHiddenShelf()))
-        .accessibilityDescription($r('app.string.shelf_hidden_open_hint'))
-        .fontSize(26).fontWeight(FontWeight.Bold).fontColor($r('sys.color.font_primary'))
-        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-      // 字形的视觉中心略高于行盒，按钮组上移 2vp 与标题对齐。
       Row({ space: 4 }) {
-        // 仅收起态按钮与 Search 配对；展开态保留独立收起入口，不占用共享 ID。
-        Stack() {
-          if (!this.showShelfSearch) {
-            ImmersiveCircleButton({
-              diameter: 36, iconSize: 22, useMaterial: false,
-              icon: $r('sys.symbol.magnifyingglass'),
-              label: $r('app.string.shelf_search_expand'),
-              themeButtonRole: this.shelfKeyword.trim().length > 0 ?
-                ThemeButtonRole.ShelfSearchActive : ThemeButtonRole.ShelfSearch,
-              iconColor: this.shelfKeyword.trim().length > 0 ? AppColor.Brand : $r('sys.color.icon_primary'),
-              onPress: (): void => this.toggleShelfSearch()
-            })
-            .geometryTransition(SHELF_SEARCH_GEOMETRY_ID)
-            .transition(TransitionEffect.OPACITY)
-            .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
-            .accessibilityText($r('app.string.shelf_search_expand'))
-          } else {
-            ImmersiveCircleButton({
-              diameter: 36, iconSize: 22, useMaterial: false,
-              icon: $r('sys.symbol.magnifyingglass'),
-              label: $r('app.string.shelf_search_collapse'),
-              themeButtonRole: ThemeButtonRole.ShelfSearchActive,
-              iconColor: AppColor.Brand,
-              onPress: (): void => this.toggleShelfSearch()
-            })
-            .transition(TransitionEffect.OPACITY)
-            .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
-            .accessibilityText($r('app.string.shelf_search_collapse'))
-          }
-        }.id('shelf-search-toggle').width(36).height(36).clip(false)
-        if (this.viewMode === 3) {
-          ImmersiveCircleButton({
-            icon: this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
-              $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down'),
-            label: this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
-              $r('app.string.collection_overview_hide') : $r('app.string.collection_overview_show'),
-            themeButtonRole: this.shelfDisplaySettings.shelfCollectionOverviewVisible ?
-              ThemeButtonRole.ShelfOverviewCollapse : ThemeButtonRole.ShelfOverviewExpand,
-            diameter: 36, iconSize: 20, useMaterial: false,
-            onPress: (): void => this.toggleCollectionOverview()
-          }).id('shelf-collection-overview-toggle')
-        }
-        if (this.viewMode !== 3) {
-          ImmersiveCircleButton({ icon: $r('sys.symbol.funnel'), label: $r('app.string.shelf_status_filter'),
-            themeButtonRole: ThemeButtonRole.ShelfFilter,
-            diameter: 36, iconSize: 22, useMaterial: false,
-            onPress: (): void => this.showStatusFilter() })
-            .enabled(!this.removingBook && !this.showBatchDelete)
-            .bindMenu(this.statusFilterMenuVisible, this.buildStatusFilterMenu, this.shelfMenuOptions((): void => {
-              this.statusFilterMenuVisible = false;
-            }))
-          if (!this.isManaging) {
-            ImmersiveCircleButton({ icon: $r('sys.symbol.folder'), label: $r('app.string.shelf_group_filter'),
-              themeButtonRole: this.shelfGroup ? ThemeButtonRole.ShelfGroupActive : ThemeButtonRole.ShelfGroup,
-              diameter: 36, iconSize: 22, useMaterial: false,
-              iconColor: this.shelfGroup ? AppColor.Brand : $r('sys.color.icon_primary'),
-              onPress: (): void => {
-                this.statusFilterMenuVisible = false;
-                this.groupMenuData.setItems(this.pendingVisibleGroups ?? this.visibleGroupOptions());
-                this.groupMenuVisible = !this.groupMenuVisible;
-              } })
-              .id('shelf-group-button')
-              .priorityGesture(LongPressGesture({ repeat: false }).onAction((): void => this.openGroupManager()))
-              .enabled(!this.removingBook && !this.showBatchDelete)
-              .bindMenu(this.groupMenuVisible, this.buildGroupMenu, this.groupMenuOptions())
-          }
-        } else {
-          ImmersiveCircleButton({ icon: $r('sys.symbol.folder'), label: $r('app.string.shelf_group_manage'),
-            themeButtonRole: ThemeButtonRole.ShelfGroupManage,
-            diameter: 36, iconSize: 22, useMaterial: false, onPress: (): void => this.openGroupManager() })
-            .id('shelf-collection-manage').enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete)
-        }
-        ImmersiveCircleButton({ icon: $r('sys.symbol.doc_text_badge_arrow_up'), label: $r('app.string.profile_local_import'),
-          themeButtonRole: ThemeButtonRole.ShelfImport,
-          diameter: 36, iconSize: 22, useMaterial: false, onPress: (): void => {
-            this.navStack.pushPathByName('import', '');
-          } })
-          .id('shelf-local-import').enabled(!this.isManaging && !this.removingBook)
-        ImmersiveCircleButton({ icon: $r('sys.symbol.arrow_clockwise'), label: $r('app.string.shelf_updates_title'),
-          themeButtonRole: ThemeButtonRole.ShelfUpdates,
-          diameter: 36, iconSize: 22, useMaterial: false,
-          onPress: (): void => { this.showUpdates = true; } })
-          .id('shelf-refresh-button').enabled(!this.isManaging && !this.removingBook)
-        this.buildViewChooser()
-      }.alignItems(VerticalAlign.Center).translate({ y: -2 }).flexShrink(0)
-    }
-    .width('100%').height(MINI_TITLE_BAR_HEIGHT)
-    .alignItems(VerticalAlign.Center)
-    .padding({ left: AppSpace.Md, right: AppSpace.Md })
-    .clip(false)
-    .hitTestBehavior(HitTestMode.Transparent)
+        Text(this.isManaging ? $r('app.string.shelf_selected_count', this.selectedBookIds.size) :
+          $r('app.string.shelf_title'))
+          .id('shelf-title')
+          .gesture(LongPressGesture({ repeat: false, duration: 800 }).onAction((): void => this.openHiddenShelf()))
+          .accessibilityDescription($r('app.string.shelf_hidden_open_hint'))
+          .fontSize(AppTitleBar.TabTitle).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+        Row({ space: AppSpace.Sm }) {
+          Stack() {
+            if (!this.showShelfSearch) {
+              ImmersiveCircleButton({
+                diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+                icon: $r('sys.symbol.magnifyingglass'), label: $r('app.string.shelf_search_expand'),
+                themeButtonRole: this.shelfKeyword.trim().length > 0 ?
+                  ThemeButtonRole.ShelfSearchActive : ThemeButtonRole.ShelfSearch,
+                iconColor: this.shelfKeyword.trim().length > 0 ? AppColor.Brand : AppTheme.IconPrimary,
+                onPress: (): void => this.toggleShelfSearch()
+              })
+                .geometryTransition(SHELF_SEARCH_GEOMETRY_ID).transition(TransitionEffect.OPACITY)
+                .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
+            } else {
+              ImmersiveCircleButton({
+                diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+                icon: $r('sys.symbol.magnifyingglass'), label: $r('app.string.shelf_search_collapse'),
+                themeButtonRole: ThemeButtonRole.ShelfSearchActive, iconColor: AppColor.Brand,
+                onPress: (): void => this.toggleShelfSearch()
+              })
+                .transition(TransitionEffect.OPACITY)
+                .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
+            }
+          }.id('shelf-search-toggle').width(36).height(36).clip(false)
+          this.buildShelfToolsButton()
+        }.alignItems(VerticalAlign.Center).translate({ y: -2 }).flexShrink(0)
+      }.width('100%').height(MINI_TITLE_BAR_HEIGHT)
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: AppSpace.Md, right: AppSpace.Md }).clip(false)
+        .hitTestBehavior(HitTestMode.Transparent)
     }
   }
 
@@ -3389,7 +3541,7 @@ export struct FavoritePage {
           .placeholderFont({ size: AppFont.Body, weight: FontWeight.Regular })
           .textFont({ size: AppFont.Body, weight: FontWeight.Regular })
           .borderRadius(22).clip(true)
-          .backgroundColor($r('sys.color.comp_background_tertiary'))
+          .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
           .geometryTransition(SHELF_SEARCH_GEOMETRY_ID)
           .transition(TransitionEffect.OPACITY)
           .zIndex(2)
@@ -3406,7 +3558,7 @@ export struct FavoritePage {
           itemSelectedFontSize: LengthMetrics.fp(13),
           itemFontWeight: FontWeight.Regular,
           itemSelectedFontWeight: FontWeight.Medium,
-          itemFontColor: ColorMetrics.resourceColor($r('sys.color.font_secondary')),
+          itemFontColor: ColorMetrics.resourceColor(AppTheme.TextSecondary),
           itemSelectedFontColor: ColorMetrics.resourceColor(HomeTheme.Accent),
           itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.shelf_filter_selected_background')),
           itemBorderRadius: LengthMetrics.vp(17),
@@ -3492,6 +3644,35 @@ export struct FavoritePage {
   }
 
   @Builder
+  buildTimelineBook(book: Book) {
+    RecordDissolveEffect({ snapshotId: `${this.shelfCoverId(book, false)}-dissolve`,
+      itemHeight: undefined, particleBudget: this.dissolveParticleBudget,
+      lightweight: this.lightweightShelfDelete,
+      active: this.dissolvingBookIds.has(book.id),
+      content: (): void => this.buildTimelineBookCard(book),
+      onFinished: (): void => this.completeShelfDissolve(book.id) })
+      .onVisibleAreaChange([0], (_visible: boolean, ratio: number): void => this.markShelfBookVisible(book.id, ratio))
+  }
+
+  @Builder
+  buildTimelineBookCard(book: Book) {
+    Stack() {
+      ShelfTimelineBook({ book: book, coverId: this.shelfCoverId(book, false),
+        showImage: !this.isMissingCachedBook(book),
+        selected: this.isManaging && this.selectedBookIds.has(book.id),
+        coverHidden: this.sourceCoverState.hiddenSourceId === this.shelfCoverId(book, false) ||
+          (this.playerTransition.active && this.playerTransition.sourceNodeId === this.shelfCoverId(book, false)),
+        overlayContent: (): void => this.buildTileCoverOverlay(book) })
+        .bindContextMenu(this.bookActions(book), ResponseType.LongPress, this.bookMenuOptions())
+        .onTouch((event: TouchEvent): void => this.handleShelfTouch(book.id, event))
+        .onClick((): void => {
+          if (!this.showBookActions && !this.resolvingTocId) this.handleBookTap(book, this.shelfCoverId(book, false));
+        })
+    }.width(74)
+      .bindContextMenu(this.bookActions(book), ResponseType.RightClick, this.bookMenuOptions())
+  }
+
+  @Builder
   buildBookTile(book: Book) {
     Stack() {
     Column({ space: AppSpace.Xs }) {
@@ -3510,14 +3691,14 @@ export struct FavoritePage {
 
       Text(book.title)
         .fontSize(AppFont.Body)
-        .fontColor($r('sys.color.font_primary'))
+        .fontColor(AppTheme.TextPrimary)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
         .copyOption(CopyOptions.None)
       Text(this.getProgressText(book))
         .fontSize(AppFont.Caption)
-        .fontColor($r('sys.color.font_tertiary'))
+        .fontColor(AppTheme.TextTertiary)
         .maxLines(1)
         .width('100%')
         .copyOption(CopyOptions.None)
@@ -3613,7 +3794,7 @@ export struct FavoritePage {
             Row({ space: 6 }) {
               Text(book.title)
                 .fontSize(AppFont.BodyL)
-                .fontColor($r('sys.color.font_primary'))
+                .fontColor(AppTheme.TextPrimary)
                 .fontWeight(FontWeight.Medium)
                 .maxLines(2)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -3631,7 +3812,7 @@ export struct FavoritePage {
             if (this.shelfMetadataText(book.author).length > 0) {
               Text(this.shelfMetadataText(book.author))
                 .fontSize(AppFont.Body)
-                .fontColor($r('sys.color.font_secondary'))
+                .fontColor(AppTheme.TextSecondary)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .width('100%')
@@ -3640,7 +3821,7 @@ export struct FavoritePage {
               this.shelfMetadataText(book.narrator).length > 0) {
               Text($r('app.string.shelf_narrator', this.shelfMetadataText(book.narrator)))
                 .fontSize(AppFont.Caption)
-                .fontColor($r('sys.color.font_secondary'))
+                .fontColor(AppTheme.TextSecondary)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .width('100%')
@@ -3648,14 +3829,14 @@ export struct FavoritePage {
             if (this.shelfLatestText(book).length > 0) {
               Text(this.shelfLatestText(book))
                 .fontSize(AppFont.Caption)
-                .fontColor($r('sys.color.font_tertiary'))
+                .fontColor(AppTheme.TextTertiary)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .width('100%')
             }
             Text(this.shelfProgressText(book))
               .fontSize(AppFont.Caption)
-              .fontColor($r('sys.color.font_secondary'))
+              .fontColor(AppTheme.TextSecondary)
               .maxLines(1)
               .textOverflow({ overflow: TextOverflow.Ellipsis })
               .width('100%')
@@ -3670,7 +3851,7 @@ export struct FavoritePage {
         if (this.shelfMetadataText(book.intro).length > 0) {
           Text(this.shelfMetadataText(book.intro))
             .fontSize(AppFont.Body)
-            .fontColor($r('sys.color.font_secondary'))
+            .fontColor(AppTheme.TextSecondary)
             .lineSpacing(LengthMetrics.vp(4))
             .maxLines(2)
             .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -3734,12 +3915,12 @@ export struct FavoritePage {
       if (this.shelfMetadataText(book.wordCount).length > 0) {
         Text(this.shelfMetadataText(book.wordCount))
           .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
+          .fontColor(AppTheme.TextSecondary)
           .maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .constraintSize({ maxWidth: '100%' })
           .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-          .backgroundColor($r('sys.color.comp_background_tertiary'))
+          .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
           .borderRadius(AppRadius.Pill)
       }
     }

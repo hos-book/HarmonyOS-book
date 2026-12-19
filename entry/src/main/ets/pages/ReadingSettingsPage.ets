@@ -14,6 +14,7 @@ export struct ReadingSettingsPage {
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Local ready: boolean = false;
   @Local loading: boolean = false;
   @Local failed: boolean = false;
@@ -91,6 +92,15 @@ export struct ReadingSettingsPage {
               Text($r('app.string.reading_display_settings')).fontSize(AppFont.Caption)
                 .fontColor(AppTheme.TextSecondary).width('100%').padding({ left: 4, top: 8 })
               Row({ space: 12 }) {
+                Text($r('app.string.web_article_profile_entry')).fontSize(AppFont.BodyL)
+                  .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+                SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
+              }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 })
+                .constraintSize({ minHeight: 52 }).borderRadius(14)
+                .backgroundColor(SecondaryPageTheme.surface()).border({ width: 0.5, color: AppTheme.Divider })
+                .id('reading-web-article')
+                .onClick((): void => { this.navStack.pushPathByName('webArticle', ''); })
+              Row({ space: 12 }) {
                 Text($r('app.string.reader_font_management')).fontSize(AppFont.BodyL)
                   .fontColor(AppTheme.TextPrimary).layoutWeight(1)
                 SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextSecondary])
@@ -136,10 +146,11 @@ export struct ReadingSettingsPage {
             SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(24).fontColor([AppTheme.TextPrimary])
           }.width(40).height(40).backgroundColor(Color.Transparent)
             .accessibilityText($r('app.string.common_back')).onClick((): void => { this.navStack.pop(); })
+            .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
           Text($r('app.string.reading_settings_title')).fontSize(AppFont.Title)
             .fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
-        }.width('100%').padding({ left: AppSpace.Sm, right: AppSpace.Md,
-          top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm, bottom: AppSpace.Sm })
+        }.width('100%').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md,
+          top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm, bottom: AppSpace.Sm })
       }
     }.width('100%').height('100%').backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])

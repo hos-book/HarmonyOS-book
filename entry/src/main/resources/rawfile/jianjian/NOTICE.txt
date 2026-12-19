@@ -21,11 +21,18 @@ License: MIT. Full text: LICENSE.rive.txt.
 Bundled files: rive.js and rive.wasm.
 companion.js and index.html are the application's local ArkUI integration.
 
-Retained Live2D materials for future development:
+Live2D materials:
 Artwork adapted from the original Jianting illustration, authored with PSD2Live 3.6.7.
 Jianjian.model3.json, Jianjian.moc3 and Jianjian.png are retained as source assets.
 Mochi2D 0.24.1 (MIT): https://github.com/WaifuCave/Mochi2D
 mochi.js bundles src/lib/view.ts as JianjianRuntime and fflate 0.8.3 (MIT).
+ArkWeb adaptation: load premultiplied textures with native WebGL mipmap
+generation (exact: false, mipmaps: true) to keep source and render target separate.
+The model color shader uses a -0.5 mip level bias to retain fine lines at small sizes.
 fflate source: https://github.com/101arrowz/fflate
 Full license text: LICENSE.mochi.txt and LICENSE.fflate.txt.
-The active companion uses the Rive Sleepy Cat integration described above.
+The selectable Crimson Librarian uses the project illustration, PSD2Live rig,
+expressions, motions and physics in crimson.zip, rendered locally by Mochi2D.
+The packaged atlas includes the preview's forehead and fringe treatment.
+librarian-brows.js draws the animated brows using the moving fringe mesh.
+The avatar selector and companion retain Sleepy Cat as the default.

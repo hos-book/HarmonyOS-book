@@ -22,7 +22,6 @@ export struct ImmersiveSummaryTag {
   @Param icon: Resource = $r('sys.symbol.clock');
   @Param label: ResourceStr = '';
   @Param value: ResourceStr = '';
-  @Param neutralText: boolean = false;
   @Param compact: boolean = false;
   @Param compactIcon: Resource | null = null;
 
@@ -65,7 +64,7 @@ export struct ImmersiveSummaryTag {
         Span(' ')
       }
       Span(this.value).fontWeight(this.compactIcon !== null ? FontWeight.Medium : FontWeight.Regular)
-    }.fontSize(13).fontColor(this.compactIcon !== null ? AppColor.Brand : $r('sys.color.font_secondary'))
+    }.fontSize(13).fontColor(this.compactIcon !== null ? AppColor.Brand : AppTheme.TextSecondary)
       .lineHeight(22).maxLines(1)
       .translate({ y: this.compactIcon !== null ? -2 : -1 })
   }
@@ -96,9 +95,9 @@ export struct ImmersiveSummaryTag {
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no-hide-descendants')
       } else {
         Row().width('100%').height('100%')
-          .backgroundColor($r('sys.color.comp_background_primary'))
+          .backgroundColor(AppTheme.Surface)
           .backgroundBlurStyle(BlurStyle.COMPONENT_THIN)
-          .border({ width: 0.5, color: $r('sys.color.comp_divider'), radius: this.measuredHeight / 2 })
+          .border({ width: 0.5, color: AppTheme.Divider, radius: this.measuredHeight / 2 })
           .borderRadius(this.measuredHeight / 2)
           .clip(true)
           .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
@@ -109,9 +108,9 @@ export struct ImmersiveSummaryTag {
         Row({ space: 4 }) {
           SymbolGlyph(this.icon).fontSize(12).fontColor([AppColor.Brand])
           Text() {
-            Span(this.label).fontColor(this.neutralText ? $r('sys.color.font_secondary') : AppTheme.TextSecondary)
+            Span(this.label).fontColor(AppTheme.TextSecondary)
             Span(' ')
-            Span(this.value).fontSize(12).fontColor(this.neutralText ? $r('sys.color.font_primary') : AppTheme.TextPrimary).fontWeight(FontWeight.Medium)
+            Span(this.value).fontSize(12).fontColor(AppTheme.TextPrimary).fontWeight(FontWeight.Medium)
           }.fontSize(12).maxLines(1)
         }.width('100%').padding({ left: 10, right: 10 })
       }

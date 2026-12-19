@@ -3,12 +3,11 @@ import { InfinityLoadingIndicator } from './InfinityLoadingIndicator';
 import { emitter } from '@kit.BasicServicesKit';
 import { curves } from '@kit.ArkUI';
 import { Book, Chapter } from '../model/Book';
-import { ChapterListItem, ChapterBadge, mapChapterBadge } from './ChapterListItem';
+import { ChapterListItem, ChapterBadge, ChapterDownloadLabel } from './ChapterListItem';
 import { ChapterSegmentGrid } from './ChapterSegmentGrid';
 import { ChapterLoadingSkeleton } from './ChapterLoadingSkeleton';
 import { AppColor, AppFont, AppRadius, AppSpace, AppMotion, AppCurve } from '../theme/Theme';
 import { DownloadService, EVT_DOWNLOAD_UPDATED, DownloadUpdatePayload } from '../service/DownloadService';
-import { DownloadChapterRecord } from '../service/DownloadStore';
 import { PreferenceService } from '../service/PreferenceService';
 import { ReadingSessionService } from '../service/ReadingSessionService';
 
@@ -40,7 +39,7 @@ export struct ChapterSheet {
   @Local segmentMode: boolean = false;
   @Local descending: boolean = false;
   @Local displayed: Chapter[] = [];
-  @Local offsetFromCurrent: number = 0;
+  @Local farFromCurrent: boolean = false;
   /** 下载状态变化的重渲染哨兵：每次事件 +1，方法里读它建立依赖。 */
   @Local downloadTick: number = 0;
   private listScroller: Scroller = new Scroller();
@@ -77,7 +76,7 @@ export struct ChapterSheet {
   @Monitor('currentId')
   private onCurrentChanged(): void {
     this.refreshReadChapters();
-    this.offsetFromCurrent = 0;
+    this.farFromCurrent = false;
     this.scrollToCurrentChapter();
   }
 
@@ -104,10 +103,10 @@ export struct ChapterSheet {
     return this.book?.chapters ?? [];
   }
 
-  private currentIndex(): number {
-    const list = this.chapters();
-    if (list.length === 0 || this.currentId.length === 0) return -1;
-    return list.findIndex((chapter: Chapter): boolean => chapter.id === this.currentId);
+  @Computed
+  private get currentDisplayIndex(): number {
+    if (this.currentId.length === 0 || this.query.trim().length > 0) return -1;
+    return this.displayed.findIndex((chapter: Chapter): boolean => chapter.id === this.currentId);
   }
 
   /** 过滤 + 排序后的展示数组；每次返回新引用，让 Repeat 重算每行的角标与进度。 */
@@ -135,7 +134,7 @@ export struct ChapterSheet {
 
   private toggleLayout(): void {
     this.segmentMode = !this.segmentMode;
-    this.offsetFromCurrent = 0;
+    this.farFromCurrent = false;
     if (!this.segmentMode) this.scrollToCurrentChapter();
   }
 
@@ -157,7 +156,7 @@ export struct ChapterSheet {
     this.positionTimer = setTimeout((): void => {
       this.positionTimer = -1;
       if (this.segmentMode || this.query.trim().length > 0) return;
-      const idx = this.displayed.findIndex((chapter: Chapter): boolean => chapter.id === this.currentId);
+      const idx = this.currentDisplayIndex;
       if (idx < 0) return;
       try {
         this.listScroller.scrollToIndex(idx, false, ScrollAlign.CENTER);
@@ -166,40 +165,24 @@ export struct ChapterSheet {
   }
 
   private shouldShowJumpButton(): boolean {
-    return this.query.trim().length === 0 && this.currentIndex() >= 0 &&
-      (this.book?.contentType === 'comic' || Math.abs(this.offsetFromCurrent) > 200);
+    return this.currentDisplayIndex >= 0 && (this.book?.contentType === 'comic' || this.farFromCurrent);
   }
 
-  private chapterRecord(chapter: Chapter): DownloadChapterRecord | null {
-    if (this.downloadTick < 0) return null;
+  private downloadLabel(chapter: Chapter): ChapterDownloadLabel {
+    const label = new ChapterDownloadLabel();
     const bookId = this.book?.id;
-    if (!bookId) return null;
-    return DownloadService.getInstance().getChapterStatus(bookId, chapter);
-  }
-
-  private chapterDuration(chapter: Chapter): number {
-    if (chapter.duration > 0) return chapter.duration;
-    return this.chapterRecord(chapter)?.durationSec ?? 0;
-  }
-
-  private isDownloaded(chapter: Chapter): boolean {
-    return this.chapterRecord(chapter)?.status === 'completed';
-  }
-
-  private isDownloading(chapter: Chapter): boolean {
-    const status = this.chapterRecord(chapter)?.status;
-    return status === 'pending' || status === 'resolving' || status === 'downloading';
-  }
-
-  private isDownloadFailed(chapter: Chapter): boolean {
-    return this.chapterRecord(chapter)?.status === 'failed';
-  }
-
-  private formatDuration(seconds: number): string {
-    if (seconds <= 0) return '';
-    const m = Math.floor(seconds / 60);
-    const s = seconds % 60;
-    return `${m < 10 ? '0' : ''}${m}:${s < 10 ? '0' : ''}${s}`;
+    if (!bookId || this.isReadingBook() || this.downloadTick < 0) return label;
+    const record = DownloadService.getInstance().getChapterStatus(bookId, chapter);
+    const status = record?.status;
+    if (record && status === 'completed') {
+      label.badge = ChapterBadge.Downloaded;
+      if (record.bytes > 0) label.bytesText = this.formatBytes(record.bytes);
+    } else if (status === 'pending' || status === 'resolving' || status === 'downloading') {
+      label.badge = ChapterBadge.Downloading;
+    } else if (status === 'failed') {
+      label.badge = ChapterBadge.Failed;
+    }
+    return label;
   }
 
   private formatBytes(bytes: number): string {
@@ -250,17 +233,10 @@ export struct ChapterSheet {
       isTextBook: this.isReadingBook(),
       isPlaying: ri.item.id === this.currentId,
       isRead: this.readChapterIds.has(ri.item.id),
-      durationText: this.isReadingBook() ? ''
-        : (this.chapterDuration(ri.item) > 0 ? this.formatDuration(this.chapterDuration(ri.item)) : ''),
-      bytesText: this.isReadingBook() ? ''
-        : (this.isDownloaded(ri.item) && (this.chapterRecord(ri.item)?.bytes ?? 0) > 0
-          ? this.formatBytes(this.chapterRecord(ri.item)?.bytes ?? 0)
-          : ''),
+      download: this.downloadLabel(ri.item),
       progressText: this.isReadingBook() ? ''
         : (ri.item.id === this.currentId ? this.currentProgressText : ''),
       horizontalInset: AppSpace.Lg,
-      badge: this.isReadingBook() ? ChapterBadge.None
-        : mapChapterBadge(this.isDownloaded(ri.item), this.isDownloading(ri.item), this.isDownloadFailed(ri.item)),
       onTap: (): void => this.onSelect(ri.item)
     })
   }
@@ -368,9 +344,10 @@ export struct ChapterSheet {
               .animation({ duration: AppMotion.Base, curve: AppCurve.Decelerate })
           )
           .onScrollIndex((firstIndex: number, lastIndex: number): void => {
-            const idx = this.displayed.findIndex((chapter: Chapter): boolean => chapter.id === this.currentId);
+            const idx = this.currentDisplayIndex;
             if (idx < 0) return;
-            this.offsetFromCurrent = ((firstIndex + lastIndex) / 2 - idx) * 64;
+            const far = Math.abs((firstIndex + lastIndex) / 2 - idx) * 64 > 200;
+            if (far !== this.farFromCurrent) this.farFromCurrent = far;
           })
         }
       }
@@ -393,7 +370,7 @@ export struct ChapterSheet {
         .shadow({ radius: 12, color: '#33000000', offsetY: 4 })
         .margin({ right: AppSpace.Lg, bottom: AppSpace.Lg })
         .onClick((): void => {
-          this.offsetFromCurrent = 0;
+          this.farFromCurrent = false;
           this.scrollToCurrentChapter();
         })
         .transition(TransitionEffect.OPACITY

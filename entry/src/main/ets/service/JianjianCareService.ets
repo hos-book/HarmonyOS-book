@@ -1,5 +1,26 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
+import { GeneralSettings } from '../model/GeneralSettings';
+
+/** 阅读页实例内，按实际展示的章节和末页给出短提示。 */
+export class JianjianReadingCare {
+  private chapter: number = -1;
+  private finished: boolean = false;
+
+  message(chapter: number, lastPage: boolean): Resource | undefined {
+    const opening = this.chapter < 0;
+    const changed = this.chapter !== chapter;
+    this.chapter = chapter;
+    const librarian = GeneralSettings.current.jianjianLibrarian;
+    if (opening) return librarian ? $r('app.string.jianjian_start_lib') : $r('app.string.jianjian_start_cat');
+    if (lastPage && !this.finished) {
+      this.finished = true;
+      return librarian ? $r('app.string.jianjian_end_lib') : $r('app.string.jianjian_end_cat');
+    }
+    if (changed) return librarian ? $r('app.string.jianjian_chapter_lib') : $r('app.string.jianjian_chapter_cat');
+    return undefined;
+  }
+}
 
 /** On-device scheduling only; never wakes the app, sends requests or pauses playback. */
 export class JianjianCareService {

@@ -6,6 +6,7 @@ import { NativeSourceCrypto } from './upstream/core/nativesource/NativeSourceCry
 import { digestHashHex } from './upstream/core/http/DigestHash';
 import { SourceEngineHost } from './upstream/core/host/SourceEngineHost';
 import { sourceTagPairs, sourceDocumentIndex } from 'libhsda_core.so';
+import { LightTocAnchors } from './LightTocAnchors';
 
 interface ParseInput {
   kind: string;
@@ -29,8 +30,8 @@ export class LightNativePureParser {
       allowSynchronousQuickJs: false, evaluate: async () => { throw new Error('脚本必须通过有界脚本执行器'); } } });
     const request = JSON.parse(input) as ParseInput;
     if (!request || typeof request.rule !== 'string') throw new Error('解析请求无效');
-    AnalyzeRule.elementTagScanner = sourceTagPairs;
-    AnalyzeRule.elementDocumentScanner = sourceDocumentIndex;
+    AnalyzeRule.elementTagScanner = (html, tag) => Array.from(new Int32Array(sourceTagPairs(html, tag)));
+    AnalyzeRule.elementDocumentScanner = html => Array.from(new Int32Array(sourceDocumentIndex(html)));
     const select = (content: string, rule: string, baseUrl: string, list: boolean): string[] => {
       const analyzer = new AnalyzeRule(content, baseUrl);
       if (list) return analyzer.getStringList(rule);
@@ -47,10 +48,20 @@ export class LightNativePureParser {
       if (expression.requiresScript(request.rule, request.template)) throw new Error('脚本必须通过有界脚本执行器');
       result = request.template ? expression.render(request.rule, scope) : expression.evaluate(request.rule, scope);
     } else if (request.kind === 'selectBatch') {
-      result = (request.contents || []).map(content => {
-        const shared = new AnalyzeRule(content, request.baseUrl || '');
+      const names = Object.keys(request.rules || {});
+      const contents = request.contents || [];
+      const anchors = LightTocAnchors.select(contents, contents.length, request.rules?.title || '', request.rules?.url || '');
+      result = contents.map((content, index) => {
+        const anchor = anchors?.read(index);
         const fields: Record<string, NativeValue> = {};
-        for (const name of Object.keys(request.rules || {})) {
+        if (anchor) {
+          fields.title = {value:anchor.title, error:'', failed:false};
+          fields.url = {value:anchor.url, error:'', failed:false};
+          if (names.length === 2) return fields;
+        }
+        const shared = new AnalyzeRule(content, request.baseUrl || '');
+        for (const name of names) {
+          if (anchor && (name === 'title' || name === 'url')) continue;
           try {
             const value = new AnalyzeRule(content, request.baseUrl || '').reuseElementSpansFrom(shared)
               .getString(request.rules![name]);

@@ -28,6 +28,8 @@ export class GeneralSettings {
   }
   @Trace adaptiveHandedness: boolean = true;
   @Trace swipeSwitchTabs: boolean = true;
+  @Trace followSystemRotation: boolean = true;
+  @Trace hideBottomBarOnScroll: boolean = false;
   @Trace rankingScrollFeedback: boolean = true;
   /** -1 关闭，0 永久显示，正数为暂停后自动隐藏的分钟数。 */
   @Trace miniPlayerHideMinutes: number = 0;
@@ -35,4 +37,8 @@ export class GeneralSettings {
   @Trace selectionMenuHidden: string = '';
   @Trace jianjianCompanionEnabled: boolean = false;
   @Trace jianjianNightCareEnabled: boolean = true;
+  @Trace jianjianLibrarian: boolean = false;
+  @Trace jianjianGoalMinutes: number = 30;
+  @Trace jianjianBond: number = 0;
+  @Trace jianjianCheckIn: string = '';
 }

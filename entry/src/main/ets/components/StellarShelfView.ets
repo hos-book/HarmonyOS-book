@@ -6,8 +6,10 @@ import { TextReadingPosition } from '../model/TextReading';
 import { CoverLoader } from '../service/CoverLoader';
 import { PlayHistoryItem } from '../service/PreferenceService';
 import { AppLocale } from '../utils/AppLocale';
+import { OneShotCoverState, OneShotRect, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
 
 const STELLAR_ORIGIN: string = 'https://stellar.local.invalid/';
+const STELLAR_VIEW: string = 'stellar-shelf-web';
 const STELLAR_FILES: Record<string, string> = {
   'index.html': 'text/html', 'shelf.css': 'text/css', 'space.js': 'text/javascript',
   'shelf.js': 'text/javascript', 'sky.png': 'image/png', 'stock.png': 'image/png'
@@ -27,7 +29,8 @@ export struct StellarShelfView {
   @Param night: boolean = false;
   @Param active: boolean = false;
   @Param loading: boolean = false;
-  @Event onBook: (book: Book) => void = () => {};
+  @Event onBook: (book: Book, rect?: OneShotRect) => void = () => {};
+  @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
   @Event onGroup: (id: string) => void = () => {};
   @Event onShelfTouch: (active: boolean) => void = () => {};
   private controller: webview.WebviewController = new webview.WebviewController();
@@ -96,6 +99,11 @@ export struct StellarShelfView {
     if (this.ready) this.send(`setActive(${this.active})`);
   }
 
+  @Monitor('coverState.hiddenSourceId')
+  private updateCoverVisibility(): void {
+    if (this.ready) this.send(`hideCover(${this.coverState.hiddenSourceId === OneShotTransitionIds.STELLAR_COVER})`);
+  }
+
   private bookRow(book: Book): StellarRow {
     const audio = book.contentType !== 'text' && book.contentType !== 'comic';
     const index = (audio ? this.chapterIndexes[book.id] : this.textProgress.get(book.id)?.resourceIndex) ?? -1;
@@ -132,12 +140,24 @@ export struct StellarShelfView {
   private handleNavigation(url: string): boolean {
     if (url === STELLAR_ORIGIN + 'index.html') return false;
     if (url.startsWith(STELLAR_ORIGIN + 'open/')) {
-      const book = this.books.get(decodeURIComponent(url.substring(STELLAR_ORIGIN.length + 5)));
-      if (book) this.onBook(book);
+      const parts = url.substring(STELLAR_ORIGIN.length + 5).split('/');
+      const book = this.books.get(decodeURIComponent(parts[0]));
+      if (book) this.onBook(book, this.coverRect(parts));
     } else if (url.startsWith(STELLAR_ORIGIN + 'group/')) {
       this.onGroup(decodeURIComponent(url.substring(STELLAR_ORIGIN.length + 6)));
     }
     return true;
+  }
+
+  private coverRect(parts: string[]): OneShotRect | undefined {
+    const view = OneShotRect.measure(this.getUIContext(), STELLAR_VIEW);
+    if (!view) return undefined;
+    const rect = new OneShotRect();
+    rect.leftPx = view.leftPx + Number(parts[1]) * view.widthPx;
+    rect.topPx = view.topPx + Number(parts[2]) * view.heightPx;
+    rect.widthPx = Number(parts[3]) * view.widthPx;
+    rect.heightPx = Number(parts[4]) * view.heightPx;
+    return rect;
   }
 
   private async loadCover(response: WebResourceResponse, book: Book): Promise<void> {
@@ -180,6 +200,7 @@ export struct StellarShelfView {
 
   build() {
     Web({ src: STELLAR_ORIGIN + 'index.html', controller: this.controller, incognitoMode: true })
+      .id(STELLAR_VIEW)
       .width('100%').height('100%').backgroundColor(this.night ? '#040509' : '#DEF3F8')
       .javaScriptAccess(true).fileAccess(false).domStorageAccess(false).databaseAccess(false)
       .onlineImageAccess(true).mixedMode(MixedMode.None).zoomAccess(false)

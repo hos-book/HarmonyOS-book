@@ -157,7 +157,9 @@ fn normalize_local(input: &[u16]) -> Vec<u16> {
     }
     let start = output.iter().position(|&c| !js_space(c)).unwrap_or(output.len());
     let end = output.iter().rposition(|&c| !js_space(c)).map_or(start, |n| n + 1);
-    output[start..end].to_vec()
+    output.copy_within(start..end, 0);
+    output.truncate(end - start);
+    output
 }
 
 pub fn html_encode(input: &[u16]) -> Vec<u16> {
@@ -252,7 +254,9 @@ pub fn html_decode_bounded(input: &[u16], mut running: impl FnMut() -> bool) -> 
 }
 
 pub fn search_offsets(text: &[u16], keyword: &[u16], limit: usize) -> Vec<u32> {
-    search_prepared(text, keyword, &search_prefix(keyword), limit)
+    let mut offsets = Vec::new();
+    search_prepared(text, keyword, &search_prefix(keyword), limit, |at| offsets.push(at));
+    offsets
 }
 
 fn search_prefix(keyword: &[u16]) -> Vec<usize> {
@@ -266,29 +270,28 @@ fn search_prefix(keyword: &[u16]) -> Vec<usize> {
     prefix
 }
 
-fn search_prepared(text: &[u16], keyword: &[u16], prefix: &[usize], limit: usize) -> Vec<u32> {
-    let mut offsets = Vec::new();
-    if keyword.is_empty() || limit == 0 { return offsets; }
+fn search_prepared(text: &[u16], keyword: &[u16], prefix: &[usize], mut limit: usize, mut emit: impl FnMut(u32)) {
+    if keyword.is_empty() || limit == 0 { return; }
     let mut matched = 0;
     for (index, &c) in text.iter().enumerate() {
         while matched > 0 && c != keyword[matched] { matched = prefix[matched - 1]; }
         if c == keyword[matched] { matched += 1; }
         if matched == keyword.len() {
-            offsets.push((index + 1 - keyword.len()) as u32);
-            if offsets.len() == limit { break; }
+            emit((index + 1 - keyword.len()) as u32);
+            limit -= 1;
+            if limit == 0 { break; }
             matched = prefix[matched - 1];
         }
     }
-    offsets
 }
 
 pub fn search_batch(texts: &[&[u16]], keyword: &[u16], limit: usize) -> Vec<u32> {
     let prefix = search_prefix(keyword);
     let mut result = Vec::new();
     for (chapter, text) in texts.iter().enumerate() {
-        for offset in search_prepared(text, keyword, &prefix, limit - result.len() / 2) {
+        search_prepared(text, keyword, &prefix, limit - result.len() / 2, |offset| {
             result.extend_from_slice(&[chapter as u32, offset]);
-        }
+        });
         if result.len() / 2 >= limit { break; }
     }
     result

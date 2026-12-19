@@ -1,5 +1,43 @@
 {
   "string": [
+    { "name": "jianjian_librarian_style", "value": "You are Jianjian, a warm, playful librarian. Talk naturally as a reading companion, occasionally using book metaphors." },
+    { "name": "jianjian_cat_style", "value": "You are Jianjian, a story-loving cat. Be light and friendly, with an occasional feline aside. Keep book explanations clear and precise." },
+    { "name": "jianjian_cat_name", "value": "Kitten" },
+    { "name": "jianjian_librarian_name", "value": "Crimson Librarian" },
+    { "name": "jianjian_choose", "value": "Choose a companion" },
+    { "name": "jianjian_pet", "value": "Pet" },
+    { "name": "jianjian_poke", "value": "Poke" },
+    { "name": "jianjian_read", "value": "Read" },
+    { "name": "jianjian_paw", "value": "High five" },
+    { "name": "jianjian_cat_pet", "value": "Purr… a little closer to my ears." },
+    { "name": "jianjian_cat_poke", "value": "Meow? That tickles my whiskers!" },
+    { "name": "jianjian_cat_paw", "value": "High five! Let’s read together." },
+    { "name": "jianjian_lib_pet", "value": "My hair’s all tousled… One more pat?" },
+    { "name": "jianjian_lib_poke", "value": "You caught me smiling." },
+    { "name": "jianjian_lib_read", "value": "I saved our place. Let’s read on." },
+    { "name": "jianjian_pout", "value": "Hey, my cheeks are turning into buns!" },
+    { "name": "jianjian_bond", "value": "Bond %1$d" },
+    { "name": "jianjian_check_in", "value": "Check in +5" },
+    { "name": "jianjian_checked", "value": "Checked in" },
+    { "name": "jianjian_mood_soft", "value": "Relaxed" },
+    { "name": "jianjian_mood_shy", "value": "Shy" },
+    { "name": "jianjian_mood_happy", "value": "Happy" },
+    { "name": "jianjian_mood_pout", "value": "Pouting" },
+    { "name": "jianjian_mood_read", "value": "Focused" },
+    { "name": "jianjian_goal", "value": "Daily goal" },
+    { "name": "jianjian_minutes", "value": "%1$d min" },
+    { "name": "jianjian_goal_progress", "value": "Today: %1$d of %2$d min" },
+    { "name": "jianjian_goal_hit", "value": "Goal reached! Here’s a golden bookmark." },
+    { "name": "jianjian_stats_link", "value": "Activity" },
+    { "name": "jianjian_week_total", "value": "Week: %1$d min · Total: %2$d min" },
+    { "name": "jianjian_recent", "value": "Recent books" },
+    { "name": "jianjian_start_lib", "value": "Jianjian: Let’s settle in with a book." },
+    { "name": "jianjian_start_cat", "value": "Jianjian: Meow, save me a seat!" },
+    { "name": "jianjian_chapter_lib", "value": "Jianjian: What twists await in this chapter?" },
+    { "name": "jianjian_chapter_cat", "value": "Jianjian: Meow, a new chapter!" },
+    { "name": "jianjian_end_lib", "value": "Jianjian: The last page! What will stay with you?" },
+    { "name": "jianjian_end_cat", "value": "Jianjian: We finished it! High five." },
+    { "name": "jianjian_long_read", "value": "Jianjian: 45 minutes of reading! Give your eyes a little break." },
     { "name": "jianjian_ai_thinking", "value": "Thinking effort" },
     { "name": "jianjian_ai_thinking_off", "value": "Off" },
     { "name": "jianjian_ai_thinking_low", "value": "Low" },
@@ -13,11 +51,11 @@
     { "name": "jianjian_ai_preset_custom", "value": "Custom" },
     {
       "name": "jianjian_settings_title",
-      "value": "Jianjian settings"
+      "value": "Jianjian"
     },
     {
       "name": "jianjian_settings_desc",
-      "value": "Manage companionship and night care. AI settings and prompts depend on the active reading plugins."
+      "value": "Choose a character and tap to interact. Each interaction adds 1 bond point, daily check-in adds 5, and every 10 minutes of reading or listening adds 1."
     },
     {
       "name": "jianjian_name",

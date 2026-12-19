@@ -1,7 +1,9 @@
 import { common } from '@kit.AbilityKit';
 import { preferences } from '@kit.ArkData';
-import { util } from '@kit.ArkTS';
-import { ReaderBookmark, ReaderReplaceRule, ReaderTextDocument, ReaderToolsSnapshot } from '../../model/ReaderTools';
+import { util, taskpool } from '@kit.ArkTS';
+import { renderLiterals } from './RustTextWorker';
+import { ReaderBookmark, ReaderReplaceRule, ReaderTextDocument, ReaderToolsSnapshot,
+  ReaderReplacementResult } from '../../model/ReaderTools';
 
 class ReaderDocumentCache {
   bookId: string = '';
@@ -191,50 +193,67 @@ export class ReaderToolsService {
     const cached = ReaderToolsService.cache.find((item): boolean => item.bookId === bookId &&
       item.raw === raw && item.revision === revision);
     if (!previewRules && cached) return cached.document;
-    // 正则在已有有界任务沙箱中执行；失败返回原文，绝不写回正文缓存。
-    const runtime = await import('../rulesource/LocalRuleQuickJsRuntime');
-    const request = new runtime.LocalRuleQuickJsRequest();
-    request.timeoutMs = 1000;
-    request.sourceUrl = 'reader-replace';
-    request.script = `(() => {
-      let text = ${JSON.stringify(raw)};
-      const rules = ${JSON.stringify(rules)};
-      const stages = [];
-      for (const rule of rules) {
-        const edits = [];
-        const re = rule.isRegex ? new RegExp(rule.pattern, 'g') : null;
-        let output = '', base = 0;
-        const parts = text.split(/(\\uFFF9[^\\uFFF9\\uFFFB\\n]{1,1024}\\uFFFB)/g);
-        for (const part of parts) {
-          if (part.charAt(0) === '\\uFFF9') { output += part; base += part.length; continue; }
-          let cursor = 0, from = 0, match;
-          if (re) re.lastIndex = 0;
-          while (re ? (match = re.exec(part)) !== null : (from = part.indexOf(rule.pattern, cursor)) >= 0) {
-            if (re) from = match.index;
-            const matched = re ? match[0] : rule.pattern;
-            const replacement = re ? rule.replacement.replace(/\\$(\\$|&|[0-9]{1,2})/g, (_, key) =>
-              key === '$' ? '$' : key === '&' ? matched : (match[Number(key)] ?? '')) : rule.replacement;
-            edits.push({ start: base + from, end: base + from + matched.length, length: replacement.length });
-            output += part.substring(cursor, from) + replacement;
-            cursor = from + matched.length;
-            if (edits.length > 50000 || output.length > 2097152) throw new Error('limit');
-            if (re && matched.length === 0) { re.lastIndex = from + 1; if (from === part.length) break; }
-          }
-          output += part.substring(cursor); base += part.length;
-          if (output.length > 2097152) throw new Error('limit');
-        }
-        text = output;
-        if (edits.length) stages.push({ edits });
-      }
-      return JSON.stringify({ content: text, stages });
-    })()`;
-    const result = await runtime.LocalRuleQuickJsRuntime.execute(request);
-    if (!result.success || result.value.length > 8 * 1024 * 1024) { original.failed = true; return original; }
     try {
-      const parsed: ReaderTextDocument = JSON.parse(result.value);
       const document = ReaderTextDocument.original(raw);
-      document.content = parsed.content;
-      document.stages = parsed.stages;
+      if (rules.every((rule: ReaderReplaceRule): boolean => !rule.isRegex)) {
+        const pairs: string[] = [];
+        for (const rule of rules) pairs.push(rule.pattern, rule.replacement);
+        const result = await taskpool.execute(renderLiterals, pairs, raw);
+        if (!Array.isArray(result)) throw new Error('reader_replace');
+        const content: Object = result[0];
+        const buffer: Object = result[1];
+        if (typeof content !== 'string' || !(buffer instanceof ArrayBuffer)) throw new Error('reader_replace');
+        document.content = content;
+        const rows = new Uint32Array(buffer);
+        for (let i = 0; i < rows.length;) {
+          const end = i + 1 + rows[i] * 4;
+          document.stages.push(rows.subarray(i + 1, end));
+          i = end;
+        }
+      } else {
+        const runtime = await import('../rulesource/LocalRuleQuickJsRuntime');
+        const request = new runtime.LocalRuleQuickJsRequest();
+        request.timeoutMs = 1000;
+        request.sourceUrl = 'reader-replace';
+        request.script = `(() => {
+          let text = ${JSON.stringify(raw)};
+          const rules = ${JSON.stringify(rules)};
+          const stages = [];
+          for (const rule of rules) {
+            const edits = [];
+            const re = rule.isRegex ? new RegExp(rule.pattern, 'g') : null;
+            let output = '', base = 0;
+            const parts = text.split(/(\\uFFF9[^\\uFFF9\\uFFFB\\n]{1,1024}\\uFFFB)/g);
+            for (const part of parts) {
+              if (part.charAt(0) === '\\uFFF9') { output += part; base += part.length; continue; }
+              let cursor = 0, from = 0, match;
+              if (re) re.lastIndex = 0;
+              while (re ? (match = re.exec(part)) !== null : (from = part.indexOf(rule.pattern, cursor)) >= 0) {
+                if (re) from = match.index;
+                const matched = re ? match[0] : rule.pattern;
+                const replacement = re ? rule.replacement.replace(/\\$(\\$|&|[0-9]{1,2})/g, (_, key) =>
+                  key === '$' ? '$' : key === '&' ? matched : (match[Number(key)] ?? '')) : rule.replacement;
+                const display = output.length + from - cursor;
+                edits.push(base + from, base + from + matched.length, display, display + replacement.length);
+                output += part.substring(cursor, from) + replacement;
+                cursor = from + matched.length;
+                if (edits.length > 200000 || output.length > 2097152) throw new Error('limit');
+                if (re && matched.length === 0) { re.lastIndex = from + 1; if (from === part.length) break; }
+              }
+              output += part.substring(cursor); base += part.length;
+              if (output.length > 2097152) throw new Error('limit');
+            }
+            text = output;
+            if (edits.length) stages.push(edits);
+          }
+          return JSON.stringify({ content: text, stages });
+        })()`;
+        const result = await runtime.LocalRuleQuickJsRuntime.execute(request);
+        if (!result.success || result.value.length > 8 * 1024 * 1024) { original.failed = true; return original; }
+        const parsed: ReaderReplacementResult = JSON.parse(result.value);
+        document.content = parsed.content;
+        for (const stage of parsed.stages) document.stages.push(new Uint32Array(stage));
+      }
       if (!previewRules && revision === ReaderToolsService.revision) {
         const entry = new ReaderDocumentCache();
         entry.bookId = bookId; entry.raw = raw; entry.revision = revision; entry.document = document;

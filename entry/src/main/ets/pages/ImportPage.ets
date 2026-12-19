@@ -51,6 +51,7 @@ class ImportFileDataSource implements IDataSource {
 @ComponentV2
 export struct ImportPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Param importFileUri: string = '';
   @Param importFileType: string = '';
   @Local epubMode: EpubImportMode = 'auto';
@@ -601,9 +602,9 @@ export struct ImportPage {
             .fontColor([AppTheme.TextPrimary])
         }.width(40).height(40).backgroundColor(Color.Transparent)
           .enabled(!this.importing).onClick((): void => { this.navStack.pop(); })
+          .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
         Text($r('app.string.profile_local_import'))
           .fontSize(AppFont.Title).fontColor(AppTheme.TextPrimary).fontWeight(FontWeight.Bold)
-          .layoutWeight(1)
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.exclamationmark_circle')).fontSize(22)
             .fontColor([AppTheme.TextSecondary])
@@ -612,8 +613,8 @@ export struct ImportPage {
             $r('app.string.import_help_expand'))
           .onClick((): void => { this.showImportHelp = !this.showImportHelp; })
       }.width('100%')
-        .padding({ top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
-          left: AppSpace.Sm, right: AppSpace.Md, bottom: AppSpace.Sm })
+        .constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm,
+          left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md, bottom: AppSpace.Sm })
 
       Stack({ alignContent: Alignment.BottomEnd }) {
         List() {

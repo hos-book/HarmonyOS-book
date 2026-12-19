@@ -38,6 +38,12 @@ export class ThemeBundles {
     const dark = ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId), document, directory, true);
     light.custom = !builtIn;
     dark.custom = !builtIn;
+    if (builtIn && document.id === 'winter-fleece') {
+      const covers: string[] = ['cloud', 'snow', 'star', 'books', 'cocoa', 'music']
+        .map((scene: string): string => 'file://' + directory + '/assets/lamb-' + scene + '.webp');
+      light.visual.cover.illustrations = covers;
+      dark.visual.cover.illustrations = covers;
+    }
     ThemeBundles.customLight.set(document.id, light);
     ThemeBundles.customDark.set(document.id, dark);
     AppAppearance.current.themeRevision++;

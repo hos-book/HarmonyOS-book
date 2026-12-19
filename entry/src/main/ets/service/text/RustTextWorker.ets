@@ -1,4 +1,9 @@
-import { transformText, transformHtmlBounded, searchBatchOffsets } from 'libhsda_core.so';
+import { transformText, transformHtmlBounded, searchBatchOffsets, replaceReaderLiterals } from 'libhsda_core.so';
+
+@Concurrent
+export function renderLiterals(rules: string[], text: string): (string | ArrayBuffer)[] {
+  return replaceReaderLiterals(rules, text);
+}
 
 export function runBoundedHtmlCodec(kind: string, input: string, remainingMs: number): string {
   const text: string = JSON.parse(input);

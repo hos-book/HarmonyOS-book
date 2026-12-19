@@ -54,20 +54,25 @@ export class ThemePackageService {
 
   static async ready(): Promise<void> { await ThemePackageService.loading; }
 
-  private static async load(context: common.Context): Promise<void> {
-    ThemePackageService.root = context.filesDir + '/themes';
-    const christmasDir: string = context.filesDir + '/builtin-christmas-merry';
-    if (!await fileIo.access(christmasDir)) {
-      const archive: string = context.cacheDir + '/christmas.zip';
-      const bytes: Uint8Array = await context.resourceManager.getRawFileContent('christmas.jttheme');
+  private static async loadBuiltIn(context: common.Context, id: string, folder: string): Promise<void> {
+    const directory: string = context.filesDir + '/' + folder;
+    if (!await fileIo.access(directory)) {
+      const archive: string = context.cacheDir + '/' + id + '.zip';
+      const bytes: Uint8Array = await context.resourceManager.getRawFileContent(id + '.jttheme');
       await ThemePackageService.write(archive, ThemePackageService.buffer(bytes));
-      await fileIo.mkdir(christmasDir, true);
-      await zlib.decompressFile(archive, christmasDir);
+      await fileIo.mkdir(directory, true);
+      await zlib.decompressFile(archive, directory);
       await fileIo.unlink(archive);
     }
-    const christmas: ThemeDocument = JSON.parse(await fileIo.readText(christmasDir + '/theme.json'));
-    christmas.id = 'christmas';
-    ThemeBundles.register(ThemeDocument.copy(christmas), christmasDir, true);
+    const document: ThemeDocument = JSON.parse(await fileIo.readText(directory + '/theme.json'));
+    document.id = id;
+    ThemeBundles.register(ThemeDocument.copy(document), directory, true);
+  }
+
+  private static async load(context: common.Context): Promise<void> {
+    ThemePackageService.root = context.filesDir + '/themes';
+    await ThemePackageService.loadBuiltIn(context, 'christmas', 'builtin-christmas-merry');
+    await ThemePackageService.loadBuiltIn(context, 'winter-fleece', 'builtin-winter-fleece-account');
     if (!await fileIo.access(ThemePackageService.root)) await fileIo.mkdir(ThemePackageService.root, true);
     for (const name of await fileIo.listFile(ThemePackageService.root)) {
       const directory: string = ThemePackageService.root + '/' + name;
@@ -167,6 +172,15 @@ export class ThemePackageService {
     if (visual.colors.detailTop !== undefined) tokens.push(new ThemeToken('color.detailTop', ThemePackageService.color(manager, visual.colors.detailTop)));
     if (visual.colors.detailMid !== undefined) tokens.push(new ThemeToken('color.detailMid', ThemePackageService.color(manager, visual.colors.detailMid)));
     if (visual.colors.detailBottom !== undefined) tokens.push(new ThemeToken('color.detailBottom', ThemePackageService.color(manager, visual.colors.detailBottom)));
+    const timeline = visual.timeline;
+    if (timeline.lineColor !== undefined) tokens.push(new ThemeToken('timeline.lineColor', ThemePackageService.color(manager, timeline.lineColor)));
+    if (timeline.nodeColor !== undefined) tokens.push(new ThemeToken('timeline.nodeColor', ThemePackageService.color(manager, timeline.nodeColor)));
+    if (timeline.titleColor !== undefined) tokens.push(new ThemeToken('timeline.titleColor', ThemePackageService.color(manager, timeline.titleColor)));
+    if (timeline.countColor !== undefined) tokens.push(new ThemeToken('timeline.countColor', ThemePackageService.color(manager, timeline.countColor)));
+    if (timeline.moreColor !== undefined) tokens.push(new ThemeToken('timeline.moreColor', ThemePackageService.color(manager, timeline.moreColor)));
+    if (timeline.bookTitleColor !== undefined) tokens.push(new ThemeToken('timeline.bookTitleColor', ThemePackageService.color(manager, timeline.bookTitleColor)));
+    if (timeline.authorColor !== undefined) tokens.push(new ThemeToken('timeline.authorColor', ThemePackageService.color(manager, timeline.authorColor)));
+    if (timeline.summaryColor !== undefined) tokens.push(new ThemeToken('timeline.summaryColor', ThemePackageService.color(manager, timeline.summaryColor)));
     const folder = visual.folder;
     if (folder.backColor !== undefined) tokens.push(new ThemeToken('folder.backColor', ThemePackageService.color(manager, folder.backColor)));
     if (folder.frontTopColor !== undefined) tokens.push(new ThemeToken('folder.frontTopColor', ThemePackageService.color(manager, folder.frontTopColor)));

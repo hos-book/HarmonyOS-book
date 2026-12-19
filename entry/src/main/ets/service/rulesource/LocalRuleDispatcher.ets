@@ -91,13 +91,10 @@ export class LocalRuleDispatcher {
   }
 
   static async getBookToc(source: LocalRuleSource, tocUrl: string,
-    variables: Record<string, string> = {},
-    onBatch?: (items: TocItem[]) => void, request?: LightSourceRequest): Promise<TocItem[]> {
+    variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<TocItem[]> {
     if (request?.isCancelled()) return [];
     LocalRuleDispatcher.requireSource(source);
-    const items = await LightSourceBridge.toc(source, tocUrl, variables, request);
-    if (onBatch !== undefined) onBatch(items);
-    return items;
+    return LightSourceBridge.toc(source, tocUrl, variables, request);
   }
 
   static async resolveContent(source: LocalRuleSource, chapterUrl: string,

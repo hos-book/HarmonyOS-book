@@ -18,6 +18,7 @@ import { ThemePackageService } from '../service/ThemePackageService';
 @ComponentV2
 export struct MembershipPage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Param initialTab: number = 0;
 
   @Local showMembership: boolean = false;
@@ -152,6 +153,7 @@ export struct MembershipPage {
           SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(24).fontColor([AppTheme.TextPrimary])
         }.width(40).height(40).backgroundColor(Color.Transparent)
         .accessibilityText($r('app.string.app_icon_back')).onClick(() => this.navStack.pop())
+          .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
         Text($r('app.string.membership_title')).fontSize(AppFont.Title).fontWeight(FontWeight.Bold)
           .fontColor(AppTheme.TextPrimary).layoutWeight(1).maxLines(1)
           .minFontSize(AppFont.BodyL).maxFontSize(AppFont.Title)
@@ -178,8 +180,8 @@ export struct MembershipPage {
             .accessibilityText($r('app.string.theme_editor_import'))
             .enabled(!this.importing).onClick((): void => { this.importTheme(); })
         }
-      }.width('100%').padding({ top: WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
-        left: AppSpace.Sm, right: AppSpace.Md, bottom: AppSpace.Sm })
+      }.width('100%').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm,
+        left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md, bottom: AppSpace.Sm })
         .id('theme-frosted-title-bar')
     }
   }

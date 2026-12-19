@@ -18,25 +18,39 @@ export struct LocalBookCover {
   @Param textLayoutWidth: number | undefined = undefined;
   @Local measuredWidth: number = 100;
 
+  @Computed
+  get topCaption(): boolean {
+    return CoverTheme.resolve(this.themeBundleId).illustrations.length > 0;
+  }
+
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      Image(CoverTheme.localPlaceholder(this.themeBundleId))
+      Image(CoverTheme.localPlaceholder(this.themeBundleId, this.title))
         .syncLoad(this.eagerLoad)
         .width('100%').height('100%').objectFit(ImageFit.Fill).draggable(false)
         .borderRadius(this.radius).clip(true)
       Column() {
-        Blank().height('22%')
+        if (this.topCaption) {
+          Row().height('3%')
+        } else {
+          Blank().height('22%')
+        }
         Text(this.title)
-          .fontSize(Math.min(28, (this.textLayoutWidth ?? this.measuredWidth) * 0.125))
+          .fontSize(Math.min(28, (this.textLayoutWidth ?? this.measuredWidth) * (this.topCaption ? 0.105 : 0.125)))
           .fontWeight(FontWeight.Bold).fontColor(CoverTheme.titleColor(true, this.themeBundleId))
-          .maxLines(3).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .textAlign(TextAlign.Center).width('72%').height('32%')
+          .maxLines(this.topCaption ? 2 : 3).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.Center).width(this.topCaption ? '88%' : '72%').height(this.topCaption ? '20%' : '32%')
           .copyOption(CopyOptions.None).draggable(false)
-        Blank().height('12%')
+        if (this.topCaption) {
+          Row().height('1%')
+        } else {
+          Blank().height('12%')
+        }
         Text(this.author)
           .fontSize(Math.min(18, (this.textLayoutWidth ?? this.measuredWidth) * 0.085))
-          .fontColor(CoverTheme.authorColor(this.themeBundleId)).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .textAlign(TextAlign.Center).width('68%').height('14%')
+          .fontColor(CoverTheme.authorColor(this.themeBundleId)).maxLines(this.topCaption ? 1 : 2)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .textAlign(TextAlign.Center).width('68%').height(this.topCaption ? '9%' : '14%')
           .backgroundColor(this.author.length > 0 ? CoverTheme.authorBackground(this.themeBundleId) : Color.Transparent)
           .borderRadius(4)
           .copyOption(CopyOptions.None).draggable(false)

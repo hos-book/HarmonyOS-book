@@ -6,7 +6,7 @@ import './style.css';
 
 const strings = new Map(resources.string.map(item => [item.name, item.value]));
 const t = key => strings.get(key) ?? key;
-const groups = ['basic', 'colors', 'backgrounds', 'tabs', 'buttons', 'folders', 'icons', 'covers', 'player'];
+const groups = ['basic', 'colors', 'backgrounds', 'tabs', 'buttons', 'folders', 'timeline', 'icons', 'covers', 'player'];
 const scenes = ['home', 'shelf', 'record', 'profile', 'player', 'reader'];
 const fields = new Map(schema.fields.map(field => [field.key, field]));
 let assets = new Map();
@@ -55,6 +55,8 @@ function set(key, current) {
   if (current) theme[mode].push({ key, value: current });
   if (key.startsWith('button.')) { buttonPreview = key; scene = buttonScene; }
   if (key.startsWith('folder.')) { scene = 'shelf'; shelfLayout = 'collection'; buttonPreview = ''; }
+  if (key.startsWith('timeline.')) { scene = 'shelf'; shelfLayout = 'timeline'; buttonPreview = ''; }
+  if (key === 'button.shelf.viewTimeline') shelfLayout = 'timeline';
   renderPreview();
   if (key.endsWith('.mode')) renderInspector();
 }
@@ -114,7 +116,9 @@ groups.forEach((group, index) => {
     section = group;
     if (group === 'player') scene = 'player';
     else if (group === 'buttons') scene = buttonScene;
-    else if (group === 'folders') { scene = 'shelf'; shelfLayout = 'collection'; buttonPreview = ''; }
+    else if (group === 'folders' || group === 'timeline') {
+      scene = 'shelf'; shelfLayout = group === 'timeline' ? 'timeline' : 'collection'; buttonPreview = '';
+    }
     renderNavigation(); renderInspector(); renderPreview();
   }, 'nav-item');
   entry.dataset.section = group;
@@ -148,7 +152,7 @@ function previewSelect(label, choices, current, onChange) {
   return wrapper;
 }
 const viewportOption = previewSelect(previewCopy.window, Object.keys(viewports), viewport, current => { viewport = current; });
-const shelfOption = previewSelect(previewCopy.shelfView, ['grid', 'list', 'collection'], shelfLayout, current => { shelfLayout = current; buttonPreview = ''; });
+const shelfOption = previewSelect(previewCopy.shelfView, ['grid', 'list', 'collection', 'timeline'], shelfLayout, current => { shelfLayout = current; buttonPreview = ''; });
 const barOption = previewSelect(previewCopy.barLayout, ['stacked', 'inline'], barLayout, current => { barLayout = current; });
 const miniOption = node('label', 'preview-option preview-toggle');
 const miniInput = node('input'); miniInput.type = 'checkbox'; miniInput.checked = miniPlayer;
@@ -197,9 +201,10 @@ function renderInspector() {
   if (section === 'basic') renderBasic(body);
   else {
     if (section === 'folders') body.append(node('p', 'button-hint', t('theme_editor_folders_hint')));
+    if (section === 'timeline') body.append(node('p', 'button-hint', t('theme_editor_timeline_hint')));
     if (section === 'buttons') {
       const select = node('select');
-      ['shelf', 'record'].forEach(item => {
+      ['shelf', 'record', 'profile'].forEach(item => {
         const option = node('option', '', t(`theme_editor_${item}`));
         option.value = item; select.append(option);
       });
@@ -258,10 +263,10 @@ function renderField(field) {
     const picker = node('input', 'color-picker'); picker.type = 'color';
     const current = value(field.key); picker.value = current.length === 9 ? `#${current.slice(3)}` : current || '#000000';
     input = node('input', 'hex-input'); input.value = current; input.spellcheck = false;
-    if (field.section === 'folders') input.placeholder = t('theme_editor_inherit');
+    if (field.section === 'folders' || field.section === 'timeline') input.placeholder = t('theme_editor_inherit');
     input.setAttribute('aria-label', t(field.label));
     input.addEventListener('change', () => {
-      if (field.section === 'folders' && input.value === '') { set(field.key, ''); renderInspector(); return; }
+      if ((field.section === 'folders' || field.section === 'timeline') && input.value === '') { set(field.key, ''); renderInspector(); return; }
       if (/^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(input.value)) {
         set(field.key, input.value.toUpperCase()); picker.value = input.value.length === 9 ? `#${input.value.slice(3)}` : input.value;
       } else { input.value = value(field.key); notify(t('theme_editor_invalid_color')); }
@@ -271,7 +276,7 @@ function renderField(field) {
       input.value = `#${alpha}${picker.value.slice(1)}`.toUpperCase(); set(field.key, input.value);
     });
     row.append(picker, input); wrapper.append(row);
-    if (field.section === 'folders') wrapper.append(button(t('theme_editor_inherit'), () => {
+    if (field.section === 'folders' || field.section === 'timeline') wrapper.append(button(t('theme_editor_inherit'), () => {
       set(field.key, ''); renderInspector();
     }, 'text-button'));
   } else if (field.type === 'range') {
@@ -303,7 +308,9 @@ function renderField(field) {
     wrapper.append(imageArea, input);
     if (source) wrapper.append(button(t('theme_editor_clear'), () => { set(field.key, ''); renderInspector(); }, 'text-button'));
     if (field.section === 'buttons') wrapper.append(button(t('theme_editor_button_preview'), () => {
-      buttonPreview = field.key; scene = buttonScene; renderPreview();
+      buttonPreview = field.key; scene = buttonScene;
+      if (field.key === 'button.shelf.viewTimeline') shelfLayout = 'timeline';
+      renderPreview();
     }, 'text-button button-preview'));
   }
   input.id = `input-${field.key}`;
@@ -318,6 +325,8 @@ function focusField(key, colorMode) {
   if (key === 'background.coverBackdrop') backgroundScene = 'common';
   if (key.startsWith('button.')) { buttonScene = key.split('.')[1]; scene = buttonScene; buttonPreview = key; }
   if (key.startsWith('folder.')) { scene = 'shelf'; shelfLayout = 'collection'; buttonPreview = ''; }
+  if (key.startsWith('timeline.')) { scene = 'shelf'; shelfLayout = 'timeline'; buttonPreview = ''; }
+  if (key === 'button.shelf.viewTimeline') shelfLayout = 'timeline';
   renderNavigation(); renderInspector(); renderPreview();
   const selected = document.getElementById(`field-${key}`);
   selected?.scrollIntoView({ block: 'center', behavior: 'smooth' });

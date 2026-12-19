@@ -72,7 +72,11 @@ function makeBook(i) {
   scene.add(object);
   button.onclick = () => {
     if (i !== selected) pick(i);
-    else location.href = 'open/' + encodeURIComponent(book.id);
+    else {
+      const rect = button.querySelector('.cover').getBoundingClientRect();
+      const bounds = [rect.left / w, rect.top / h, rect.width / w, rect.height / h];
+      location.href = 'open/' + encodeURIComponent(book.id) + '/' + bounds.join('/');
+    }
   };
   return {object,button,emphasis: +(i === selected)};
 }
@@ -561,4 +565,9 @@ function setActive(active) {
   cancelAnimationFrame(animation);
   if (active) animation = requestAnimationFrame(frame);
 }
-window.stellar = {configure, layout, setLibrary, setActive, setNight};
+function hideCover(hidden) {
+  const jacket = jackets.get(selected);
+  if (jacket) jacket.button.style.visibility = hidden ? 'hidden' : '';
+}
+
+window.stellar = {configure, layout, setLibrary, setActive, setNight, hideCover};

@@ -33,7 +33,7 @@ const player = new rive.Rive({
 function applyLook() {
   if (!hover || disposed || !state.running) return;
   // Page touches and dragging use the artwork's authored hover response.
-  hover.value = state.dragging || lookX !== 48 || lookY !== 56;
+  hover.value = state.playing || state.dragging || (state.reacting && state.expression !== 3) || lookX !== 48 || lookY !== 56;
 }
 
 function applyState(startedDragging, startedReacting) {
@@ -55,11 +55,17 @@ function applyState(startedDragging, startedReacting) {
 }
 
 window.jianjian = {
-  update(running, reacting, expression, dragging) {
+  update(running, reacting, expression, dragging, playing) {
     const startedDragging = dragging && !state.dragging;
-    const startedReacting = reacting && !state.reacting;
-    state = { running, reacting, expression, dragging };
+    const startedReacting = reacting && (!state.reacting || state.expression !== expression);
+    state = { running, reacting, expression, dragging, playing };
+    const poses = { 10: 'scaleY(.88)', 11: 'rotate(-9deg)', 12: 'rotate(7deg)', 13: 'scale(1.08)',
+      14: 'rotate(-6deg)', 15: 'scaleY(1.08)', 16: 'rotate(4deg)', 17: 'scale(1.08)', 18: 'rotate(8deg)' };
+    canvas.style.transform = reacting ? (poses[expression] || 'none') : 'none';
     applyState(startedDragging, startedReacting);
+  },
+  voice(value) {
+    if (!state.reacting && state.running && state.playing) canvas.style.transform = 'scaleY(' + (1 + value * .065) + ')';
   },
   look(x, y) {
     lookX = x;

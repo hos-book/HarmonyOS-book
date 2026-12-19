@@ -110,6 +110,7 @@ class RuleSourceDataSource implements IDataSource {
 @ComponentV2
 export struct RuleSourcePage {
   @Param navStack: NavPathStack = new NavPathStack();
+  @Param profileRoot: boolean = false;
   @Local externalImports: RuleSourceImportQueue = RuleSourceImportQueue.getInstance();
   private pageAttached: boolean = false;
   private pageVisible: boolean = false;
@@ -1450,6 +1451,7 @@ export struct RuleSourcePage {
           if (visible) this.scheduleRefreshCheck();
           else this.stopRefreshCheck();
         })
+          .visibility(this.profileRoot && this.managementView.length === 0 && !this.isEditMode ? Visibility.None : Visibility.Visible)
     }
   }
 
@@ -1740,10 +1742,10 @@ export struct RuleSourcePage {
         }
       }
       .width('100%')
-      .padding({
-        top: this.safeTop + AppSpace.Xxs,
-        left: AppSpace.Xs,
-        right: AppSpace.Md,
+      .constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({
+        top: (this.profileRoot ? 0 : this.safeTop) + AppSpace.Xxs,
+        left: this.profileRoot ? 20 : AppSpace.Xs,
+        right: this.profileRoot ? 60 : AppSpace.Md,
         bottom: 0
       })
 

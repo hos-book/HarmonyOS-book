@@ -1,3 +1,8 @@
+/** 仅使用固定的本地校验原因，便于正式版区分订单、验签与账号错误。 */
+export class MembershipVerificationError extends Error {
+  constructor(reason: string) { super(reason); }
+}
+
 export class SubscriptionOrder {
   environment: string = '';
   applicationId: string = '';
@@ -48,13 +53,13 @@ export class SubscriptionPolicy {
       payload.applicationId !== SubscriptionPolicy.applicationId ||
       typeof payload.subGroupId !== 'string' || payload.subGroupId.length === 0 ||
       (payload.environment !== 'NORMAL' && !(sandbox && payload.environment === 'SANDBOX'))) {
-      throw new Error('Invalid subscription application or environment');
+      throw new MembershipVerificationError('Invalid subscription application or environment');
     }
     const status = payload.lastSubscriptionStatus;
     if (!status) return undefined;
     if (!['1', '2', '3', '5'].includes(status.status) ||
       !Number.isFinite(status.expiresTime) || status.expiresTime <= 0) {
-      throw new Error('Invalid subscription status');
+      throw new MembershipVerificationError('Invalid subscription status');
     }
     const order = status.lastPurchaseOrder;
     if (!order || !SubscriptionPolicy.knownProduct(order.productId)) return undefined;
@@ -64,7 +69,7 @@ export class SubscriptionPolicy {
       !Number.isFinite(order.purchaseTime) || order.purchaseTime <= 0 || order.purchaseTime > now + 60000 ||
       status.expiresTime <= order.purchaseTime ||
       (order.finishStatus !== undefined && !['1', '2'].includes(order.finishStatus))) {
-      throw new Error('Invalid subscription order');
+      throw new MembershipVerificationError('Invalid subscription order');
     }
     return status;
   }

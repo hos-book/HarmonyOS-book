@@ -1,4 +1,4 @@
-import { AppColor, AppSpace, AppFont, HomeTheme, AppMotion, AppCurve } from '../theme/Theme';
+import { AppTheme, AppColor, AppSpace, AppFont, HomeTheme, AppMotion, AppCurve } from '../theme/Theme';
 import { Book } from '../model/Book';
 import { PlaybackLoadingIndicator } from './PlaybackLoadingIndicator';
 import { CoverImage } from './CoverImage';
@@ -112,10 +112,9 @@ export struct MiniPlayer {
             .width('92%')
             .height('92%')
             .borderRadius(this.collapsed ? 999 : 22)
-            .backgroundColor($r('sys.color.comp_background_tertiary'))
+            .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
             .clip(true)
-            .opacity(this.dragState.active && this.dragState.sourceNodeId === 'mini-player-bar' &&
-              !this.dragState.miniBarRevealed ? 0 : 1)
+            .opacity(this.dragState.active && this.dragState.sourceNodeId === 'mini-player-bar' ? 0 : 1)
           }
           .width(this.collapsed ? '100%' : this.verticalStyle && !this.compactControls ? 32 : 44)
           .height(this.collapsed ? '100%' : this.verticalStyle && !this.compactControls ? 32 : 44)
@@ -132,14 +131,14 @@ export struct MiniPlayer {
             Column({ space: 2 }) {
               Text(this.book.title)
                 .fontSize(this.verticalStyle ? 14 : AppFont.Body)
-                .fontColor($r('sys.color.font_primary'))
+                .fontColor(AppTheme.TextPrimary)
                 .fontWeight(FontWeight.Medium)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
 
               Text(this.chapterTitle || '--')
                 .fontSize(this.verticalStyle ? 11 : AppFont.Caption)
-                .fontColor($r('sys.color.font_secondary'))
+                .fontColor(AppTheme.TextSecondary)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .width('100%')
@@ -158,12 +157,12 @@ export struct MiniPlayer {
                   : $r('sys.symbol.play_round_triangle_fill'))
                   .fontSize(30)
                   .fontWeight(this.playing ? FontWeight.Medium : FontWeight.Normal)
-                  .fontColor([$r('sys.color.font_primary')])
+                  .fontColor([AppTheme.IconPrimary])
                   .symbolEffect(new ReplaceSymbolEffect(EffectScope.WHOLE), this.playing ? 1 : 0)
               } else {
                 SymbolGlyph(this.playing ? $r('sys.symbol.pause_fill') : $r('sys.symbol.play_fill'))
                   .fontSize(24)
-                  .fontColor([$r('sys.color.font_primary')])
+                  .fontColor([AppTheme.IconPrimary])
                   .symbolEffect(new ReplaceSymbolEffect(EffectScope.WHOLE), this.playing ? 1 : 0)
               }
             }.width(this.verticalStyle ? 30 : 24).height(this.verticalStyle ? 30 : 24)
@@ -176,7 +175,7 @@ export struct MiniPlayer {
 
             SymbolGlyph($r('sys.symbol.forward_end_fill'))
               .fontSize(22)
-              .fontColor([$r('sys.color.font_primary')])
+              .fontColor([AppTheme.IconPrimary])
               .hitTestBehavior(HitTestMode.Block)
               .id(this.transitionCopy ? 'player-transition-next' : 'mini-player-next')
               .accessibilityText($r('app.string.tts_next'))
@@ -186,7 +185,7 @@ export struct MiniPlayer {
 
             if (this.verticalStyle) {
               SymbolGlyph($r('sys.symbol.music_note_list'))
-                .fontSize(22).fontColor([$r('sys.color.font_primary')])
+                .fontSize(22).fontColor([AppTheme.IconPrimary])
                 .width(28).height(32).hitTestBehavior(HitTestMode.Block)
                 .id(this.transitionCopy ? 'player-transition-chapters' : 'mini-player-chapters')
                 .accessibilityText($r('app.string.reader_catalog'))
@@ -213,7 +212,7 @@ export struct MiniPlayer {
       })
       .transition(TransitionEffect.IDENTITY)
       .opacity(!this.transitionCopy && this.dragState.active &&
-        this.dragState.sourceNodeId === 'mini-player-bar' && !this.dragState.miniBarRevealed ? 0 : 1)
+        this.dragState.sourceNodeId === 'mini-player-bar' ? 0 : 1)
       // 原生栏保持挂载并接收完整手势，自绘副本只负责呈现。
       .hitTestBehavior(this.transitionCopy ? HitTestMode.None : HitTestMode.Default)
       .onTouch((event: TouchEvent): void => {

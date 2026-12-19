@@ -1,6 +1,105 @@
 {
   "fields": [
     {
+      "key": "timeline.lineColor",
+      "label": "theme_field_timeline_lineColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.nodeColor",
+      "label": "theme_field_timeline_nodeColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.titleColor",
+      "label": "theme_field_timeline_titleColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.countColor",
+      "label": "theme_field_timeline_countColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.moreColor",
+      "label": "theme_field_timeline_moreColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.bookTitleColor",
+      "label": "theme_field_timeline_bookTitleColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.authorColor",
+      "label": "theme_field_timeline_authorColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "timeline.summaryColor",
+      "label": "theme_field_timeline_summaryColor",
+      "section": "timeline",
+      "type": "color",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "button.shelf.viewTimeline",
+      "label": "theme_field_button_shelf_viewTimeline",
+      "section": "buttons",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
       "key": "folder.backImage",
       "label": "theme_field_folder_backImage",
       "section": "folders",
@@ -135,6 +234,17 @@
     {
       "key": "button.shelf.searchActive",
       "label": "theme_field_button_shelf_searchActive",
+      "section": "buttons",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "button.shelf.tools",
+      "label": "theme_field_button_shelf_tools",
       "section": "buttons",
       "type": "image",
       "light": "",
@@ -410,6 +520,17 @@
     {
       "key": "button.record.locked",
       "label": "theme_field_button_record_locked",
+      "section": "buttons",
+      "type": "image",
+      "light": "",
+      "dark": "",
+      "min": 0,
+      "max": 100,
+      "choices": []
+    },
+    {
+      "key": "button.profile.settings",
+      "label": "theme_field_button_profile_settings",
       "section": "buttons",
       "type": "image",
       "light": "",
@@ -1420,17 +1541,6 @@
     {
       "key": "background.profile.layerAccount",
       "label": "theme_field_background_profile_layerAccount",
-      "section": "backgrounds",
-      "type": "image",
-      "light": "",
-      "dark": "",
-      "min": 0,
-      "max": 100,
-      "choices": []
-    },
-    {
-      "key": "background.profile.layerMember",
-      "label": "theme_field_background_profile_layerMember",
       "section": "backgrounds",
       "type": "image",
       "light": "",

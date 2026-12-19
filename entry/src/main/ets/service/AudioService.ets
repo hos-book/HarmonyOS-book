@@ -62,6 +62,19 @@ interface AudioResolveResult {
 export class AudioService {
   private static instance: AudioService | null = null;
   private player: media.AVPlayer | null = null;
+  private readonly meters: Set<(values: number[]) => void> = new Set<(values: number[]) => void>();
+  private readonly reportLevel = (values: number[]): void => {
+    this.meters.forEach((notify: (levels: number[]) => void): void => notify(values));
+  };
+
+  setPlaybackMeter(notify: (values: number[]) => void, enabled: boolean): void {
+    if (enabled) {
+      if (this.meters.size === 0) this.player?.on('amplitudeUpdate', this.reportLevel);
+      this.meters.add(notify);
+    } else if (this.meters.delete(notify) && this.meters.size === 0) {
+      this.player?.off('amplitudeUpdate', this.reportLevel);
+    }
+  }
   private liveSource: boolean = false;
   private liveBufferTimer: number = -1;
   private liveReconnectAttempts: number = 0;
@@ -111,6 +124,7 @@ export class AudioService {
     // 移除事件后异步释放，旧 HLS reset/release 不得阻塞新章节或回写新状态。
     try { player.off('stateChange'); } catch (_e) {}
     try { player.off('timeUpdate'); } catch (_e) {}
+    if (this.meters.size > 0) player.off('amplitudeUpdate', this.reportLevel);
     try { player.off('error'); } catch (_e) {}
     try { player.off('audioInterrupt'); } catch (_e) {}
     try { player.off('bufferingUpdate'); } catch (_e) {}
@@ -448,8 +462,7 @@ export class AudioService {
   }
 
   private async ensurePlayer(): Promise<media.AVPlayer> {
-    await this.loadLoudnessPreferences();
-    await this.loadSleepPreferences();
+    await Promise.all([this.loadLoudnessPreferences(), this.loadSleepPreferences()]);
     if (this.player) {
       return this.player;
     }
@@ -727,6 +740,7 @@ export class AudioService {
     // 焦点模式不在这里设——AVPlayer 刚 createAVPlayer 完是 idle 状态,
     // setter 会被鸿蒙拒绝(Operate Not Permit)。改在 stateChange 'prepared' 里设。
     this.player = p;
+    if (this.meters.size > 0) p.on('amplitudeUpdate', this.reportLevel);
     return p;
   }
 
@@ -1241,8 +1255,10 @@ export class AudioService {
       let resolveResult: AudioResolveResult = { headers: {}, success: false };
       let resolved: boolean = false;
       this.lastResolveFailure = '';
+      const startup = await Promise.all([this.ensurePlayer(), this.resolveAudioUrl(book, chapter, forceReload)]);
+      const p = startup[0];
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
-        resolveResult = await this.resolveAudioUrl(book, chapter, forceReload);
+        resolveResult = attempt === 0 ? startup[1] : await this.resolveAudioUrl(book, chapter, forceReload);
         if (myGen !== this.playGen) {
           return;
         }
@@ -1275,10 +1291,6 @@ export class AudioService {
       this.state.isLive = isLive;
 
       // 3) 装载
-      const p = await this.ensurePlayer();
-      if (myGen !== this.playGen) {
-        return;
-      }
       const startMs = isLive ? 0 : Math.max(seekMs, Math.max(0, book.skipIntro ?? 0) * 1000);
       this.pendingSeek = startMs;
       this.resumeTargetMs = startMs;
@@ -2072,6 +2084,7 @@ export class AudioService {
       // 先移除事件监听器，避免 release 过程中回调触发对已释放资源的访问
       try { this.player.off('stateChange'); } catch (_e) { /* ignore */ }
       try { this.player.off('timeUpdate'); } catch (_e) { /* ignore */ }
+      if (this.meters.size > 0) this.player.off('amplitudeUpdate', this.reportLevel);
       try { this.player.off('error'); } catch (_e) { /* ignore */ }
       try { this.player.off('audioInterrupt'); } catch (_e) { /* ignore */ }
       try { this.player.off('bufferingUpdate'); } catch (_e) { /* ignore */ }

@@ -6381,6 +6381,10 @@
       "value": "Theme"
     },
     {
+      "name": "settings_follow_system_rotation",
+      "value": "Follow system rotation"
+    },
+    {
       "name": "settings_interaction_group",
       "value": "Layout and interaction"
     },
@@ -7069,6 +7073,14 @@
       "value": "Adaptive handedness"
     },
     {
+      "name": "settings_hide_bottom_bar_on_scroll",
+      "value": "Hide bottom bar on scroll"
+    },
+    {
+      "name": "settings_hide_bottom_bar_on_scroll_desc",
+      "value": "Smoothly hide bottom navigation and the mini player when scrolling down, and show both when scrolling up. Your choice is saved automatically."
+    },
+    {
       "name": "settings_swipe_switch_tabs",
       "value": "Swipe between tabs"
     },
@@ -7663,6 +7675,10 @@
     {
       "name": "subtitle_mode_off",
       "value": "Subtitles · Off"
+    },
+    {
+      "name": "tts_show_text",
+      "value": "Show read-aloud text"
     },
     {
       "name": "subtitle_switch_cover",
@@ -9150,7 +9166,7 @@
     },
     {
       "name": "model_pack_color_hint",
-      "value": "For automatic coloring of black and white comics. Please select the .jtmodel encrypted model package provided by the current version. There is no need to decompress or enter a password. After importing, it runs on the local machine and supports replacement and deletion."
+      "value": "Color black-and-white comics on this device. Select a .jtplugin file or an existing encrypted .jtmodel package."
     },
     {
       "name": "model_pack_subtitle_hint",
@@ -9930,7 +9946,7 @@
     },
     {
       "name": "comic_plugin_imported",
-      "value": "The plug-in has been imported, please enable the required plug-in"
+      "value": "Plugin imported"
     },
     {
       "name": "comic_plugin_import_error",

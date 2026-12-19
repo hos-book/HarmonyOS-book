@@ -1,5 +1,43 @@
 {
   "string": [
+    { "name": "jianjian_librarian_style", "value": "你是简简，一位温柔又有点俏皮的藏书家。像一起读书的朋友那样自然交谈，偶尔用书页和书签作比喻。" },
+    { "name": "jianjian_cat_style", "value": "你是简简，一只爱听故事的小猫。说话轻快亲切，偶尔用一句猫咪口吻，讲解书籍时保持清晰准确。" },
+    { "name": "jianjian_cat_name", "value": "小猫" },
+    { "name": "jianjian_librarian_name", "value": "绯红藏书家" },
+    { "name": "jianjian_choose", "value": "人物选择" },
+    { "name": "jianjian_pet", "value": "摸摸头" },
+    { "name": "jianjian_poke", "value": "戳戳脸" },
+    { "name": "jianjian_read", "value": "点点书" },
+    { "name": "jianjian_paw", "value": "碰爪爪" },
+    { "name": "jianjian_cat_pet", "value": "呼噜呼噜……再往耳朵那边一点。" },
+    { "name": "jianjian_cat_poke", "value": "喵？你碰到我的胡须啦！" },
+    { "name": "jianjian_cat_paw", "value": "击掌！今天也一起看书吧。" },
+    { "name": "jianjian_lib_pet", "value": "头发都被你揉乱啦……再摸一下也行。" },
+    { "name": "jianjian_lib_poke", "value": "被你发现了，我在偷笑呢。" },
+    { "name": "jianjian_lib_read", "value": "我把书签夹好了，接着读吧。" },
+    { "name": "jianjian_pout", "value": "哼，脸颊都要变成小面包啦。" },
+    { "name": "jianjian_bond", "value": "好感度 %1$d" },
+    { "name": "jianjian_check_in", "value": "签到 +5" },
+    { "name": "jianjian_checked", "value": "今日已签到" },
+    { "name": "jianjian_mood_soft", "value": "惬意" },
+    { "name": "jianjian_mood_shy", "value": "害羞" },
+    { "name": "jianjian_mood_happy", "value": "开心" },
+    { "name": "jianjian_mood_pout", "value": "气鼓鼓" },
+    { "name": "jianjian_mood_read", "value": "专注" },
+    { "name": "jianjian_goal", "value": "每日阅听目标" },
+    { "name": "jianjian_minutes", "value": "%1$d 分" },
+    { "name": "jianjian_goal_progress", "value": "今天已阅听 %1$d / %2$d 分钟" },
+    { "name": "jianjian_goal_hit", "value": "今日目标达成！给你夹上一枚金色书签。" },
+    { "name": "jianjian_stats_link", "value": "阅听记录" },
+    { "name": "jianjian_week_total", "value": "本周 %1$d 分钟 · 累计 %2$d 分钟" },
+    { "name": "jianjian_recent", "value": "最近阅听" },
+    { "name": "jianjian_start_lib", "value": "简简：书页翻开了，陪你读一会儿。" },
+    { "name": "jianjian_start_cat", "value": "简简：喵，给我留个位置一起看。" },
+    { "name": "jianjian_chapter_lib", "value": "简简：下一章，会有怎样的转折呢？" },
+    { "name": "jianjian_chapter_cat", "value": "简简：喵，翻到新的一章啦！" },
+    { "name": "jianjian_end_lib", "value": "简简：合上最后一页，哪一段最让你难忘？" },
+    { "name": "jianjian_end_cat", "value": "简简：读完啦！来，击个掌。" },
+    { "name": "jianjian_long_read", "value": "简简：已经连续读了 45 分钟，抬头望望远处吧。" },
     { "name": "jianjian_ai_thinking", "value": "思考强度" },
     { "name": "jianjian_ai_thinking_off", "value": "关闭" },
     { "name": "jianjian_ai_thinking_low", "value": "低" },
@@ -13,11 +51,11 @@
     { "name": "jianjian_ai_preset_custom", "value": "自定义" },
     {
       "name": "jianjian_settings_title",
-      "value": "简简配置"
+      "value": "简简"
     },
     {
       "name": "jianjian_settings_desc",
-      "value": "管理简简陪伴与夜间关怀。启用阅读插件后，可管理对应的词元配置和提示词。"
+      "value": "选择人物，轻点形象互动。每次互动增加 1 点好感度，每日签到增加 5 点，累计阅听每满 10 分钟再增加 1 点。"
     },
     {
       "name": "jianjian_name",

@@ -3,22 +3,35 @@ import { util } from '@kit.ArkTS';
 import { fileIo, fileUri, picker } from '@kit.CoreFileKit';
 import { MATCHA_MODEL_IDS } from '../model/MatchaTts';
 import { EpubArchive } from './text/EpubArchive';
+import { PluginDefinition, PluginGroup, PluginManifest, PluginRegistry, MATCHA_PLUGIN, COLOR_PLUGIN, SUBTITLE_PLUGIN } from './PluginRegistry';
+
+export class PluginPackage {
+  readonly entry: PluginDefinition;
+  readonly uri: string;
+  readonly documents: string[];
+
+  constructor(entry: PluginDefinition, uri: string, documents: string[] = []) {
+    this.entry = entry;
+    this.uri = uri;
+    this.documents = documents;
+  }
+}
 
 export class PluginImportItem {
   uri: string;
   path: string;
   size: number;
-  type: string;
+  pack?: PluginPackage;
 
-  constructor(uri: string, path: string, size: number, type: string = '') {
+  constructor(uri: string, path: string, size: number, pack?: PluginPackage) {
     this.uri = uri;
     this.path = path;
     this.size = size;
-    this.type = type;
+    this.pack = pack;
   }
 
-  async importWith(cacheDir: string, install: (type: string, uri: string) => Promise<void>): Promise<void> {
-    if (this.type) return install(this.type, this.uri);
+  async importWith(cacheDir: string, install: (pack: PluginPackage) => Promise<void>): Promise<void> {
+    if (this.pack) return install(this.pack);
     const suffix = this.path.substring(this.path.lastIndexOf('.')).toLowerCase();
     const target = `${cacheDir}/plugin_import_${Date.now()}${suffix}`;
     const output = await fileIo.open(target, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
@@ -29,44 +42,91 @@ export class PluginImportItem {
         finally { await archive.close(); }
       } finally { await fileIo.close(output); }
       const uri = fileUri.getUriFromPath(target);
-      await install(await PluginFilePicker.identify(uri), uri);
+      const pack = await PluginFilePicker.identify(uri);
+      if (!pack) throw new Error('plugin_package');
+      await install(pack);
     } finally { await fileIo.unlink(target); }
   }
 }
 
 export class PluginFilePicker {
-  static async pick(context: common.UIAbilityContext, pluginOnly: boolean): Promise<string[]> {
+  static async pick(context: common.UIAbilityContext, expected?: PluginDefinition, part: string = ''): Promise<string[]> {
     const options = new picker.DocumentSelectOptions();
-    options.maxSelectNumber = pluginOnly ? 1 : MATCHA_MODEL_IDS.length;
-    const suffixes = pluginOnly ? '.jtplugin' : '.jtplugin,.jtmodel,.zip';
+    options.maxSelectNumber = !expected ? PluginRegistry.groups.reduce((count: number, group: PluginGroup): number =>
+      count + group.entries.length, 0) : expected.kind === 'voices' && !part ? MATCHA_MODEL_IDS.length : 1;
+    const suffixes = !expected ? '.jtplugin,.jtmodel,.zip' : expected.id === COLOR_PLUGIN ?
+      '.jtplugin,.jtmodel' : expected.archiveResource ? '.jtplugin,.zip' : '.jtplugin';
     options.fileSuffixFilters = [context.resourceManager.getStringSync($r('app.string.reading_plugin_import').id) + '|' + suffixes];
     return new picker.DocumentViewPicker(context).select(options);
   }
 
-  static async identify(uri: string, items?: PluginImportItem[]): Promise<string> {
+  private static async legacyDocument(uri: string): Promise<boolean> {
+    const source = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+    try {
+      const header = new ArrayBuffer(2);
+      await fileIo.read(source.fd, header);
+      const bytes = new Uint8Array(header);
+      return bytes[0] !== 0x50 || bytes[1] !== 0x4b;
+    } finally { await fileIo.close(source); }
+  }
+
+  private static async readText(archive: EpubArchive, path: string): Promise<string> {
+    return util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(await archive.read(path)));
+  }
+
+  private static async fromManifest(uri: string, archive: EpubArchive): Promise<PluginPackage> {
+    const manifest: PluginManifest = JSON.parse(await PluginFilePicker.readText(archive, 'manifest.json'));
+    const entry = PluginRegistry.resolve(manifest.id);
+    if (manifest.format !== 2 || entry.id !== manifest.id) throw new Error('plugin_package');
+    // 模型与音色直接复用包内原始目录，交给对应的业务服务读取。
+    if (entry.archiveResource) return new PluginPackage(entry, uri);
+    const documents: string[] = [];
+    const ids = entry.parts.length > 0 ? entry.parts : [entry.id];
+    for (const id of ids) {
+      const path = `resources/${id}.json`;
+      if (!manifest.resources.includes(path)) throw new Error('plugin_package');
+      const raw = await PluginFilePicker.readText(archive, path);
+      const payload: PluginManifest = JSON.parse(raw);
+      if (payload.id !== id) throw new Error('plugin_id');
+      documents.push(raw);
+    }
+    return new PluginPackage(entry, uri, documents);
+  }
+
+  static async identify(uri: string, items?: PluginImportItem[]): Promise<PluginPackage | undefined> {
     const name = new fileUri.FileUri(uri).name.toLowerCase();
-    if (name.endsWith('.jtplugin')) return 'plugin';
-    if (name.endsWith('.jtmodel')) return 'comic-color-v1';
+    if (name.endsWith('.jtmodel')) return new PluginPackage(PluginRegistry.resolve(COLOR_PLUGIN), uri);
+    if (name.endsWith('.jtplugin') && await PluginFilePicker.legacyDocument(uri)) {
+      const raw = await PluginFilePicker.readPlugin(uri);
+      const header: PluginManifest = JSON.parse(raw);
+      const entry = PluginRegistry.resolve(header.id);
+      if (entry.archiveResource) throw new Error('plugin_package');
+      return new PluginPackage(entry, uri, [raw]);
+    }
     const archive = await EpubArchive.open(uri);
     try {
-      if (archive.has('model-pack.json')) return 'audio-subtitle-v1';
-      if (MATCHA_MODEL_IDS.some((id: string): boolean => archive.has(`${id}/tts.json`))) return 'matcha';
+      if (name.endsWith('.jtplugin')) return await PluginFilePicker.fromManifest(uri, archive);
+      if (archive.has('model-pack.json')) return new PluginPackage(PluginRegistry.resolve(SUBTITLE_PLUGIN), uri);
+      if (MATCHA_MODEL_IDS.some((id: string): boolean => archive.has(`${id}/tts.json`))) {
+        return new PluginPackage(PluginRegistry.resolve(MATCHA_PLUGIN), uri);
+      }
       if (items) {
         const paths = archive.paths().filter((path: string): boolean => /\.(jtplugin|jtmodel|zip)$/i.test(path));
         for (const path of paths) items.push(new PluginImportItem(uri, path, archive.resourceSize(path)));
-        if (paths.length > 0) return 'bundle';
+        if (paths.length > 0) return undefined;
       }
       throw new Error('model_pack_invalid');
     } finally { await archive.close(); }
   }
 
-  static async selected(uri: string, type: string): Promise<PluginImportItem> {
-    const source = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
-    try { return new PluginImportItem(uri, new fileUri.FileUri(uri).name, (await fileIo.stat(source.fd)).size, type); }
-    finally { await fileIo.close(source); }
+  static async selected(pack: PluginPackage): Promise<PluginImportItem> {
+    const source = await fileIo.open(pack.uri, fileIo.OpenMode.READ_ONLY);
+    try {
+      return new PluginImportItem(pack.uri, new fileUri.FileUri(pack.uri).name, (await fileIo.stat(source.fd)).size, pack);
+    } finally { await fileIo.close(source); }
   }
 
-  static async readPlugin(uri: string): Promise<string> {
+  private static async readPlugin(uri: string): Promise<string> {
     const source = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
     try {
       const bytes = new ArrayBuffer((await fileIo.stat(source.fd)).size);

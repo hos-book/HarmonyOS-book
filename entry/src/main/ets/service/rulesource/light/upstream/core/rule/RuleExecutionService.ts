@@ -1,3 +1,4 @@
+import { LightTocAnchors } from '../../../LightTocAnchors';
 import { BookSource } from '../../model/data/Book';
 import { BookSourceStageWebRuntime, StageWebRuntimeRequest } from '../book/BookSourceStageWebRuntime';
 import { BookSourceRuntimeRouter, SourceRuntimeDecision } from '../book/BookSourceRuntimeRouter';
@@ -120,6 +121,7 @@ export class RuleExecutionService {
         this.throwIfDeadlineExceeded(deadlineAt, request.stage);
       }
 
+      const tocAnchors = LightTocAnchors.forRules(request, itemChunkSize);
       let lastFrameYieldAt = Date.now();
       // Every item is seeded with the same context, and most rules never write to it. Re-serializing it per item
       // multiplied one large variable (a stored page, a long book variable) by the item count: a several-thousand
@@ -151,11 +153,15 @@ this.seedSourceVariables(analyzer.getContext(), request.source, request.contextV
             analyzer.setJsVar(key, scriptVars[key]);
           }
         }
+        const anchor = tocAnchors?.read(itemIndex);
         const itemValues: Record<string, string> = {};
         for (const field of request.fields) {
           token.throwIfCancelled();
           const jsValues = fullJsValues[field.name];
-          if (jsValues !== undefined) {
+          if (anchor) {
+            itemValues[field.name] = field.name === 'chapterName' ? anchor.title :
+              field.name === 'chapterUrl' ? anchor.url : '';
+          } else if (jsValues !== undefined) {
             const value = itemIndex < jsValues.length ? jsValues[itemIndex] : '';
             itemValues[field.name] = field.resolveUrl ? BookUrlResolver.resolve(value, request.baseUrl) : value;
           } else {

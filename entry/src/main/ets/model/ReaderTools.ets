@@ -22,21 +22,15 @@ export class ReaderReplaceRule {
   bookId: string = '';
 }
 
-export class ReaderTextEdit {
-  start: number = 0;
-  end: number = 0;
-  length: number = 0;
+export class ReaderReplacementResult {
+  content: string = '';
+  stages: number[][] = [];
 }
 
-export class ReaderTextStage {
-  edits: ReaderTextEdit[] = [];
-}
-
-/** 坐标映射使持久进度、书签不依赖用户当前开启的替换规则。 */
 export class ReaderTextDocument {
   content: string = '';
   rawLength: number = 0;
-  stages: ReaderTextStage[] = [];
+  stages: Uint32Array[] = [];
   failed: boolean = false;
 
   static original(content: string): ReaderTextDocument {
@@ -46,41 +40,33 @@ export class ReaderTextDocument {
     return value;
   }
 
+  // 每四项为原文起止、显示起止。越过结束点后直接取累计偏移。
+  private static locate(rows: Uint32Array, offset: number, from: number): number {
+    const to = 2 - from;
+    let low = 0;
+    let high = rows.length / 4;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (rows[mid * 4 + from + 1] <= offset) low = mid + 1;
+      else high = mid;
+    }
+    const i = low * 4;
+    if (i < rows.length && offset >= rows[i + from]) {
+      return Math.min(rows[i + to + 1], rows[i + to] + offset - rows[i + from]);
+    }
+    return i === 0 ? offset : offset + rows[i - 3 + to] - rows[i - 3 + from];
+  }
+
   toDisplay(offset: number): number {
     let result = Math.max(0, Math.min(offset, this.rawLength));
-    for (const stage of this.stages) {
-      let delta = 0;
-      let mapped = false;
-      for (const edit of stage.edits) {
-        if (result < edit.start) break;
-        if (result < edit.end) {
-          result = edit.start + delta + Math.min(result - edit.start, edit.length);
-          mapped = true;
-          break;
-        }
-        delta += edit.length - (edit.end - edit.start);
-      }
-      if (!mapped) result += delta;
-    }
+    for (const stage of this.stages) result = ReaderTextDocument.locate(stage, result, 0);
     return Math.max(0, Math.min(result, this.content.length));
   }
 
   toRaw(offset: number): number {
     let result = Math.max(0, Math.min(offset, this.content.length));
     for (let index = this.stages.length - 1; index >= 0; index--) {
-      let delta = 0;
-      let mapped = false;
-      for (const edit of this.stages[index].edits) {
-        const start = edit.start + delta;
-        if (result < start) break;
-        if (result < start + edit.length) {
-          result = edit.start + Math.min(result - start, edit.end - edit.start);
-          mapped = true;
-          break;
-        }
-        delta += edit.length - (edit.end - edit.start);
-      }
-      if (!mapped) result -= delta;
+      result = ReaderTextDocument.locate(this.stages[index], result, 2);
     }
     return Math.max(0, Math.min(result, this.rawLength));
   }

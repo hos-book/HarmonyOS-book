@@ -5,6 +5,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 import { curves, PathShape } from '@kit.ArkUI';
 import { HdsTabs } from '@kit.UIDesignKit';
 import { HdsCompat } from '../utils/HdsCompat';
+import { PreferenceService } from '../service/PreferenceService';
 import { JianjianAvatarComponent } from './JianjianAvatarComponent';
 import { JianjianCompanionService } from '../service/JianjianCompanionService';
 
@@ -14,6 +15,7 @@ export struct JianjianCompanionComponent {
   @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
   @Param active: boolean = true;
   @Param carePulse: number = 0;
+  @Param goalReached: boolean = false;
   @Event onOpen: () => void = (): void => {};
   @Event onHide: () => void = (): void => {};
   @Event onNavigate: (route: string) => void = (_route: string): void => {};
@@ -54,11 +56,11 @@ export struct JianjianCompanionComponent {
   }
 
   @Monitor('carePulse')
-  private showNightCare(): void {
+  private showCare(): void {
     if (!this.active || this.dragging || this.carePulse <= 0) return;
     this.clearReaction();
-    this.phraseIndex = 3;
-    this.feedback = $r('app.string.jianjian_night_message');
+    this.phraseIndex = this.goalReached ? 18 : 3;
+    this.feedback = this.goalReached ? $r('app.string.jianjian_goal_hit') : $r('app.string.jianjian_night_message');
     this.suggestImport = false; this.suggestSources = false;
     if (!this.delighted) this.bubbleHeight = 0;
     this.delighted = true;
@@ -247,19 +249,21 @@ export struct JianjianCompanionComponent {
       'Q ' + this.bubblePoint(0, top) + this.bubblePoint(24, top) + 'Z';
   }
 
-  private interact(): void {
+  private interact(y: number): void {
     if (!this.active || this.dragging || Date.now() < this.suppressClickUntil) return;
     this.clearReaction();
-    this.refreshFeedback(this.reactionGeneration);
+    PreferenceService.growJianjianBond();
+    this.refreshFeedback(this.reactionGeneration, y);
   }
 
-  private async refreshFeedback(generation: number): Promise<void> {
+  private async refreshFeedback(generation: number, y: number): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context) return;
     const info = await JianjianCompanionService.feedback(context);
     if (generation !== this.reactionGeneration || !this.active) return;
-    this.feedback = info.greeting;
-    this.phraseIndex = info.expression;
+    const touch = JianjianCompanionService.touch(y, this.delighted ? this.phraseIndex : -1);
+    this.feedback = y >= 0.63 && touch.expression === 17 ? info.greeting : touch.greeting;
+    this.phraseIndex = touch.expression;
     this.suggestImport = info.suggestImport;
     this.suggestSources = info.suggestSources;
     // 实际反馈准备完成后展开；首次布局先确定整片玻璃的尺寸。
@@ -396,7 +400,7 @@ export struct JianjianCompanionComponent {
       .visibility(this.viewportWidth > 0 ? Visibility.Visible : Visibility.Hidden)
       .accessibilityText($r('app.string.jianjian_interact'))
       .id('jianjian-companion')
-      .onClick((): void => this.interact())
+      .onClick((event: ClickEvent): void => this.interact((event.y - 6) / 112))
       .priorityGesture(
         PanGesture({ direction: PanDirection.All, distance: 5 })
           .onActionStart((event: GestureEvent): void => {

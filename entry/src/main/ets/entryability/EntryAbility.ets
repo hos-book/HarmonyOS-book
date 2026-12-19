@@ -19,6 +19,7 @@ import { AppIconService } from '../service/AppIconService';
 import { BottomTabIconService } from '../service/BottomTabIconService';
 import { AppBackgroundService } from '../service/AppBackgroundService';
 import { AppAppearance } from '../model/AppAppearance';
+import { GeneralSettings } from '../model/GeneralSettings';
 import { ThemePackageService } from '../service/ThemePackageService';
 import lazy { AuthService } from '../service/AuthService';
 import lazy { MembershipService } from '../service/MembershipService';
@@ -33,6 +34,7 @@ import { PlaybackStore } from '../service/PlaybackStore';
 import { SourceTestTaskService } from '../service/rulesource/SourceTestTaskService';
 import { ChapterCacheService } from '../service/ChapterCacheService';
 import { ReaderCacheService } from '../service/ReaderCacheService';
+import { readComicImages, orderReaderCache } from '../service/ComicImageWorker';
 import { OnlineTextContentCache } from '../service/text/OnlineTextContentCache';
 import { DownloadService } from '../service/DownloadService';
 import { StatsService } from '../service/StatsService';
@@ -86,6 +88,7 @@ export default class EntryAbility extends UIAbility {
   private playbackBound: boolean = false;
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    ReaderCacheService.bindWorkers(readComicImages, orderReaderCache);
     AppLocale.updateLanguage(this.context.config.language);
     DiagnosticLogService.init(this.context);
     AppFaultService.initialize();
@@ -618,6 +621,11 @@ export default class EntryAbility extends UIAbility {
       AppBackgroundService.instance.init(this.context).catch((): void => {}),
       MembershipService.instance.prepareAppearance(this.context)
     ]);
+    if (!GeneralSettings.current.followSystemRotation) {
+      await WindowUtils.setFollowSystemRotation(false).catch((err: Error): void => {
+        hilog.warn(DOMAIN, TAG, 'Portrait orientation: %{public}s', err.message);
+      });
+    }
     AppAppearance.current.darkMode = this.context.config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {

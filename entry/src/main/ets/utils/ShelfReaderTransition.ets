@@ -1,5 +1,6 @@
 import { UIContext } from '@kit.ArkUI';
 import { TextReaderRouteParams } from '../model/TextReading';
+import { CoverPrefetcher } from '../service/CoverPrefetcher';
 import { OneShotLayoutCallback, OneShotRect, OneShotTransitionCoordinator, OneShotTransitionIds } from './OneShotTransition';
 
 /** 书架阅读共用等比书封与纸页展开，返回位置按当前书架布局测量。 */
@@ -36,6 +37,8 @@ export class ShelfReaderOpenState {
   private proxy: NavigationTransitionProxy | undefined = undefined;
   private finished: boolean = false;
   private started: boolean = false;
+  private coverReady: boolean = false;
+  private layoutReady: boolean = false;
   private sourceNodeId: string = '';
   private closing: boolean = false;
   private generation: number = 0;
@@ -59,9 +62,11 @@ export class ShelfReaderOpenState {
     this.coverHeight = ui.px2vp(source.heightPx);
     this.configureViewport(ui, viewport);
     this.setOrigin(ui, source, viewport);
+    // 书架使用占位封面时沿用布局完成时机，已有图片则等待动画封面绘制完成。
+    this.coverReady = !cover || (cover.startsWith('http') && !CoverPrefetcher.displayPath(cover));
     this.active = true;
-    this.bodyAlpha = 1;
-    this.coverAlpha = 1;
+    this.bodyAlpha = 0;
+    this.coverAlpha = 0;
   }
 
   private configureViewport(ui: UIContext, viewport: OneShotRect): void {
@@ -132,8 +137,12 @@ export class ShelfReaderOpenState {
           if (!this.isCurrent(generation)) return;
           ui.postFrameCallback(new OneShotLayoutCallback((): void => {
             if (!this.isCurrent(generation)) return;
-            if (isPush) this.open(ui, generation);
-            else this.close(ui, generation);
+            if (isPush) {
+              this.layoutReady = true;
+              this.openWhenReady(ui);
+            } else {
+              this.close(ui, generation);
+            }
           }));
         }));
       },
@@ -151,7 +160,14 @@ export class ShelfReaderOpenState {
     return generation === this.generation && !this.finished;
   }
 
-  private open(ui: UIContext, generation: number): void {
+  onCoverReady(ui: UIContext): void {
+    this.coverReady = true;
+    this.openWhenReady(ui);
+  }
+
+  private openWhenReady(ui: UIContext): void {
+    if (!this.layoutReady || !this.coverReady || this.started) return;
+    const generation = this.generation;
     const viewport = OneShotRect.measure(ui, ShelfReaderOpenState.SURFACE_ID);
     const source = this.source;
     if (viewport === undefined || source === undefined) {
@@ -161,6 +177,8 @@ export class ShelfReaderOpenState {
     this.configureViewport(ui, viewport);
     this.setOrigin(ui, source, viewport);
     this.started = true;
+    this.coverAlpha = 1;
+    this.bodyAlpha = 1;
     OneShotTransitionCoordinator.getInstance().coverState.hiddenSourceId = this.sourceNodeId;
     ui.keyframeAnimateTo({ onFinish: (): void => {
       if (this.isCurrent(generation)) this.complete();
@@ -282,6 +300,7 @@ export class ShelfReaderOpenState {
     this.proxy = undefined;
     this.source = undefined;
     this.active = false;
+    this.layoutReady = false;
     this.started = false;
     this.offsetX = 0;
     this.offsetY = 0;

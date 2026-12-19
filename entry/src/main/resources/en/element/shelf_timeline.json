@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "shelf_mode_timeline",
+      "value": "Shelf timeline"
+    },
+    {
+      "name": "shelf_timeline_all",
+      "value": "View all"
+    },
+    {
+      "name": "shelf_timeline_summary",
+      "value": "%d groups · %d books"
+    }
+  ]
+}

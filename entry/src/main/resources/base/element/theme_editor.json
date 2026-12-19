@@ -1,6 +1,50 @@
 {
   "string": [
     {
+      "name": "theme_editor_timeline",
+      "value": "书房时间线"
+    },
+    {
+      "name": "theme_editor_timeline_hint",
+      "value": "连线、分组节点、文字及摘要支持浅深配色，颜色留空沿用分组配色与主题文字色。顶部搜索与操作按钮沿用书架主题设置。"
+    },
+    {
+      "name": "theme_field_button_shelf_viewTimeline",
+      "value": "书架 · 时间线视图"
+    },
+    {
+      "name": "theme_field_timeline_lineColor",
+      "value": "时间线连线"
+    },
+    {
+      "name": "theme_field_timeline_nodeColor",
+      "value": "分组节点"
+    },
+    {
+      "name": "theme_field_timeline_titleColor",
+      "value": "分组名称"
+    },
+    {
+      "name": "theme_field_timeline_countColor",
+      "value": "分组数量"
+    },
+    {
+      "name": "theme_field_timeline_moreColor",
+      "value": "全部入口"
+    },
+    {
+      "name": "theme_field_timeline_bookTitleColor",
+      "value": "书籍名称"
+    },
+    {
+      "name": "theme_field_timeline_authorColor",
+      "value": "作者文字"
+    },
+    {
+      "name": "theme_field_timeline_summaryColor",
+      "value": "顶部摘要"
+    },
+    {
       "name": "theme_editor_folders",
       "value": "书房文件夹"
     },
@@ -105,6 +149,10 @@
       "value": "书架搜索展开或已输入"
     },
     {
+      "name": "theme_field_button_shelf_tools",
+      "value": "书架工具菜单"
+    },
+    {
       "name": "theme_field_button_shelf_overviewExpand",
       "value": "展开书房概览"
     },
@@ -203,6 +251,10 @@
     {
       "name": "theme_field_button_record_locked",
       "value": "记录编辑锁定"
+    },
+    {
+      "name": "theme_field_button_profile_settings",
+      "value": "设置按钮"
     },
     {
       "name": "theme_editor_file_filter",
@@ -1027,10 +1079,6 @@
     {
       "name": "theme_field_background_profile_layerAccount",
       "value": "我的 · 账号右侧"
-    },
-    {
-      "name": "theme_field_background_profile_layerMember",
-      "value": "我的 · 会员装饰"
     }
   ]
 }

@@ -42,7 +42,7 @@ export struct ImmersiveCircleButton {
   @Param useMaterial: boolean = true;
   @Param useShelfFilterStyle: boolean = false;
   /** 图标色；已选态（如已加入书架）传品牌色。 */
-  @Param iconColor: ResourceColor = $r('sys.color.font_primary');
+  @Param iconColor: ResourceColor | undefined = undefined;
   @Param longPressEnabled: boolean = false;
   @Event onPress: () => void = () => {};
   @Event onLongPress: () => void = () => {};
@@ -90,7 +90,7 @@ export struct ImmersiveCircleButton {
   @Builder
   iconContent() {
     ThemeIconComponent({ role: this.themeIconRole, symbol: this.icon,
-      iconSize: this.iconSize, tint: this.iconColor })
+      iconSize: this.iconSize, tint: this.iconColor ?? AppTheme.IconPrimary })
   }
 
   build() {
@@ -112,7 +112,7 @@ export struct ImmersiveCircleButton {
           .backgroundColor(Color.Transparent)
           .backgroundEffect({ radius: 12, saturation: 1, brightness: 1,
             color: $r('app.color.shelf_toolbar_background') })
-          .border({ width: 0.5, color: $r('sys.color.comp_divider') })
+          .border({ width: 0.5, color: AppTheme.Divider })
           .onTouch((event: TouchEvent): void => this.updateTouch(event))
           .accessibilityText(this.label).onClick((): void => this.handlePress())
           .priorityGesture(LongPressGesture({ repeat: false, duration: 500 })
@@ -151,9 +151,9 @@ export struct ImmersiveCircleButton {
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeLongPress(info))
       } else {
         Button({ type: ButtonType.Circle }) { this.iconContent() }
-          .width(this.diameter).height(this.diameter).padding(0).backgroundColor($r('sys.color.comp_background_primary'))
+          .width(this.diameter).height(this.diameter).padding(0).backgroundColor(AppTheme.Surface)
           .backgroundBlurStyle(BlurStyle.COMPONENT_THIN)
-          .border({ width: 0.5, color: $r('sys.color.comp_divider') })
+          .border({ width: 0.5, color: AppTheme.Divider })
           .onTouch((event: TouchEvent): void => this.updateTouch(event))
           .accessibilityText(this.label).onClick((): void => this.handlePress())
           .priorityGesture(LongPressGesture({ repeat: false, duration: 500 })

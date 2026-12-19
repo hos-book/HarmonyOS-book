@@ -44,6 +44,9 @@ export struct PhysicalBookCover {
       Image($rawfile(this.url)).width('100%').height('100%').objectFit(ImageFit.Cover)
         .draggable(false).autoResize(true).interpolation(this.interpolationQuality)
         .alt($r('app.media.app_icon_legacy'))
+        .onComplete((event) => {
+          if (event?.loadingStatus === 1) this.onImageReady(this.url);
+        })
     } else {
       CoverImage({ url: this.imageUrl(), title: this.title, author: this.author,
         localPlaceholder: this.localPlaceholder || this.url.length === 0,
