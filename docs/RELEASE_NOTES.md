@@ -9,7 +9,13 @@
 3. 章评卡片跟随每章正文末尾，支持单栏、双栏和连续滚动。点击卡片可查看书源与插件评论。
 4. 新增微读、晋点柿评论插件支持，可手动匹配书籍、刷新评论、加载更多和展开回复。微读支持扫码登录、主题书单及榜单。
 
-版本代码为 1066001，构建号为 1。邀测期为 7 天，覆盖全部现有测试组，开启平台发布通知。
+版本代码为 1066001，构建号为 1。邀测期为 2026-12-22 17:42 至 2026-12-29 17:42（北京时间）。简听外部体验 482 人、内测组 2 人，均开启平台发布通知。
+
+## 构建与发布记录
+
+- 市场签名 Release APP 构建耗时 2 分 19.315 秒，签名包、混淆映射、更新说明和邀测回执存放于 `artifacts/releases/1.1.56-1066001/`。
+- 华为 AGC 邀测已提交审核，版本 ID：`2111079261719791424`，软件包 ID：`2111080631361403008`。
+- 流程参考：[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)。
 
 ---
 
