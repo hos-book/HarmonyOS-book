@@ -1,0 +1,11 @@
+{
+  "format": 3,
+  "id": "org.jianting.sources",
+  "name": "书源接入",
+  "version": "1.1.0",
+  "capabilities": [
+    "bookSource"
+  ],
+  "storage": true,
+  "script": "function source(jt) { return jt.storage.definition; }\nfunction render(input,jt) {\n  if (input.action === 'search' && input.query.trim()) jt.storage.definition = JSON.parse(input.query);\n  const rows = [{id:'manage',type:'sources',text:'管理书源'}];\n  if (jt.storage.definition) rows.unshift({id:'install',type:'importSource',text:'导入书源',detail:'写入简听书源库，使用原有搜索、详情、目录及正文解析。'});\n  else rows.unshift({id:'help',type:'text',text:'粘贴阅读兼容或 Light Page 原生书源 JSON，提交后点击导入。'});\n  return rows;\n}"
+}

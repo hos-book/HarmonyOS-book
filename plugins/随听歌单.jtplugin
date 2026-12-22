@@ -1,0 +1,11 @@
+{
+  "format": 3,
+  "id": "org.jianting.playlist",
+  "name": "随听歌单",
+  "version": "1.1.0",
+  "capabilities": [
+    "music"
+  ],
+  "storage": true,
+  "script": "function render(input,jt) {\n  let list = jt.storage.items || [];\n  const q = input.query.trim();\n  if (input.action === 'search' && q.startsWith('[')) {\n    list = JSON.parse(q);\n    jt.storage.items = list;\n  } else if (input.action === 'search' && q.includes('https://')) {\n    const p = q.indexOf('https://');\n    const url = q.slice(p);\n    const name = q.slice(0,p).trim() || url.split('/').pop().split('?')[0] || '歌曲';\n    list = [{name,url}].concat(list.filter(x=>x.url!==url));\n    jt.storage.items = list;\n  } else if (q) list = list.filter(x=>x.name.includes(q));\n  if (!list.length) return [{id:'help',type:'text',text:'提交名称与 HTTPS 地址，或粘贴完整的歌单 JSON 数组。',detail:'每项包含 name、url，可选 cover、artist、album、lyrics、versions。'}];\n  return list.map(x=>({...x,id:x.id||x.url,type:'track',text:x.name,detail:x.artist||x.detail||'',target:x.url}));\n}"
+}

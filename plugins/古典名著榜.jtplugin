@@ -1,0 +1,11 @@
+{
+  "format": 3,
+  "id": "org.jianting.classics",
+  "name": "古典名著榜",
+  "version": "1.1.0",
+  "capabilities": [
+    "ranking"
+  ],
+  "storage": true,
+  "script": "const classics = [['红楼梦','曹雪芹'],['西游记','吴承恩'],['三国演义','罗贯中'],['水浒传','施耐庵'],['儒林外史','吴敬梓'],['聊斋志异','蒲松龄'],['镜花缘','李汝珍'],['封神演义','许仲琳']];\nfunction render(input,jt) {\n  let q = input.query.trim();\n  if (q.startsWith('{')) { jt.storage.board = JSON.parse(q); q = ''; }\n  const page = jt.storage.board || {title:'古典名著榜', columns:2, gap:12,\n    children:classics.map(([book,author],i) => ({id:book,type:'book',text:book,target:book,detail:author,badge:'第 '+(i+1)+' 名',fontSize:18,radius:16,background:i<3?'#F7EBD4':'#ECEFE8',color:'#303E35'}))};\n  return {...page,children:page.children.filter(x=>(x.text+(x.detail||'')).includes(q))};\n}"
+}
