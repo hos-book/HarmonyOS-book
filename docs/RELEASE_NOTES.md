@@ -1,22 +1,21 @@
 # 1.1.55 更新日志（2026-12-22）
 
-1. 新增「我的书架」与「阅听书架」桌面组件，展示书架、最近阅听内容与阅读正文，点击书籍即可续读、看漫画或续听。
-2. 新增墨水模式，可将应用窗口切换为黑白显示，并记住外观选择。设置支持分别显示首页与阅听记录入口。
-3. 成就支持同一华为账号在手机、平板与电脑间自动同步，合并累计阅听时长、已获勋章与佩戴选择。
-4. 首页支持选择导入书源、书源聚合榜单和全网榜单，记住所选来源，完善来源切换与空内容展示。
-5. 优化本地书籍导入、正文处理、分页与书源解析，将更多计算移至 Rust，提升阅读与内容加载效率。
-6. 优化播放返回前台时的进度恢复及耳机切换处理，完善累计阅听统计、桌面卡片刷新与宽屏弹窗动效。
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
 
-有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
-有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
-有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+1. 优化电子书连续翻页和跨章衔接，提前排好相邻章节，快速连点时更快显示目标页。
+2. 优化漫画长图拼接和连续滚动，优先加载屏幕内的图片，回看时减少页面跳动。
+3. 在文件管理器中打开简听插件包（.jtplugin）或模型包（.jtmodel），即可直接导入简听。
+4. 竖屏播放页的封面随窗口宽高调整，为进度条、播放控制和底部按钮留出空间。
 
 版本代码为 1065001，构建号为 1。邀测与正式版共用市场签名 Release APP。邀测期为 7 天，覆盖简听外部体验与内测组，均开启平台发布通知。
 
 ## 构建与发布记录
 
-- 本次构建包含阅读翻页与相邻章节预排、漫画连续滚动、插件和模型文件打开、竖屏播放页封面适配等改动。
 - 使用 Release SDK 26.0.0.105，`product=release`、`buildMode=release`，构建耗时 2 分 18.661 秒。签名 APP 和混淆映射存放于 `artifacts/releases/1.1.55-1065001/`。
+- 邀测构建 1 送审成功，版本 ID：`2110913977495068352`，软件包 ID：`2110915455173548416`。简听外部体验 480 人，内测组 2 人。该构建提交时沿用了上版六条说明，群消息位于末尾；平台已锁定该构建的说明。
+- 正式版通过华为开发者中心提交，版本 ID：`2110919702275447168`，软件包 ID：`2110919706461342912`。采用本页顶部的三行群消息及四条更新说明，沿用全网发布、审核通过立即上架的设置。
 - 流程参考：[ArkTS 构建检查](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-syntax-checker/SKILL.md)、[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)、[正式上架](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/launch.md)。
 
 ---
