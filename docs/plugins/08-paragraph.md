@@ -6,7 +6,19 @@
 [{"book":"书名","author":"作者","chapter":"第一章","comments":[{"id":"p1","anchor":"要匹配的整段正文。","author":"读者","text":"这里的伏笔很有意思。"}]}]
 ```
 
-也可用从零起算的 chapterIndex 替代 chapter。每条评论提供 anchor 或从零起算的非空段序号 paragraph。Rust 忽略空白匹配整段；重复文本优先采用同时给出的段序号。匹配后的 UTF-16 段尾坐标随阅读器正文替换映射，点击气泡打开原生评论面板。原书源评论继续使用已有入口。
+也可用从零起算的 chapterIndex 替代 chapter。每条评论提供 anchor 或从零起算的非空段序号 paragraph。Rust 忽略空白匹配整段；重复文本优先采用同时给出的段序号。匹配后的 UTF-16 段尾坐标随阅读器正文替换映射，点击气泡打开原生评论面板。同一段尾的书源评论与插件评论共用一个气泡，面板内按来源切换。
+
+## 读取书源评论
+
+章评、段评插件可实现 `renderSource(input, jt)`。读者点击入口后，宿主先用公共引擎加载评论，再将展示字段交给对应能力的已启用插件。此回调在受限 QuickJS 中运行，独立于第三方采集的 `match → request → render` 流程。
+
+```js
+function renderSource(input, jt) {
+  return jt.comments.map(item => ({...item, type: "comment"}));
+}
+```
+
+`input.action` 为 `sourceComments`，另有 `capability`、`book`、`author`、`chapter`、`chapterIndex` 和阅读器显示坐标 `offset`。`jt.comments` 每项含 id、author、avatar、text、time、likes、replyTo。宿主按插件顺序采用首个有效的非空数组作为书源列表；其余情况直接显示原始评论。书源动作地址、脚本、会话均由宿主管理。插件自行采集的评论仍走 annotations。
 
 ## 由作者在线采集
 
