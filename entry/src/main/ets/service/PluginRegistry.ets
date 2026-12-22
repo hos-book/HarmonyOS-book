@@ -1,5 +1,6 @@
 import { EBOOK_SPEECH_PLUGIN, JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
 import { RANKING_PLUGIN } from './ranking/RankingPlugin';
+import { SOURCE_RANKINGS_PLUGIN } from '../model/ReadingPlugin';
 
 export const MATCHA_PLUGIN: string = 'matcha';
 export const BRIDGE_PLUGIN: string = 'shengqiao';
@@ -77,6 +78,8 @@ export class PluginRegistry {
         $r('app.string.model_pack_color_hint'))
     ]),
     new PluginGroup('discovery', $r('app.string.model_group_discovery'), [
+      new PluginDefinition(SOURCE_RANKINGS_PLUGIN, 'reading', $r('app.string.source_rankings_title'),
+        $r('app.string.source_rankings_hint')),
       new PluginDefinition(RANKING_PLUGIN, 'ranking', $r('app.string.ranking_plugin_title'),
         $r('app.string.ranking_plugin_hint'))
     ])

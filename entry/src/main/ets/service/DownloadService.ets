@@ -1,3 +1,4 @@
+import { sourceUnique, downloadBatchSize } from 'libhsda_core.so';
 import { AppLocale } from '../utils/AppLocale';
 import { PreferenceService } from './PreferenceService';
 import { ChapterRuleContext } from './rulesource/ChapterRuleContext';
@@ -440,7 +441,8 @@ export class DownloadService {
     this.pausedBooks.delete(book.id);
     this.resolveFailureStreaks.delete(book.id);
     const candidates: DownloadQueueItem[] = [];
-    const localKeys: Set<string> = new Set();
+    const keys: string[] = [];
+    const eligible: Chapter[] = [];
     const storedChapters = DownloadStore.getBookSync(book.id)?.chapters ?? [];
     const chapterIndex = new DownloadChapterIndex(storedChapters);
     for (const chapter of chapters) {
@@ -453,10 +455,14 @@ export class DownloadService {
       if (existing && existing.status === 'completed'
         && DownloadStore.isExpectedFile(existing.filePath, existing.bytes)) continue;
       const key = this.taskKey(book.id, pageUrl);
-      if (this.pendingKeys.has(key) || localKeys.has(key)) continue;
-      this.deletedChapters.delete(key);
-      localKeys.add(key);
-      candidates.push(this.createQueueItem(book, chapter));
+      if (this.pendingKeys.has(key)) continue;
+      keys.push(key);
+      eligible.push(chapter);
+    }
+    const order = new Uint32Array(sourceUnique(keys, new Uint8Array(0)));
+    for (let i = 0; i < order.length; i++) {
+      this.deletedChapters.delete(keys[order[i]]);
+      candidates.push(this.createQueueItem(book, eligible[order[i]]));
     }
     if (candidates.length === 0) return 0;
     const globalGeneration = candidates[0].globalGeneration;
@@ -485,8 +491,8 @@ export class DownloadService {
 
   private drainResolve(): void {
     if (!AudioCacheNetworkPolicy.getInstance().canTransfer()) return;
-    while (this.resolveRunningCount < MAX_RESOLVE_CONCURRENT && this.resolveQueue.length > 0) {
-      const item = this.resolveQueue.shift()!;
+    const count = downloadBatchSize(this.resolveQueue.length, this.resolveRunningCount, MAX_RESOLVE_CONCURRENT);
+    for (const item of this.resolveQueue.splice(0, count)) {
       this.resolveRunningCount++;
       // 解析阶段往往没有大流量，系统可能判定 dataTransfer 低速并取消长时任务；
       // 每开一个 resolve 都重申一次，降低息屏后被冻结概率。
@@ -505,8 +511,8 @@ export class DownloadService {
 
   private drainFile(): void {
     if (!AudioCacheNetworkPolicy.getInstance().canTransfer()) return;
-    while (this.fileRunningCount < MAX_FILE_CONCURRENT && this.fileQueue.length > 0) {
-      const item = this.fileQueue.shift()!;
+    const count = downloadBatchSize(this.fileQueue.length, this.fileRunningCount, MAX_FILE_CONCURRENT);
+    for (const item of this.fileQueue.splice(0, count)) {
       this.fileRunningCount++;
       this.ensureBackgroundTransfer();
       this.downloadFile(item).then(() => {
@@ -720,12 +726,9 @@ export class DownloadService {
     if (bookInfo?.tocUrl) tocUrl = bookInfo.tocUrl;
     const tocItems = await BookSourceService.getBookToc(source, tocUrl, mergedVars, book.title);
     if (tocItems.length === 0) return book;
-    const seenUrls = new Set<string>();
-    const unique = tocItems.filter((item: TocItem) => {
-      if (!item.url || seenUrls.has(item.url)) return false;
-      seenUrls.add(item.url);
-      return true;
-    });
+    const keys = tocItems.map((item: TocItem): string => item.url || '');
+    const order = new Uint32Array(sourceUnique(keys, new Uint8Array(0)));
+    const unique = Array.from(order).map((index: number): TocItem => tocItems[index]);
     const chapters = unique.map((item: TocItem, idx: number): Chapter => ({
       id: `${book.id}-c${idx}`,
       index: idx + 1,

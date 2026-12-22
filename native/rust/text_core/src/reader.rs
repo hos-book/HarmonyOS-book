@@ -1,5 +1,87 @@
 use crate::{ascii_eq, find, js_space, starts, tag_end, word};
 
+pub fn heading_end(prefix: &[u16], title: &[u16], length: usize) -> usize {
+    let identity = |c: &u16| {
+        if js_space(*c) || *c == 0x200b { None }
+        else { Some(if *c == 0xff1a { 58 } else { *c }) }
+    };
+    let mut expected = title.iter().filter_map(identity).peekable();
+    if expected.peek().is_none() { return 0; }
+    let mut offset = 0;
+    for line in prefix[..prefix.len().min(1024)].split(|&c| c == 10) {
+        for value in line.iter().filter_map(identity) {
+            if expected.next() != Some(value) { return 0; }
+        }
+        offset += line.len() + 1;
+        if expected.peek().is_none() {
+            let end = length.min(offset);
+            return if end < length && prefix.get(end - 1) != Some(&10) { 0 } else { end };
+        }
+    }
+    0
+}
+
+// Each part supplies heading inset, measured height, and trailing gap.
+pub fn flow(parts: &[f64], height: f64) -> Vec<f64> {
+    let mut out = Vec::new();
+    let (mut used, mut gap) = (0.0, 0.0);
+    for (i, part) in parts.chunks_exact(3).enumerate() {
+        let split = i > 0 && used + gap + part[0] + part[1] > height.max(1.0);
+        if split { used = 0.0; gap = 0.0; }
+        let spacing = gap + part[0];
+        used += spacing + part[1];
+        out.extend([if split { 1.0 } else { 0.0 }, spacing, used]);
+        gap = part[2];
+    }
+    out
+}
+
+// Pages and dialogue spans use display UTF-16 offsets. Geometry rows hold top, bottom, comment extra.
+pub fn page_layout(pages: &[u32], ranges: &[u32], lines: &[f64], geometry: &[f64],
+    indents: &[u32], display_len: u32, source_len: u32, stacked: bool) -> Vec<f64> {
+    let mut paragraphs = indents.chunks_exact(3).peekable();
+    let mut current = None;
+    let mut source = |offset: u32| {
+        while paragraphs.peek().is_some_and(|p| p[2] <= offset) { current = paragraphs.next(); }
+        match current {
+            _ if offset == 0 => 0,
+            _ if offset == display_len => source_len,
+            Some(p) if offset - p[2] < 2 => p[0],
+            Some(p) => source_len.min(p[1].saturating_add(offset - p[2] - 2)),
+            None => source_len.min(offset),
+        }
+    };
+    let mut out = Vec::new();
+    let (mut line, mut dialogue) = (0, 0);
+    let count = lines.len().min(geometry.len()) / 3;
+    for page in pages.chunks_exact(2) {
+        let (start, end) = (page[0], page[1]);
+        let first = line;
+        let top = if line < count { geometry[line * 3] } else { 0.0 };
+        let (mut shift, mut gap, mut bottom) = (0.0, 0.0, top);
+        let header = out.len();
+        out.extend([source(start) as f64, source(end) as f64, first as f64, 0.0, top, 0.0, 0.0, 0.0]);
+        while line < count && lines[line * 3] < end as f64 {
+            let at = line * 3;
+            out.push(if stacked { shift - (geometry[at] - top) } else { shift });
+            bottom = geometry[at + 1];
+            gap = lines[at + 2];
+            shift += gap + if stacked { lines[at + 1] } else { geometry[at + 2] };
+            line += 1;
+        }
+        out[header + 3] = line as f64;
+        out[header + 5] = (if stacked { shift } else { bottom - top + shift }) - gap;
+        out[header + 6] = gap;
+        while dialogue + 1 < ranges.len() && ranges[dialogue + 1] <= start { dialogue += 2; }
+        for range in ranges[dialogue..].chunks_exact(2) {
+            if range[0] >= end { break; }
+            out.extend([range[0].saturating_sub(start) as f64, range[1].min(end).saturating_sub(start) as f64]);
+            out[header + 7] += 1.0;
+        }
+    }
+    out
+}
+
 /// One packed row per system-measured line: UTF-16 start, height, paragraph gap.
 pub fn page_ends(lines: &[f64], length: u32, height: f64, heading: f64) -> Vec<u32> {
     let mut ends = Vec::new();

@@ -126,7 +126,8 @@ export struct BottomTabIconComponent {
         .width('100%')
       Row({ space: AppSpace.Xs }) {
         ForEach(this.options, (option: BottomTabIconOption) => {
-          if (option.role !== ThemeIconRole.Record || this.generalSettings.historyEnabled) {
+          if ((option.role !== ThemeIconRole.Home || this.generalSettings.showHomeTab) &&
+            (option.role !== ThemeIconRole.Record || this.generalSettings.recordTabVisible)) {
             Button({ type: ButtonType.Normal }) {
               Column({ space: 6 }) {
                 this.icon(option)

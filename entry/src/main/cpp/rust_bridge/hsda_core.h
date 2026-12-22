@@ -39,6 +39,71 @@ struct HsdaSubtitleChunk {
 };
 
 extern "C" {
+void hsda_doubles_free(HsdaBuffer<double> buffer);
+HsdaBuffer<double> hsda_zip_footer(const uint8_t *data, size_t dataLen,
+    uint32_t part);
+HsdaBuffer<uint32_t> hsda_mobi_header(const uint8_t *data, size_t dataLen,
+    uint32_t count,
+    uint32_t maximum);
+double hsda_mobi_count(const uint8_t *data, size_t dataLen,
+    uint32_t size);
+HsdaBuffer<double> hsda_medal_progress(const double *records, size_t recordsLen,
+    double localSeconds,
+    double remoteSeconds,
+    double awardedAt);
+HsdaBuffer<double> hsda_medal_contributions(const HsdaInputText *keys, size_t keysLen,
+    const double *seconds, size_t secondsLen);
+HsdaBuffer<double> hsda_zip_directory(const uint8_t *data, size_t dataLen,
+    uint32_t count);
+HsdaBuffer<uint32_t> hsda_mobi_offsets(const uint8_t *table, size_t tableLen,
+    uint32_t size);
+HsdaBuffer<uint32_t> hsda_mobi_metadata(const uint8_t *header, size_t headerLen,
+    uint32_t length);
+HsdaBuffer<uint32_t> hsda_mobi_record_spans(const uint8_t *data, size_t dataLen,
+    const uint32_t *lengths, size_t lengthsLen,
+    uint32_t flags);
+HsdaBuffer<uint32_t> hsda_mobi_flows(const uint8_t *data, size_t dataLen,
+    uint32_t maximum);
+HsdaBuffer<uint32_t> hsda_import_sections(const uint16_t *content, size_t contentLen);
+HsdaBuffer<uint32_t> hsda_import_images(const uint16_t *html, size_t htmlLen,
+    bool hybrid);
+double hsda_download_payload(const uint8_t *data, size_t dataLen);
+double hsda_download_batch_size(uint32_t pending,
+    uint32_t running,
+    uint32_t limit);
+HsdaBuffer<uint32_t> hsda_mobi_file_positions(const uint16_t *html, size_t htmlLen,
+    const double *positions, size_t positionsLen,
+    bool utf8);
+double hsda_reader_heading_end(const uint16_t *prefix, size_t prefixLen,
+    const uint16_t *title, size_t titleLen,
+    uint32_t length);
+HsdaBuffer<double> hsda_reader_flow(const double *parts, size_t partsLen,
+    double height);
+HsdaBuffer<double> hsda_reader_page_layout(const uint32_t *pages, size_t pagesLen,
+    const uint32_t *ranges, size_t rangesLen,
+    const double *lines, size_t linesLen,
+    const double *geometry, size_t geometryLen,
+    const uint32_t *indents, size_t indentsLen,
+    uint32_t displayLen,
+    uint32_t sourceLen,
+    bool stacked);
+HsdaBuffer<double> hsda_usage_totals(const double *rows, size_t rowsLen,
+    const double *lifetime, size_t lifetimeLen,
+    uint32_t today,
+    uint32_t year);
+HsdaBuffer<uint32_t> hsda_cache_eviction_order(const double *times, size_t timesLen);
+double hsda_speech_prefetch_count(const double *durations, size_t durationsLen,
+    double target,
+    uint32_t concurrency);
+double hsda_download_status(const uint8_t *states, size_t statesLen,
+    bool paused);
+HsdaBuffer<uint32_t> hsda_source_unique(const HsdaInputText *keys, size_t keysLen,
+    const uint8_t *tiers, size_t tiersLen);
+double hsda_source_arithmetic(const HsdaInputText *names, size_t namesLen,
+    const uint16_t *rule, size_t ruleLen,
+    const double *values, size_t valuesLen);
+double hsda_source_toc_mode(const uint16_t *title, size_t titleLen,
+    const uint16_t *url, size_t urlLen);
 HsdaPlayerMotion hsda_player_motion(double startY, double velocityY, double travel, bool expand, double elapsedMs);
 void *hsda_comic_model_create(const uint8_t *path, size_t length);
 HsdaComicConfig hsda_comic_model_config(const void *model);

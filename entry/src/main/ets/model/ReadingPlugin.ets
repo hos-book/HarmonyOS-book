@@ -1,3 +1,4 @@
+export const SOURCE_RANKINGS_PLUGIN: string = 'source-rankings';
 export const JIANJIAN_PLUGIN: string = 'jianjian';
 export const EBOOK_SPEECH_PLUGIN: string = 'ebook-speech';
 export const ROLE_SPEECH_PLUGIN: string = 'role-speech';
@@ -27,6 +28,7 @@ export class ReadingPluginPackage {
   id: string = '';
   abi: string = '';
   version: number = 0;
+  channels?: string[];
   jianjian?: JianjianPromptSet;
   roles?: RolePromptSet;
 }

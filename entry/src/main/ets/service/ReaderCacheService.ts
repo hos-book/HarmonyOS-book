@@ -105,6 +105,10 @@ export class ReaderCacheService {
     ReaderCacheService.scheduleTrim();
   }
 
+  static indexedBytes(path: string): number {
+    return ReaderCacheService.entries.get(ReaderCacheService.localPath(path))?.bytes ?? -1;
+  }
+
   static async record(paths: string[], files?: ReaderCacheFileInfo[]): Promise<void> {
     await ReaderCacheService.enqueue(async (): Promise<void> => {
       await ReaderCacheService.ensureIndex();

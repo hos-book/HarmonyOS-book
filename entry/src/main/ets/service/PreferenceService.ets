@@ -635,6 +635,20 @@ export class PreferenceService {
     await store.flush();
   }
 
+  static async setShowHomeTab(enabled: boolean): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    await store.put('show_home_tab', enabled);
+    await store.flush();
+    GeneralSettings.current.showHomeTab = enabled;
+  }
+
+  static async setShowRecordTab(enabled: boolean): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    await store.put('show_record_tab', enabled);
+    await store.flush();
+    GeneralSettings.current.showRecordTab = enabled;
+  }
+
   static async setHistoryEnabled(enabled: boolean): Promise<void> {
     const store = await PreferenceService.ensureStore();
     await store.put('history_enabled', enabled);
@@ -798,6 +812,8 @@ export class PreferenceService {
         } catch (_error) { /* 损坏的展示偏好不影响书籍和目录 */ }
         GeneralSettings.current.searchRecommendations = s.getSync('search_recommendations', true) !== false;
         GeneralSettings.current.historyEnabled = s.getSync('history_enabled', true) !== false;
+        GeneralSettings.current.showHomeTab = s.getSync('show_home_tab', true) !== false;
+        GeneralSettings.current.showRecordTab = s.getSync('show_record_tab', true) !== false;
         GeneralSettings.current.audioCacheWifiOnly = s.getSync('audio_cache_wifi_only', false) === true;
         const collectionOrder = s.getSync('shelf_collection_order', '[]');
         GeneralSettings.current.shelfCollectionOrder = typeof collectionOrder === 'string' ? collectionOrder : '[]';
@@ -841,6 +857,7 @@ export class PreferenceService {
         GeneralSettings.current.jianjianCheckIn = String(s.getSync('jianjian_check_in', ''));
         emitter.emit(EVT_JIANJIAN_COMPANION_CHANGED);
         AppAppearance.current.verticalBottomTabs = s.getSync('vertical_bottom_tabs', false) === true;
+        AppAppearance.current.inkMode = s.getSync('ink_mode', false) === true;
         const material = await s.get(KEY_MATERIAL_STYLE, AppAppearance.systemMaterial);
         const accent = await s.get(KEY_ACCENT_COLOR, '');
         const rawTheme = await s.get(KEY_THEME_SELECTION, '');
@@ -1486,6 +1503,11 @@ export class PreferenceService {
   static setVerticalBottomTabs(enabled: boolean): Promise<void> {
     return PreferenceService.saveInteractionSwitch('vertical_bottom_tabs', enabled, false,
       (selected: boolean): void => { AppAppearance.current.verticalBottomTabs = selected; });
+  }
+
+  static setInkMode(enabled: boolean): Promise<void> {
+    return PreferenceService.saveInteractionSwitch('ink_mode', enabled, false,
+      (selected: boolean): void => { AppAppearance.current.inkMode = selected; });
   }
 
   static async setMaterialStyle(value: number): Promise<void> {

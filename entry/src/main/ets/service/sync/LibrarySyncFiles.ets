@@ -62,10 +62,14 @@ export class LibrarySyncFiles {
     if (!stat.isFile() || stat.size <= 0 || stat.size > LIBRARY_SYNC_MAX_BYTES) {
       throw new Error('Invalid sync file size');
     }
-    guard();
-    if (stat.location === 2) await this.download(fileUri.getUriFromPath(path), guard);
-    guard();
+    await this.cacheCloudFile(path, stat.location, guard);
     return LibrarySyncFiles.read(path);
+  }
+
+  async cacheCloudFile(path: string, location: number, guard: () => void): Promise<void> {
+    guard();
+    if (location === 2) await this.download(fileUri.getUriFromPath(path), guard);
+    guard();
   }
 
   private async download(uri: string, guard: () => void): Promise<void> {

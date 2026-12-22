@@ -1,24 +1,24 @@
-/**
- * WebEngineGate - 隐藏 Web 宿主的按需挂载门控
- *
- * 导入规则需要网页渲染或媒体嗅探时使用隐藏 Web 宿主。
- * 本门控让宿主仅在首次真正需要时挂载。单调置位（false→true 永不回退），挂上不卸，
- * 避免卸载→controller 野引用的竞态。
- *
- * 模式仿 AuthService：@ObservedV2 + static get instance() + @Trace，UI 直接读字段即可响应。
- */
+/** 共享 Web 租约串行执行任务；同类任务可复用空闲宿主。 */
 @ObservedV2
 export class WebEngineGate {
-  private static _instance: WebEngineGate | null = null;
+  static readonly instance: WebEngineGate = new WebEngineGate();
+  @Trace purpose: string = '';
+  private idleTimer: number = -1;
 
-  static get instance(): WebEngineGate {
-    if (!WebEngineGate._instance) {
-      WebEngineGate._instance = new WebEngineGate();
-    }
-    return WebEngineGate._instance;
+  open(purpose: string): void {
+    if (this.idleTimer >= 0) clearTimeout(this.idleTimer);
+    this.idleTimer = -1;
+    this.purpose = purpose;
   }
 
-  /** 本地规则执行到 CSS/XPath 时才挂载 DOM 解析宿主。 */
-  @Trace needRuleParser: boolean = false;
-  @Trace needRuleBrowser: boolean = false;
+  finish(): void {
+    this.idleTimer = setTimeout((): void => this.releaseIdle(), 30000);
+  }
+
+  releaseIdle(): void {
+    if (this.idleTimer < 0) return;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = -1;
+    this.purpose = '';
+  }
 }

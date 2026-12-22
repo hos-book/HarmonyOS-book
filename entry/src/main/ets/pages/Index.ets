@@ -14,6 +14,8 @@ import { PlayerBarSurface } from '../components/PlayerBarSurface';
 import { BookDetailPage, DetailBackInterceptor, DetailTitleBarActions, DetailTitleBarState } from './BookDetailPage';
 import { PlayerPage, PlayerBackInterceptor, PlayerEntryDecider } from './PlayerPage';
 import { PlayerStartParams } from '../model/PlayerState';
+import { PlaybackStore } from '../service/PlaybackStore';
+import lazy { AudioService } from '../service/AudioService';
 import { SettingsPage } from './SettingsPage';
 import { ReadingSettingsPage } from './ReadingSettingsPage';
 import { VoiceManagementPage } from './VoiceManagementPage';
@@ -357,6 +359,16 @@ struct Index {
     this.updateNavigationLayout();
   }
 
+  private closeProfileMenu(): void {
+    this.getUIContext().animateTo({
+      duration: 200,
+      curve: Curve.EaseInOut,
+      onFinish: (): void => { this.profileStack.clear(false); }
+    }, (): void => {
+      this.profileVisible = false;
+    });
+  }
+
   private updateNavigationLayout(): void {
     const paths: string[] = this.activeStack().getAllPathName();
     if (this.profileVisible && paths.length > 0) {
@@ -440,6 +452,10 @@ struct Index {
       this.openThemePackage(bookId);
       return;
     }
+    if (target === 'pluginImport') {
+      this.navStack.pushPathByName('pluginManagement', new LocalImportRouteParams(bookId, fileType), false);
+      return;
+    }
     if (target === 'fontImport') {
       this.navStack.pushPathByName('fontManagement', new LocalImportRouteParams(bookId, fileType), false);
       return;
@@ -450,6 +466,19 @@ struct Index {
     }
     if (target === 'ruleSourceImport') {
       RuleSourceImportQueue.getInstance().open(this.navStack, bookId);
+      return;
+    }
+    if (target === 'shelfPlayer') {
+      const paths = this.navStack.getAllPathName();
+      const playback = PlaybackStore.getInstance();
+      const current = playback.isCurrentBook(bookId);
+      if (current && !playback.isPlayingNow()) AudioService.getInstance().play();
+      const params: string | PlayerStartParams = current ? bookId : new PlayerStartParams(bookId);
+      if (paths[paths.length - 1] === 'player') {
+        this.navStack.replacePath({ name: 'player', param: params }, false);
+      } else {
+        this.navStack.pushPathByName('player', params, false);
+      }
       return;
     }
     if (target === 'resume') {
@@ -1037,86 +1066,87 @@ struct Index {
     } else if (name === 'account') {
       AccountPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
     } else if (name === 'settings') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         SettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'jianjianSettings') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         JianjianSettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot,
           active: this.companionActive && this.companionRoute === 'jianjianSettings' })
       }
     } else if (name === 'jianjianPromptSettings') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         JianjianPromptSettingsPage({ navStack: stack })
       }
     } else if (name === 'jianjianAiSettings') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         JianjianAiSettingsPage({ navStack: stack,
           active: this.companionActive && this.companionRoute === 'jianjianAiSettings' })
       }
     } else if (name === 'jianjianAiConfig') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         JianjianAiConfigPage({ navStack: stack,
           configId: param instanceof JianjianAiConfigRoute ? param.configId : 0,
           active: this.companionActive && this.companionRoute === 'jianjianAiConfig' })
       }
     } else if (name === 'jianjianChat') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         JianjianChatPage({ navStack: stack,
           route: param instanceof JianjianChatRoute ? param : new JianjianChatRoute(),
           active: this.companionActive && this.companionRoute === 'jianjianChat' })
       }
     } else if (name === 'readingExcerpts') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         ReadingExcerptPage({ navStack: stack,
           route: param instanceof ReadingExcerptRoute ? param : new ReadingExcerptRoute() })
       }
     } else if (name === 'readingExcerptDetail') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         ReadingExcerptDetailPage({ navStack: stack,
           excerpt: param instanceof ReadingExcerpt ? param : new ReadingExcerpt() })
       }
     } else if (name === 'readingSettings') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         ReadingSettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'speechDisplaySettings') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         SpeechDisplaySettingsPage({ navStack: stack })
       }
     } else if (name === 'dialogueHighlightSettings') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         DialogueHighlightSettingsPage({ navStack: stack })
       }
     } else if (name === 'speechSynthesisSettings') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         SpeechSynthesisSettingsPage({ navStack: stack })
       }
     } else if (name === 'roleSpeechSettings') {
       RoleSpeechSettingsPage({ navStack: stack,
         book: param instanceof RoleSpeechBook ? param : new RoleSpeechBook() })
     } else if (name === 'aiModelSettings' || name === 'pluginManagement') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
+        PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot,
+          importFileUri: this.resolveParam(param, 'uri') })
       }
     } else if (name === 'shengqiaoAccount') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         ShengqiaoAccountPage({ navStack: stack })
       }
     } else if (name === 'shengqiaoDebug') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         ShengqiaoDebugPage({ navStack: stack })
       }
     } else if (name === 'fontManagement') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         FontManagementPage({ navStack: stack, importFileUri: this.resolveParam(param, 'uri') })
       }
     } else if (name === 'voiceManagement') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         VoiceManagementPage({ navStack: stack })
       }
     } else if (name === 'membershipSubscription') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         if (MembershipState.featureEnabled) {
           MembershipSubscriptionPage({ navStack: stack })
         } else {
@@ -1124,23 +1154,23 @@ struct Index {
         }
       }
     } else if (name === 'themeEditor') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         ThemeEditorPage({ navStack: stack, themeId: param instanceof ThemeEditorRoute ? param.themeId : 'default',
           importedDraft: param instanceof ThemeEditorRoute ? param.draft : undefined })
       }
     } else if (name === 'membership' || name === 'appBackground') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         MembershipPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot, initialTab: name === 'appBackground' ? 1 : 0 })
       }
     } else if (name === 'ruleSources') {
       // RuleSourcePage 自带 ProfileMenuDestination：页内多级视图需拦截侧滑返回
       RuleSourcePage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
     } else if (name === 'ruleSourceNotice') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         RuleSourceNoticePage({ navStack: stack })
       }
     } else if (name === 'ruleSourceLogin') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         RuleSourceLoginPage({
           navStack: stack,
           route: param instanceof RuleSourceLoginRouteParams ?
@@ -1160,47 +1190,47 @@ struct Index {
     } else if (name === 'ruleSourceExplore' || name === 'ruleSourceLoginPanel') {
       RuleSourcePanelPage({ navStack: stack, sourceUrl: String(param), login: name === 'ruleSourceLoginPanel' })
     } else if (name === 'logs') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         LogManagementPage({ navStack: stack })
       }
     } else if (name === 'downloads') {
-      ProfileMenuDestination({ pageBackground: $r('sys.color.background_secondary') }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: $r('sys.color.background_secondary') }) {
         DownloadManagerPage({ navStack: stack })
       }
     } else if (name === 'about') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         AboutPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'technicalSupport') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         TechnicalSupportPage({ navStack: stack })
       }
     } else if (name === 'guide') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         GuidePage({ navStack: stack })
       }
     } else if (name === 'guideDetail') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         GuidePage({ navStack: stack, topicId: String(param) })
       }
     } else if (name === 'cloudDrives') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         CloudDrivePage({ navStack: stack })
       }
     } else if (name === 'cloudDriveAdd') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         CloudDriveAddPage({ navStack: stack, mountId: typeof param === 'string' ? param : '' })
       }
     } else if (name === 'cloudDriveFiles') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         CloudDriveFilesPage({ navStack: stack, route: param instanceof CloudDriveRoute ? param : new CloudDriveRoute() })
       }
     } else if (name === 'bookListImport' || name === 'bookListExport') {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         BookListPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot, exporting: name === 'bookListExport' })
       }
     } else if (name === 'import') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         ImportPage({
           profileRoot: stack === this.profileStack && this.profileRoot,
           navStack: stack,
@@ -1209,7 +1239,7 @@ struct Index {
         })
       }
     } else if (name === 'webArticle') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         WebArticlePage({
           navStack: stack,
           initialUrl: param instanceof WebArticleRoute ? param.url : this.resolveParam(param, 'url')
@@ -1244,15 +1274,15 @@ struct Index {
       }.hideTitleBar(true).backgroundColor('#10151D')
         .onBackPressed((): boolean => this.manualCarBackHandler?.() ?? false)
     } else if (name === 'privacy') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         PrivacyPage({ navStack: stack })
       }
     } else if (name === 'compliance') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         CompliancePage({ navStack: stack })
       }
     } else if (name === 'openSource') {
-      ProfileMenuDestination() {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot }) {
         OpenSourcePage({ navStack: stack })
       }
     } else if (name === 'blockMore') {
@@ -1364,7 +1394,7 @@ struct Index {
     }
     }
     // Keep the rendering transport active when the home NavDestination is hidden.
-    if (WebEngineGate.instance.needRuleBrowser) {
+    if (WebEngineGate.instance.purpose === 'fetch') {
       WebBookFetchRuntimeHost()
     }
     if (this.companionEnabled && !this.hiCarState.carWindow) {
@@ -1384,7 +1414,7 @@ struct Index {
       Stack() {
         Column()
           .width('100%').height('100%').backgroundColor('#66000000')
-          .onClick((): void => this.profileStack.clear(false))
+          .onClick((): void => this.closeProfileMenu())
         Stack({ alignContent: Alignment.TopEnd }) {
           Navigation(this.profileStack) {
           }
@@ -1395,7 +1425,7 @@ struct Index {
           if (this.profileCentered) {
             ImmersiveCircleButton({ icon: $r('sys.symbol.xmark'), label: $r('app.string.common_close'),
               diameter: 32, iconSize: 16, useMaterial: false,
-              onPress: (): void => this.profileStack.clear(false) })
+              onPress: (): void => this.closeProfileMenu() })
               .margin({ top: this.profileRoot ? 12 : 4, right: 16 })
           }
         }
@@ -1406,6 +1436,7 @@ struct Index {
         .borderRadius(this.profileCentered ? 24 : 0).clip(true)
         .hitTestBehavior(HitTestMode.Default)
       }.width('100%').height('100%')
+      .transition(TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.EaseInOut }))
     }
     if (this.showStartupSplash && !this.hiCarState.carWindow) {
       StartupSplash({ onFinished: (): void => { this.showStartupSplash = false; } })

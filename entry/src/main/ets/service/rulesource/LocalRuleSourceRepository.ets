@@ -5,6 +5,7 @@ import { relationalStore } from '@kit.ArkData';
 import { emitter } from '@kit.BasicServicesKit';
 import {
   LocalRuleSource,
+  LocalSourceSummary,
   LocalRuleSourceCookie,
   LocalRuleSourceImportReport,
   LocalRuleSourceSession,
@@ -201,15 +202,24 @@ export class LocalRuleSourceRepository {
   }
 
   static async list(): Promise<LocalRuleSource[]> {
+    return LocalRuleSourceRepository.readList<LocalRuleSource>((source: LocalRuleSource): LocalRuleSource => source);
+  }
+
+  static async listSummaries(): Promise<LocalSourceSummary[]> {
+    return LocalRuleSourceRepository.readList<LocalSourceSummary>(
+      (source: LocalRuleSource): LocalSourceSummary => new LocalSourceSummary(source));
+  }
+
+  private static async readList<T>(project: (source: LocalRuleSource) => T): Promise<T[]> {
     const store = await LocalRuleSourceRepository.ensureStore();
     let resultSet: relationalStore.ResultSet | null = null;
-    const sources: LocalRuleSource[] = [];
+    const sources: T[] = [];
     try {
       resultSet = await store.querySql(LIST_SQL);
       let sliceStartedAt = Date.now();
       let sliceRows = 0;
       while (resultSet.goToNextRow()) {
-        sources.push(LocalRuleSourceRepository.readSource(resultSet));
+        sources.push(project(LocalRuleSourceRepository.readSource(resultSet)));
         sliceRows++;
         // 查询本身异步，游标解码和导入规则解析仍在调用线程执行。
         // 按时间和数量双重分片，避免大量书源连续占满搜索页的事件循环。

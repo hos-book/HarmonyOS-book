@@ -27,11 +27,15 @@
 | MOBI 解压 | `MobiBookParser.ets` / `MobiHuffDecoder.ets` | N-API 异步任务，每批最多 16 条记录 |
 | KF8 重建 | `Kf8BookText.ets` | N-API 异步任务，扫描 INDX/TAGX 后统一组装正文 |
 | EPUB XML | `EpubXml.ets` / `EpubParserService.ets` | taskpool 扫描，节点共享文本及 UTF-16 区间 |
-| EPUB ZIP | `EpubArchive.ets` / `EpubOriginalStore.ets` | C++ N-API 后台读取与解压，ArrayBuffer 接管展开字节 |
-| EPUB 图片正文 | `LocalBookImportService.ets` / `LocalBookHtmlWorker.ets` | taskpool 内一次原生调用完成正文清洗和图片标记组装 |
+| EPUB ZIP | `EpubArchive.ets` / `EpubOriginalStore.ets` | Rust 解析 ZIP、ZIP64 尾记录和中央目录，平台解码路径，C++ N-API 后台读取与解压 |
+| EPUB 图片正文 | `LocalBookImportService.ets` / `LocalBookHtmlWorker.ets` | Rust 一次扫描图片和属性位置，taskpool 完成正文清洗和图片标记组装 |
+| 本地导入 | `MobiBookParser.ets` / `LocalBookCatalog.ets` / `LocalBookImportService.ets` | Rust 解析记录表、头信息、EXTH、FDST、图片引用和 filepos，计算长文分段位置；平台批读连续记录 |
+| 阅听统计 | `StatsService.ets` | Rust 汇总本地日期、连续天数、月度、内容类型和每日时长；系统负责本地化日期展示 |
+| 下载与缓存 | `DownloadPolicy.ets` / `DownloadService.ets` / `ChapterCacheService.ets` | Rust 计算队列批次、去重顺序、下载状态、音频格式与缓存淘汰顺序；平台负责网络和文件操作 |
+| 目录和搜索 | `BookSourceService.ets` / `SearchPage.ets` | Rust 按优先级稳定去重，页面保留跨页搜索上下文 |
 | TXT 分章 | `LocalBookImportService.ets` | 每次导入独立的 Rust 流式解析器，按读取批次执行 N-API 后台任务 |
-| 阅读预处理 | `OnlineTextPaginator.ets` | 原调用线程中的 Rust 正文规范化、段落缩进和位置映射 |
-| 朗读分句 | `SpeechTextSegmenter.ets` / `TextToSpeechService.ets` | Rust 字符扫描与符号清理，同章导航复用分句结果 |
+| 阅读排版 | `OnlineTextPaginator.ets` | Rust 计算重复标题、段落缩进、页面分组、行偏移、对话区间和原文位置；ArkTS 负责字体测量和绘制 |
+| 朗读分句与预取 | `SpeechTextSegmenter.ets` / `TextToSpeechService.ets` | Rust 执行分句、符号清理和按时长与并发数计算预取范围 |
 | 字幕后处理 | `AudioSubtitle.ets` | 原 Worker 中匹配重叠文字和标点，发布时由 Rust 生成展示时间线 |
 | 书源批量解析 | `LightNativePureParser.ts` | 原 taskpool 中按批次提取字段，Rust 建立开标签、属性文本和同名闭合区间索引 |
 | 漫画离线翻译 | `ComicOfflineTranslationService.ets` | N-API 后台任务；Rust 分词与贪心生成，C++ ONNX Runtime 推理 |
@@ -43,7 +47,7 @@ HTML 编解码已接入本地 QuickJS HAR 的固定字符串回调，Rust 在当
 
 `LocalRuleQuickJsHostChannel` 通过 `waitRuleHostReply` 等待现有共享控制区中的回复或取消标志，主线程发布标志后调用 `notifyRuleHostReply`。C++ 条件变量替代原先每 50ms 唤醒的等待方式，互斥锁协调标志检查、进入等待与通知，各任务以自己的控制区判断完成状态。原有响应额度、15 分钟单次宿主等待期限及取消检查继续生效。
 
-CSS/XPath/JSONPath 的语法解释和原生表达式继续使用原有实现。纯 HTML 字段按最多 16 项一批提取，每项的字段共用文档标签索引，各字段独立持有解析上下文。Rust 一次输出开标签起止、标签名结束位置、同名结束位置及通用选择器标记；ArkTS 按标签组织开标签和属性文本，多个字段复用索引。搜索、发现、详情和目录已接入，JSON 对象与表达式字段继续使用现有分流。宿主适配由 `scripts/light-native-selector-batch.cjs`、`scripts/light-selector-document-index.cjs` 和 `scripts/sync-light-source.cjs` 维护；已有上游副本可通过 `--selector-index` 应用该适配。
+纯解析工作线程在脚本判定后将数值变量与常量的四则运算和取余交给 Rust，复合表达式与 CSS/XPath/JSONPath 继续使用原有引擎。纯 HTML 字段按最多 16 项一批提取，每项的字段共用文档标签索引，各字段独立持有解析上下文。Rust 一次输出开标签起止、标签名结束位置、同名结束位置及通用选择器标记；ArkTS 按标签组织开标签和属性文本，多个字段复用索引。搜索、发现、详情和目录已接入，JSON 对象与表达式字段继续使用现有分流。宿主适配由 `scripts/light-native-selector-batch.cjs`、`scripts/light-selector-document-index.cjs` 和 `scripts/sync-light-source.cjs` 维护；已有上游副本可通过 `--selector-index` 应用该适配。
 
 阅读规范化保留原有 HTML 检测、分阶段清洗、实体处理顺序和空行规则，各阶段复用同一 UTF-16 工作缓冲。`indentReaderText` 返回展示文本与源起点、正文起点、展示起点三元组，系统排版继续使用 `graphicsText`。API 26 按自然段测量首行缩进并组装 `headIndents`，再统一排版整章；排版缓存复用同正文的展示映射。API 20–25 继续使用原有字体间距方案，字符坐标与系统字体保持现有契约。
 

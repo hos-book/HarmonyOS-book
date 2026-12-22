@@ -162,7 +162,7 @@ export struct AchievementPage {
   }
 
   build() {
-    ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+    ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground, centeredRoot: this.profileRoot }) {
       Stack({ alignContent: Alignment.Top }) {
         Column().width('100%').height(350)
           .linearGradient({ angle: 180, colors: [['#4098BEFF', 0], ['#0098BEFF', 1]] })

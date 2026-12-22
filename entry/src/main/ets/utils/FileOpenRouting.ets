@@ -36,6 +36,10 @@ export class FileOpenRouting {
       case 'font/otf': return '.otf';
       case 'com.huan.listenbook.jttheme':
       case 'application/x-jianting-theme': return '.jttheme';
+      case 'com.huan.listenbook.jtplugin':
+      case 'application/x-jianting-plugin': return '.jtplugin';
+      case 'com.huan.listenbook.jtmodel':
+      case 'application/x-jianting-model': return '.jtmodel';
       case 'general.json':
       case 'application/json':
       case 'text/json': return '.json';
@@ -68,6 +72,7 @@ export class FileOpenRouting {
     const ext = FileOpenRouting.extension(uri, want.type ?? '');
     if (ext === '.ttf' || ext === '.otf') return 'fontImport';
     if (ext === '.jttheme') return 'themeImport';
+    if (ext === '.jtplugin' || ext === '.jtmodel') return 'pluginImport';
     if (ext === '.json') return 'ruleSourceImport';
     return ext === '.zip' || FileOpenRouting.TEXT_EXTS.includes(ext) ? 'localBookImport' : '';
   }

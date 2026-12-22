@@ -39,6 +39,16 @@ export class MedalAward {
   }
 }
 
+export class MedalContribution {
+  installationId: string;
+  seconds: number;
+
+  constructor(installationId: string, seconds: number) {
+    this.installationId = installationId;
+    this.seconds = seconds;
+  }
+}
+
 export class MedalSnapshot {
   version: number = 1;
   selectedMedalId: string = '';
@@ -46,6 +56,10 @@ export class MedalSnapshot {
   /** SHA-256 应用内账号标识；空值为旧版或未登录数据。 */
   ownerKey: string = '';
   earnedSeconds: number = 0;
+  contributions: MedalContribution[] = [];
+  selectedAt: number = 0;
+  /** 当前安装的写入标识仅保存在本机账号档案。 */
+  medalWriter: string = '';
   /** 仅本机增量游标，恢复备份时不复制。 */
   statsBaseline: number = 0;
 }

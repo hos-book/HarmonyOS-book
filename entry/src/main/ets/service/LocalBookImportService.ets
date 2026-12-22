@@ -2,7 +2,8 @@ import { AppLocale } from '../utils/AppLocale';
 import { common } from '@kit.AbilityKit';
 import { fileIo, statfs } from '@kit.CoreFileKit';
 import { util, taskpool } from '@kit.ArkTS';
-import { createTxtImporter, feedTxtImporter, releaseTxtImporter, TxtImportSection } from 'libhsda_core.so';
+import { createTxtImporter, feedTxtImporter, releaseTxtImporter, TxtImportSection,
+  importImages, importSections } from 'libhsda_core.so';
 import { EpubParserService, EpubCatalogItem } from './text/EpubParserService';
 import { Book, Chapter } from '../model/Book';
 import { EpubCoverService } from './text/EpubCoverService';
@@ -101,34 +102,29 @@ export class LocalBookImportService {
   private static async epubBody(context: common.Context, handler: EpubParserService,
     index: number, html: string, directory: string, stats: EpubReadStats): Promise<string> {
     html = EpubContentProfile.body(html);
-    const tags = /<(?:img|image)\b[^>]*>/gi;
+    const tags = new Uint32Array(importImages(html, false));
     const images: string[] = [];
     const prefix = `HSDAEPUBIMAGE${index}X`;
     let marked = '';
     let start = 0;
     const resources: string[] = [];
     const pending = new Set<string>();
-    let match = tags.exec(html);
-    while (match !== null) {
-      const attr = /\s(?:src|(?:xlink:)?href)\s*=\s*["']([^"']+)["']/i.exec(match[0]);
+    for (let i = 0; i < tags.length; i += 4) {
+      const attr = html.substring(tags[i + 2], tags[i + 3]);
       let resource = '';
-      if (attr !== null && !/^(?:[a-z]+:|\/\/)/i.test(attr[1])) {
-        resource = LocalBookHtmlText.decodeEntities(attr[1]).split('#')[0];
+      if (attr && !/^(?:[a-z]+:|\/\/)/i.test(attr)) {
+        resource = LocalBookHtmlText.decodeEntities(attr).split('#')[0];
         const key = handler.getResourcePath(index, resource);
         if (key && !stats.imagePaths.has(key)) pending.add(resource);
       }
       resources.push(resource);
-      match = tags.exec(html);
     }
     const queue = Array.from(pending);
     let cursor = 0;
-    let imageIndex = 0;
     const batch = new Map<string, ArrayBuffer>();
-    tags.lastIndex = 0;
-    match = tags.exec(html);
-    while (match !== null) {
-      marked += html.substring(start, match.index);
-      const resource = resources[imageIndex++];
+    for (let i = 0; i < tags.length; i += 4) {
+      marked += html.substring(start, tags[i]);
+      const resource = resources[i / 4];
       let token = '';
       if (resource) {
         const imageStarted = Date.now();
@@ -156,8 +152,7 @@ export class LocalBookImportService {
       }
       if (!token) stats.imageFailures = (stats.imageFailures ?? 0) + 1;
       marked += token ? `\n${token}\n` : '\n';
-      start = tags.lastIndex;
-      match = tags.exec(html);
+      start = tags[i + 1];
     }
     marked += html.substring(start);
     return String(await taskpool.execute(cleanEpubBody, marked, prefix, images));
@@ -377,16 +372,10 @@ export class LocalBookImportService {
     // 已有目录或 TXT 标题边界时保留整章；正文读取仍有单章内存上限。
     if (preserveChapter && text.length > 8 * 1024 * 1024) throw new Error('EPUB_CHAPTER_TOO_LARGE');
     let offset = 0;
-    while (offset < text.length) {
-      let end = preserveChapter ? text.length : Math.min(text.length, offset + 32000);
-      if (end < text.length) {
-        const newline = text.lastIndexOf('\n', end);
-        if (newline > offset + 16000) end = newline;
-        const code = text.charCodeAt(end - 1);
-        if (code >= 0xD800 && code <= 0xDBFF) end--;
-        const imageStart = text.lastIndexOf('\uFFF9', end - 1);
-        if (imageStart >= offset && text.indexOf('\uFFFB', imageStart) >= end) end = imageStart;
-      }
+    const ends = preserveChapter || text.length <= 32000 ? new Uint32Array([text.length]) :
+      new Uint32Array(importSections(text));
+    for (let i = 0; i < ends.length; i++) {
+      const end = ends[i];
       const content = text.substring(offset, end).trim();
       if (content.length > 0) {
         if (book.chapters.length >= LocalBookImportService.MAX_CHAPTERS) throw new Error(AppLocale.text($r('app.string.localized_local_book_import_service_003')));

@@ -1,0 +1,14 @@
+{
+  "color": [
+    { "name": "scene_shelf_plank_top", "value": "#FAFAF7" },
+    { "name": "scene_shelf_plank_front", "value": "#DBDCD8" },
+    { "name": "scene_shelf_plank_bottom", "value": "#A6AAA7" },
+    { "name": "scene_shelf_paper", "value": "#FAF7EE" },
+    { "name": "scene_shelf_paper_shade", "value": "#D9D3C5" },
+    { "name": "scene_shelf_ink", "value": "#48473F" },
+    { "name": "scene_shelf_muted", "value": "#8A857A" },
+    { "name": "scene_shelf_binding", "value": "#647D80" },
+    { "name": "scene_shelf_cover", "value": "#D2BFA0" },
+    { "name": "scene_shelf_shadow", "value": "#38000000" }
+  ]
+}

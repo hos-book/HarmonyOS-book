@@ -5,6 +5,12 @@ use std::slice;
 mod comic_translation;
 mod comic_images;
 mod player_motion;
+mod medals;
+mod import;
+mod scheduling;
+mod source;
+mod usage;
+mod operations;
 
 #[repr(C)]
 pub struct Buffer<T> { pub data: *mut T, pub len: usize, pub status: u32 }

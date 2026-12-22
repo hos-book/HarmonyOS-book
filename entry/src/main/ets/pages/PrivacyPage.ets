@@ -34,7 +34,7 @@ const POLICY_SECTIONS: PolicySection[] = [
   ]),
   new PolicySection('data', $r('app.string.privacy_data_title'), [
     $r('app.string.privacy_data_storage'), $r('app.string.privacy_data_local_backup'),
-    $r('app.string.privacy_data_backup'),
+    $r('app.string.privacy_data_medals'), $r('app.string.privacy_data_backup'),
     $r('app.string.privacy_data_delete')
   ]),
   new PolicySection('children', $r('app.string.privacy_children_title'), [

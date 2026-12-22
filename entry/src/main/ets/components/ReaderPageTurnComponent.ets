@@ -8,6 +8,8 @@ import { PageTurnMode } from '../model/TextReading';
 import { ReaderCurlGeometry, ReaderCurlPoint } from '../utils/ReaderCurlGeometry';
 import { ReaderSpreadGeometry } from '../utils/ReaderSpreadGeometry';
 import { PerformanceTrace } from '../utils/PerformanceTrace';
+import { DiagnosticLogService } from '../service/DiagnosticLogService';
+import { ReaderMotionLog } from '../service/text/ReaderMotionLog';
 
 class ReaderTurnFrame extends FrameCallback {
   private draw: () => void;
@@ -24,6 +26,7 @@ export class ReaderTurnLayoutFrame extends FrameCallback {
 
 /** 每次点击保留方向，交接中的滑动继续接收位移和松手。 */
 class ReaderTurnInput {
+  queuedAt: number = Date.now();
   forward: boolean;
   tap: boolean;
   anchorY: number;
@@ -104,6 +107,9 @@ export struct ReaderPageTurnComponent {
   @Event onReturnPaperReady: () => void = (): void => {};
   @Event onConfirm: () => void = (): void => {};
   @Event onComplete: (commit: boolean) => void | Promise<void> = (_commit: boolean): void => {};
+  @Event diagnosticPosition: () => string = (): string => '';
+  @Event diagnosticBlank: () => boolean = (): boolean => false;
+  private motion: ReaderMotionLog | null = null;
   @Event onCenterTap: () => void = (): void => {};
 
   private canvas: CanvasRenderingContext2D = new CanvasRenderingContext2D(new RenderingContextSettings(true));
@@ -335,12 +341,15 @@ export struct ReaderPageTurnComponent {
   private async finishTurn(commit: boolean, ticket: number): Promise<void> {
     if (ticket !== this.serial || this.phase === 'completing') return;
     this.phase = 'completing';
+    const motion = this.motion;
+    motion?.mark('commit');
     if (this.settleTimer >= 0) clearTimeout(this.settleTimer);
     this.settleTimer = -1;
     // 仿真全程只使用 Canvas 纸面，避免 Canvas 撤去后露出仍持有旧图的 Image。
     const end = commit ? 1 : 0;
     if (this.mode === PageTurnMode.Simulation && this.renderedProgress !== end) this.drawFrame(end);
     const trace = PerformanceTrace.begin('ReaderTurn.Commit');
+    const commitAt = motion ? Date.now() : 0;
     try { await this.onComplete(commit); }
     catch (e) {
       this.pendingTurns.length = 0;
@@ -349,6 +358,7 @@ export struct ReaderPageTurnComponent {
     }
     finally {
       PerformanceTrace.end('ReaderTurn.Commit', trace);
+      if (motion) motion.commitMs = Date.now() - commitAt;
       if (ticket === this.serial) {
         // 仿真取消时底层仍是预览页，等还原/提交完成布局后再撤去纸面，避免闪出另一页。
         if (this.mode === PageTurnMode.Simulation && this.canvasReady) await this.pageFrame(100);
@@ -373,6 +383,11 @@ export struct ReaderPageTurnComponent {
         }
         if (ticket === this.serial) {
           this.phase = 'idle';
+          if (motion) {
+            motion.finish(`${this.diagnosticPosition()} commit=${commit} pending=${this.pendingTurns.length}`,
+              commit && this.diagnosticBlank());
+            this.motion = null;
+          }
           this.onActiveChanged(false);
           this.startPendingTurn();
           // 原生覆盖翻页已等待正文布局，立即预热以衔接连续手势。
@@ -436,6 +451,12 @@ export struct ReaderPageTurnComponent {
     if (this.phase !== 'idle' || !this.canvasReady || this.pageWidth <= 0) return;
     const ticket = ++this.serial;
     this.phase = 'preparing';
+    if (DiagnosticLogService.isEnabled()) {
+      this.motion = new ReaderMotionLog(this.getUIContext(), 'turn',
+        `${this.diagnosticPosition()} mode=${this.mode} input=${tap ? 'tap/key' : 'pan'} forward=${forward}` +
+        ` sizeVp=${this.pageWidth}x${this.pageHeight} queued=${input !== null}`, input?.queuedAt);
+      this.motion.mark('prepare');
+    }
     this.onActiveChanged(true);
     this.stableTurn = this.mode === PageTurnMode.Simulation;
     this.forward = forward;
@@ -502,8 +523,8 @@ export struct ReaderPageTurnComponent {
       }
       if (!nativePaper) await this.pageFrame(32, textSimulation);
       if (ticket !== this.serial) return;
-      if (comicReturn || (!this.liveImagePreview && this.stableTurn)) {
-        const target = comicReturn ? await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
+      if (comicReturn || (this.stableTurn && (this.spread || !this.liveImagePreview))) {
+        const target = this.liveImagePreview ? await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
         if (ticket !== this.serial) { target.release().catch((): void => {}); return; }
         this.targetSnapshot = target;
         this.targetImage = new ImageBitmap(target);
@@ -513,6 +534,7 @@ export struct ReaderPageTurnComponent {
         await this.pageFrame();
         if (ticket !== this.serial) return;
       }
+      this.motion?.mark('drag');
       this.phase = 'dragging';
       // 覆盖快划从最新手势位置接续，仿真从已显示的卷页位置接续。
       if (this.released) {
@@ -602,12 +624,19 @@ export struct ReaderPageTurnComponent {
 
   private async preparePage(forward: boolean, beforeImagePreview?: () => Promise<void>): Promise<boolean> {
     const trace = PerformanceTrace.begin('ReaderTurn.Prepare');
+    const motion = this.motion;
+    const start = motion ? Date.now() : 0;
     try { return await this.onPrepare(forward, beforeImagePreview); }
-    finally { PerformanceTrace.end('ReaderTurn.Prepare', trace); }
+    finally {
+      if (motion) motion.prepareMs += Date.now() - start;
+      PerformanceTrace.end('ReaderTurn.Prepare', trace);
+    }
   }
 
   private async pageFrame(timeout: number = 32, waitForDraw: boolean = false): Promise<void> {
     const trace = PerformanceTrace.begin('ReaderTurn.Layout');
+    const motion = this.motion;
+    const started = motion ? Date.now() : 0;
     const context = this.getUIContext();
     const observer = waitForDraw ? context.getUIObserver() : undefined;
     let complete: () => void = (): void => {};
@@ -623,6 +652,7 @@ export struct ReaderPageTurnComponent {
       });
     } finally {
       observer?.off('willDraw', complete);
+      if (motion) motion.layoutWaitMs += Date.now() - started;
       PerformanceTrace.end('ReaderTurn.Layout', trace);
     }
   }
@@ -824,6 +854,7 @@ export struct ReaderPageTurnComponent {
     this.releaseVertical = this.verticalDrag;
     this.settleStart = this.progress;
     this.phase = 'settling';
+    this.motion?.mark('animation');
     this.settleAccelerated = accelerated;
     // 点击与松手都由显式进度驱动，避免新挂载的 V2 截图层只收到属性过渡终点。
     // 覆盖模式仍只平移同一张 Image，不逐帧清空、重画 Canvas。
@@ -894,6 +925,7 @@ export struct ReaderPageTurnComponent {
 
   private drawFrame(value: number): void {
     if (!this.canvasReady || this.snapshot === null) return;
+    this.motion?.drawn();
     const ctx = this.canvas;
     const w = this.pageWidth;
     const h = this.pageHeight;

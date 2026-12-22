@@ -1,5 +1,8 @@
+import type { ComicFetchTiming } from '../../ComicFetchTiming';
+
 /** Application scheduling metadata; never part of an imported definition or script variables. */
 export class LightSourceRequest {
+  comicTiming?: ComicFetchTiming;
   priority: number = 1;
   cancelCheck?: () => boolean;
   diagnosticContext: string = '';

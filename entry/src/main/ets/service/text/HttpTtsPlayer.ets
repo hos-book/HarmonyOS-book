@@ -203,7 +203,8 @@ export class HttpTtsAudioOutput {
 
   handleDeviceChange(info: audio.AudioStreamDeviceChangeInfo): void {
     DiagnosticLogService.info('tts.output.change', `reason=${info.changeReason}`);
-    if (info.changeReason === audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE) {
+    if (info.changeReason === audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE &&
+      info.devices.some((device: audio.AudioDeviceDescriptor): boolean => device.deviceType === audio.DeviceType.SPEAKER)) {
       this.onDeviceUnavailable?.();
     }
   }

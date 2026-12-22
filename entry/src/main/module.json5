@@ -92,6 +92,14 @@
               { "scheme": "file", "type": "application/x-jianting-theme", "linkFeature": "FileOpen" },
               { "scheme": "content", "type": "com.huan.listenbook.jttheme", "linkFeature": "FileOpen" },
               { "scheme": "content", "type": "application/x-jianting-theme", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.huan.listenbook.jtplugin", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "application/x-jianting-plugin", "linkFeature": "FileOpen" },
+              { "scheme": "content", "type": "com.huan.listenbook.jtplugin", "linkFeature": "FileOpen" },
+              { "scheme": "content", "type": "application/x-jianting-plugin", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "com.huan.listenbook.jtmodel", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "application/x-jianting-model", "linkFeature": "FileOpen" },
+              { "scheme": "content", "type": "com.huan.listenbook.jtmodel", "linkFeature": "FileOpen" },
+              { "scheme": "content", "type": "application/x-jianting-model", "linkFeature": "FileOpen" },
               { "scheme": "file", "type": "general.json", "linkFeature": "FileOpen" },
               { "scheme": "file", "type": "application/json", "linkFeature": "FileOpen" },
               { "scheme": "file", "type": "text/json", "linkFeature": "FileOpen" },
@@ -139,6 +147,16 @@
     ],
     "extensionAbilities": [
       {
+        "name": "SceneShelfFormAbility",
+        "srcEntry": "./ets/widget/SceneShelfFormAbility.ets",
+        "label": "$string:scene_shelf_card_label",
+        "description": "$string:scene_shelf_card_desc",
+        "type": "form",
+        "metadata": [
+          { "name": "ohos.extension.form", "resource": "$profile:scene_shelf_form_config" }
+        ]
+      },
+      {
         "name": "EntryBackupAbility",
         "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
         "type": "backup",
@@ -151,7 +169,17 @@
         ],
       },
       {
-        "name": "ReaderFormAbility",
+          "name": "ShelfFormAbility",
+          "srcEntry": "./ets/widget/ShelfFormAbility.ets",
+          "label": "$string:shelf_card_label",
+          "description": "$string:shelf_card_desc",
+          "type": "form",
+          "metadata": [
+            { "name": "ohos.extension.form", "resource": "$profile:shelf_form_config" }
+          ]
+        },
+        {
+          "name": "ReaderFormAbility",
         "srcEntry": "./ets/widget/ReaderFormAbility.ets",
         "label": "$string:reader_card_label",
         "description": "$string:reader_card_desc",

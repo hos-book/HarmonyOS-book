@@ -6,6 +6,7 @@ import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { SettingsHintButton } from '../components/SettingsHintButton';
 import { HiddenShelfSecuritySettings } from '../components/HiddenShelfSecuritySettings';
 import { GeneralSettings } from '../model/GeneralSettings';
+import { MainTabPolicy } from '../utils/MainTabPolicy';
 import { AppAppearance } from '../model/AppAppearance';
 import { ThemeEditorRoute } from '../model/ThemeDocument';
 import { MembershipState } from '../model/MembershipState';
@@ -747,6 +748,18 @@ export struct SettingsPage {
           this.navStack.pushPathByName('themeEditor', new ThemeEditorRoute(AppAppearance.current.themeBundleId));
         } })
         this.buildDivider()
+        LayoutInteractionSwitch({
+          title: $r('app.string.settings_ink_mode'),
+          hint: $r('app.string.settings_ink_mode_desc'),
+          isOn: this.appearance.inkMode,
+          available: canIUse('SystemCapability.Window.SessionManager'),
+          controlId: 'settings-ink-mode',
+          onSave: async (enabled: boolean): Promise<void> => {
+            await WindowUtils.setInkMode(enabled);
+            await PreferenceService.setInkMode(enabled);
+          }
+        })
+        this.buildDivider()
         Row({ space: AppSpace.Sm }) {
           Text($r('app.string.theme_bundle_title')).fontSize(AppFont.BodyL)
             .fontColor(AppTheme.TextPrimary).layoutWeight(1)
@@ -803,6 +816,20 @@ export struct SettingsPage {
     Column() {
       this.buildGroupTitle($r('app.string.settings_interaction_group'))
       Column() {
+        LayoutInteractionSwitch({
+          title: $r('app.string.settings_show_home_tab'),
+          isOn: this.generalSettings.showHomeTab,
+          controlId: 'settings-show-home-tab',
+          onSave: PreferenceService.setShowHomeTab
+        })
+        this.buildDivider()
+        LayoutInteractionSwitch({
+          title: $r('app.string.settings_show_record_tab'),
+          isOn: this.generalSettings.showRecordTab,
+          controlId: 'settings-show-record-tab',
+          onSave: PreferenceService.setShowRecordTab
+        })
+        this.buildDivider()
         LayoutInteractionSwitch({
           title: $r('app.string.settings_follow_system_rotation'),
           isOn: this.generalSettings.followSystemRotation,
@@ -870,9 +897,11 @@ export struct SettingsPage {
         this.buildSelectItem(
           $r('app.string.localized_settings_page_007'),
           UIUtils.makeBinding<string>(() => ''),
-          TAB_OPTIONS.map((opt: TabOption): SelectOption => { return { value: opt.label }; }),
-          UIUtils.makeBinding<number>(() => this.defaultTab),
-          (index: number) => this.setDefaultTab(index),
+          MainTabPolicy.order(this.generalSettings).map((id: number): SelectOption => {
+            return { value: TAB_OPTIONS[id].label };
+          }),
+          UIUtils.makeBinding<number>(() => MainTabPolicy.physical(this.defaultTab, this.generalSettings)),
+          (index: number) => this.setDefaultTab(MainTabPolicy.logical(index, this.generalSettings)),
           UIUtils.makeBinding<boolean>(() => this.isLoaded)
         )
 

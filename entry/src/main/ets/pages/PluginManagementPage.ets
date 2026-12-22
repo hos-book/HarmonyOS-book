@@ -15,6 +15,7 @@ import { WindowUtils } from '../utils/WindowUtils';
 export struct PluginManagementPage {
   @Param navStack: NavPathStack = new NavPathStack();
   @Param profileRoot: boolean = false;
+  @Param importFileUri: string = '';
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local manager: PluginManager = new PluginManager();
   @Local loading: boolean = true;
@@ -25,7 +26,11 @@ export struct PluginManagementPage {
   @Local selected: PluginImportItem[] = [];
   @Local current: number = 0;
 
-  aboutToAppear(): void { this.load(); }
+  aboutToAppear(): void {
+    this.load().then((): void => {
+      if (this.importFileUri.length > 0) this.importExternalFile(this.importFileUri);
+    });
+  }
 
   aboutToDisappear(): void { this.manager.close(); }
 
@@ -75,6 +80,21 @@ export struct PluginManagementPage {
       if (code.startsWith('model_pack_')) this.toast(AiModelPackService.errorMessage(code));
       else if (code === 'matcha_import') this.toast($r('app.string.matcha_operation_failed'));
       else this.toast($r('app.string.comic_plugin_import_error'));
+    } finally { this.operation = 'idle'; }
+  }
+
+  private async importExternalFile(uri: string): Promise<void> {
+    if (this.operation !== 'idle') return;
+    this.operation = 'files';
+    try {
+      const ui = this.ability();
+      const pack = await PluginFilePicker.identify(uri);
+      if (pack) {
+        await this.manager.install(ui, [pack]);
+        this.toast($r('app.string.comic_plugin_imported'));
+      }
+    } catch (_error) {
+      this.toast($r('app.string.comic_plugin_import_error'));
     } finally { this.operation = 'idle'; }
   }
 

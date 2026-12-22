@@ -1,4 +1,50 @@
 // Import upstream cores. UI, account, database and app configuration stay local.
+function withAsyncComicCache(text) {
+  if (text.includes('batchRecord: boolean = false')) return text;
+  return text
+    .replace('timing: ComicImageTiming | null = null): Promise<string>',
+      'timing: ComicImageTiming | null = null, batchRecord: boolean = false): Promise<string>')
+    .replace('    this.ensureDir(dir);\n', '')
+    .replace('const existing = this.findExisting(basePath);', 'const existing = await this.findExisting(basePath);')
+    .replace('private static findExisting(basePath: string): string', 'private static async findExisting(basePath: string): Promise<string>')
+    .replace('const stat = fs.statSync(path);', 'const stat = await fs.stat(path);')
+    .replace('private static ensureDir(path: string): void', 'private static async ensureDir(path: string): Promise<void>')
+    .replace('fs.mkdirSync(path, true);', 'await fs.mkdir(path, true);')
+    .replace('    const file = await fs.open(path,', '    await this.ensureDir(dir);\n    const file = await fs.open(path,')
+    .replace('ReaderCacheBudget.touchComicFile(existing);', 'if (!batchRecord) ReaderCacheBudget.touchComicFile(existing);')
+    .replace('ReaderCacheBudget.noteComicWrite(path);', 'if (!batchRecord) ReaderCacheBudget.noteComicWrite(path);');
+}
+
+if (process.argv.includes('--comic-cache')) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const target = path.join(__dirname, '../entry/src/main/ets/service/rulesource/light/upstream/core/book/ComicImagePipeline.ts');
+  fs.writeFileSync(target, withAsyncComicCache(fs.readFileSync(target, 'utf8').replaceAll('\r\n', '\n')));
+  return;
+}
+
+function withWebPurpose(name, text) {
+  if (name === 'core/host/SourceEngineHost.ts') {
+    return text.replaceAll('sourceUrl: string, action: () => Promise<T>): Promise<T>',
+      'sourceUrl: string, action: () => Promise<T>, audio?: boolean): Promise<T>')
+      .replace('session.run(sourceUrl, action)', 'session.run(sourceUrl, action, audio)');
+  }
+  if (name === 'core/book/WebBookService.ts') {
+    return text.replace(/(return SourceEngineHost\.withWeb\(source\.bookSourceUrl,[\s\S]*?BookSourceAudioWebRuntime\.get\(\);[\s\S]*?\n    })\);/, '$1, true);');
+  }
+  return text;
+}
+
+if (process.argv.includes('--web-purpose')) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const name of ['core/host/SourceEngineHost.ts', 'core/book/WebBookService.ts']) {
+    const target = path.join(__dirname, '../entry/src/main/ets/service/rulesource/light/upstream', name);
+    fs.writeFileSync(target, withWebPurpose(name, fs.readFileSync(target, 'utf8')));
+  }
+  return;
+}
+
 if (process.argv.includes('--toc-anchors')) {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -144,6 +190,7 @@ const replaceMethod = (text, signature, body) => {
   return text.replace(expression, body);
 };
 function adapt(name, text) {
+  text = withWebPurpose(name, text);
   text = bookRating(name, text);
   text = applicationScope(name, text);
   if (name === 'core/nativesource/NativeExpr.ts') text = require('./light-native-library-cache.cjs')(text);
@@ -207,7 +254,7 @@ function adapt(name, text) {
     text = text.replace(shortcuts, '');
   }
   text = readerCacheBoundary(name, text);
-  if (name === 'core/book/ComicImagePipeline.ts') text = require('./light-image-protection.cjs')(text);
+  if (name === 'core/book/ComicImagePipeline.ts') text = withAsyncComicCache(require('./light-image-protection.cjs')(text));
   if (name === 'core/book/ReaderCacheCoordinator.ts') {
     text = "import { ReaderCacheService } from '../../../../../ReaderCacheService';\n" + text;
     text = replaceMethod(text, 'static retainFile\\(', `  static retainFile(path: string): () => void {

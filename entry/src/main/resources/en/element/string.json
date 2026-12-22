@@ -2517,6 +2517,10 @@
       "value": "Local records and settings are saved in the system application data directory; imported book sources, their login sessions, and cookies are saved using a local encrypted database. Locally imported audio, downloaded chapters and cache are saved in the application sandbox or the export location of your choice."
     },
     {
+      "name": "privacy_data_medals",
+      "value": "On phones, tablets and computers with cloud file sync, signing in automatically syncs medals, award dates, the equipped medal, an account identifier, random installation IDs and listening seconds per installation to your personal HUAWEI Cloud space. This restores achievements after reinstallation and combines progress across devices. Sync is separate from full backups, uses your cloud storage, follows system cloud settings and stops on sign-out."
+    },
+    {
       "name": "privacy_data_backup",
       "value": "After you actively use the immediate backup in \"Account and Backup\", or actively turn on the automatic backup that is turned off by default, the online bookshelf, reading and listening records, playback progress, reading chapters and word positions, general reading settings, reading progress and settings, statistics, general settings, online book information and clearing The cleaned book source definition will be saved to your own Huawei Cloud space by the system cloud file service and occupy the space; automatic backup will be checked at the selected interval while the application is in use, and a new backup will only be generated when the data changes; scheduled execution is not guaranteed while the application is closed, and will be made again after the next time it is opened. Switching and scheduling records are saved on the local machine according to the account and are not migrated with the backup and can be closed at any time. Subsequent transfers are governed by system sync settings and developers do not receive these backups. When restoring, the verification will be downloaded and verified by you first, and then the corresponding online records and settings will be overwritten, and book sources will be merged; the machine will retain the snapshot before restoration. System backup and recovery use the same data range. Reading and listening records that cannot be recognized or do not meet the format will be skipped one by one during export, and the original records on the machine will not be deleted. Actual account information, book source login status, cookies, sensitive Header Token, original book source JSON, offline audio, locally imported books, customized reading background, color matching and font files do not enter this backup. Cross-device resumption delivers the book, chapter, and progress information needed to resume online playback."
     },
@@ -5402,7 +5406,7 @@
     },
     {
       "name": "medal_scope_hint",
-      "value": "Unlocked based on the accumulated listening time of the current account, including listening to books and reading aloud; deleting the record or clearing the time will not take back the medals and levels earned. The same account can be restored through cloud backup. When not logged in, only local visitor results will be displayed."
+      "value": "Listening and read-aloud time unlock medals and levels permanently. Sign in with the same account to restore synced achievements from your personal HUAWEI Cloud after reinstalling or changing devices. Guest achievements stay on this device."
     },
     {
       "name": "ranking_all",
@@ -6381,6 +6385,14 @@
       "value": "Theme"
     },
     {
+      "name": "settings_ink_mode",
+      "value": "Ink mode"
+    },
+    {
+      "name": "settings_ink_mode_desc",
+      "value": "Display Jianting, covers and reading content in grayscale. Turn off to restore the original colors."
+    },
+    {
       "name": "settings_follow_system_rotation",
       "value": "Follow system rotation"
     },
@@ -6617,12 +6629,28 @@
       "value": "Back to bottom"
     },
     {
+      "name": "settings_show_home_tab",
+      "value": "Show Home"
+    },
+    {
+      "name": "settings_show_record_tab",
+      "value": "Show History"
+    },
+    {
+      "name": "source_rankings_title",
+      "value": "Source Rankings"
+    },
+    {
+      "name": "source_rankings_hint",
+      "value": "Combine discovery lists from enabled book sources. Select Source Rankings on Home after enabling the plugin."
+    },
+    {
       "name": "ranking_plugin_title",
       "value": "Network rankings"
     },
     {
       "name": "ranking_plugin_hint",
-      "value": "Show platform rankings on Home and match titles with imported sources. Disable or remove the plugin to return to source rankings."
+      "value": "Select All Rankings on Home to browse platform charts and match titles with imported sources."
     },
     {
       "name": "ranking_settings_title",

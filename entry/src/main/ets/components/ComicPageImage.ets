@@ -2,6 +2,9 @@ import { InfinityLoadingIndicator } from './InfinityLoadingIndicator';
 import { ComicReaderAppearance } from '../model/ComicReaderAppearance';
 import { ComicPage, ComicReaderService } from '../service/ComicReaderService';
 import { ComicImageLoader } from '../service/ComicImageLoader';
+import { DiagnosticLogService } from '../service/DiagnosticLogService';
+import { ComicScrollDiagnostics } from '../service/ComicScrollDiagnostics';
+import { ReaderImageDimensions } from '../service/rulesource/light/upstream/core/book/ReaderImageDimensions';
 import { fileUri } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { emitter } from '@kit.BasicServicesKit';
@@ -88,6 +91,17 @@ export struct ComicPageImage {
   private pendingUrl: string = '';
   private imageRequested: boolean = false;
   private startedAt: number = 0;
+  private imageAssignedAt: number = 0;
+  private imageDetail: string = '';
+
+  private finishImage(status: string): void {
+    if (this.imageAssignedAt === 0) return;
+    ComicScrollDiagnostics.pendingImages--;
+    DiagnosticLogService.info('comic.image', `${this.imageDetail} status=${status} ` +
+      `assignToReadyMs=${Date.now() - this.imageAssignedAt} totalMs=${Date.now() - this.startedAt} ` +
+      `pending=${ComicScrollDiagnostics.pendingImages}`);
+    this.imageAssignedAt = 0;
+  }
   private displayLogged: boolean = false;
   private enhancementSerial: number = 0;
   private cacheOwner: string = ReaderCacheService.owner();
@@ -98,6 +112,7 @@ export struct ComicPageImage {
   };
 
   aboutToAppear(): void {
+    ComicScrollDiagnostics.created++;
     this.alive = true;
     emitter.on('app.comic.image.ready', this.imageReadyHandler);
     this.loadImage();
@@ -109,6 +124,8 @@ export struct ComicPageImage {
   }
 
   aboutToDisappear(): void {
+    ComicScrollDiagnostics.removed++;
+    this.finishImage('removed');
     this.resetZoom();
     this.alive = false;
     emitter.off('app.comic.image.ready', this.imageReadyHandler);
@@ -123,7 +140,6 @@ export struct ComicPageImage {
 
   @Monitor('page')
   onPageChanged(): void {
-    this.ratio = 0;
     if (this.alive) this.loadImage();
   }
 
@@ -144,6 +160,7 @@ export struct ComicPageImage {
   }
 
   private loadImage(): void {
+    this.finishImage('reload');
     this.resetZoom();
     const page = this.page;
     page.trimWhiteBorderReady = false;
@@ -153,7 +170,7 @@ export struct ComicPageImage {
     this.failed = false;
     this.loaded = false;
     this.cropSerial++;
-    this.crop = new ComicCropRect();
+    this.crop = this.displayCrop(new ComicCropRect());
     this.resolvedUrl = '';
     this.processedWidth = 0;
     this.processedUrl = ''; this.pluginBusy = false; this.pluginFailed = false; this.pluginSerial++;
@@ -166,16 +183,25 @@ export struct ComicPageImage {
     this.colorBusy = false;
     this.colorReadyAt = 0;
     this.pendingUrl = page.url;
+    const local = this.pendingUrl.startsWith('/') || this.pendingUrl.startsWith('file://');
+    const knownSize = (page.width > 0 && page.height > 0) ||
+      (local && ComicReaderService.reuseImageSize(page, this.pendingUrl));
+    this.ratio = knownSize ? page.height / page.width : 0;
     this.imageRequested = false;
     // LazyForEach also creates offscreen cache nodes. They must not download ahead of the visible page.
-    if (!this.visible && !page.url.startsWith('file://') && !page.url.startsWith('/')) return;
+    if (!this.visible && !local) return;
     this.imageRequested = true;
     const cancelled = (): boolean => !this.alive || ticket !== this.imageSerial;
-    ComicImageLoader.load(page.sourceUrl, this.pendingUrl, cancelled, this.visible).then(async (path: string): Promise<void> => {
+    const logging = DiagnosticLogService.isEnabled();
+    const initialHeight = logging ? this.imageHeight() : 0;
+    ComicImageLoader.load(page.sourceUrl, this.pendingUrl, cancelled, this.visible, page.index + 1).then(async (path: string): Promise<void> => {
       if (cancelled()) return;
-      await ComicReaderService.prepareImage(page, path);
-      if (cancelled()) return;
-      if (page.width > 0 && page.height > 0) this.ratio = page.height / page.width;
+      const fetchedAt = logging ? Date.now() : 0;
+      const dimensionHit = logging && ReaderImageDimensions.size(path) !== null;
+      if (!knownSize) {
+        await ComicReaderService.prepareImage(page, path);
+        if (cancelled()) return;
+      }
       const resolved = path.startsWith('/') ? fileUri.getUriFromPath(path) : path;
       if (this.trimWhiteBorder) {
         const crop = await ComicWhiteBorderService.inspect(resolved);
@@ -183,7 +209,18 @@ export struct ComicPageImage {
         // 等待解码时允许反复开关；结果属于当前图片，按最终开关值应用。
         if (this.trimWhiteBorder) this.crop = this.displayCrop(crop);
       }
-      if (!this.trimWhiteBorder) this.crop = this.displayCrop(new ComicCropRect());
+      if (!knownSize && page.width > 0 && page.height > 0) this.ratio = page.height / page.width;
+      if (logging) {
+        const width = this.decodeWidth();
+        const height = Math.max(1, Math.floor(width * this.originalRatio()));
+        this.imageAssignedAt = Date.now();
+        ComicScrollDiagnostics.pendingImages++;
+        this.imageDetail = `page=${page.index + 1} node=${this.cacheOwner} serial=${ticket} visible=${this.visible} ` +
+          `local=${local} knownSize=${knownSize} dimensionHit=${dimensionHit} bytes=${ReaderCacheService.indexedBytes(path)} ` +
+          `sourcePx=${page.width}x${page.height} targetPx=${width}x${height} rgbaKiBEst=${Math.round(width * height / 256)} ` +
+          `heightVp=${Math.round(initialHeight)}->${Math.round(this.imageHeight())} ` +
+          `fetchMs=${fetchedAt - this.startedAt} prepareCropMs=${this.imageAssignedAt - fetchedAt}`;
+      }
       this.resolvedUrl = resolved;
       page.trimWhiteBorderReady = true;
       this.protectImage();
@@ -195,6 +232,7 @@ export struct ComicPageImage {
       if (context) ComicReaderService.imageReady(page, path, context).catch((): void => {});
     }).catch((): void => {
       if (!cancelled()) {
+        if (logging) DiagnosticLogService.info('comic.loadFailed', `page=${page.index + 1} ms=${Date.now() - this.startedAt}`);
         this.failed = true;
         page.trimWhiteBorderReady = true;
         this.onGeometryReady();
@@ -538,7 +576,10 @@ export struct ComicPageImage {
                 this.page.width = event.width; this.page.height = event.height;
               }
               this.loaded = true;
-              if (event.loadingStatus === 1) this.onPresentationReady();
+              if (event.loadingStatus === 1) {
+                this.finishImage('ready');
+                this.onPresentationReady();
+              }
               if (!this.displayLogged) {
                 this.displayLogged = true;
                 hilog.info(0x0001, 'ComicReader', 'image displayed page=%{public}d ms=%{public}d',
@@ -547,6 +588,7 @@ export struct ComicPageImage {
             }
           })
           .onError(() => {
+            this.finishImage('error');
             if (this.coloredUrl) { this.coloredUrl = ''; this.colorFailed = true; this.onColorError('comic_ai_invalid_image'); }
             else if (this.enhancedUrl) { this.enhancedUrl = ''; this.enhancementFailed = true; }
             else this.failed = true;

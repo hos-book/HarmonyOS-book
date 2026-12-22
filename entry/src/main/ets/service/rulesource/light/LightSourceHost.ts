@@ -3,7 +3,7 @@ export interface LightSourceHost {
   parseNative?(input: string, cancelled: () => boolean, priority: number): Promise<string>;
   keepWebSession?: boolean;
   release?(): void;
-  acquireWeb?(): Promise<number>;
+  acquireWeb?(audio: boolean): Promise<number>;
   releaseWeb?(lease: number): void;
   evaluate(script: string, sourceUrl: string, timingId?: number): Promise<string>;
   evaluateNative?(script: string, sourceUrl: string, timeoutMs: number): Promise<string>;

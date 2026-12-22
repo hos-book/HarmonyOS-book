@@ -12,6 +12,12 @@ export class GeneralSettings {
   }
 
   @Trace historyEnabled: boolean = true;
+  @Trace showHomeTab: boolean = true;
+  @Trace showRecordTab: boolean = true;
+
+  get recordTabVisible(): boolean {
+    return this.historyEnabled && this.showRecordTab;
+  }
   @Trace audioCacheWifiOnly: boolean = false;
   @Trace shelfCollectionOrder: string = '[]';
   @Trace shelfCollectionExpanded: boolean = true;

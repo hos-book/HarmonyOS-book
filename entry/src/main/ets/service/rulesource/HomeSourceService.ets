@@ -1,10 +1,12 @@
 import { AppLocale } from '../../utils/AppLocale';
 import { HomeBlockSection, SearchResult } from '../../model/BookSource';
-import { LocalRuleSource } from '../../model/LocalRuleSource';
+import { LocalRuleSource, LocalSourceSummary } from '../../model/LocalRuleSource';
 import { LocalRuleControl, LocalRulePanel } from '../../model/LocalRulePanel';
 import { BookSourceService, ExploreFetchResult } from '../BookSourceService';
 import { PreferenceService } from '../PreferenceService';
 import { SourceDataService } from '../SourceDataService';
+import { RankingPlugin } from '../ranking/RankingPlugin';
+import { ReadingPluginService } from '../ReadingPluginService';
 import { LocalRulePanelService } from './LocalRulePanelService';
 import { LocalRuleSourceRepository } from './LocalRuleSourceRepository';
 
@@ -51,6 +53,7 @@ class HomeSourceLoad {
 /** 首页使用用户选择的已启用小说或听书发现源，复用现有导入源发现链路。 */
 export class HomeSourceService {
   static readonly RANKINGS_URL: string = 'home://rankings';
+  static readonly SOURCE_RANKINGS_URL: string = 'home://source-rankings';
   private static readonly CACHE_TTL_MS: number = 5 * 60 * 1000;
   private static cache: Map<string, HomeSourceContent> = new Map();
   private static pending: Map<string, HomeSourceLoad> = new Map();
@@ -240,13 +243,9 @@ export class HomeSourceService {
       !source.bookSourceUrl.startsWith('builtin://');
   }
 
-  static async getSources(): Promise<LocalRuleSource[]> {
+  static async getSources(): Promise<LocalSourceSummary[]> {
     const sources = await SourceDataService.getSources();
-    const eligibleSources: LocalRuleSource[] = [];
-    for (const source of sources) {
-      if (source instanceof LocalRuleSource && HomeSourceService.isEligible(source)) eligibleSources.push(source);
-    }
-    return eligibleSources;
+    return sources.filter((source: LocalSourceSummary): boolean => source.discoverable);
   }
 
   static selectAvailable(sources: LocalRuleSource[], preferredUrl: string): LocalRuleSource | undefined {
@@ -255,11 +254,26 @@ export class HomeSourceService {
       eligible.find((source: LocalRuleSource): boolean => HomeSourceService.hasHomeContent(source)) ?? eligible[0];
   }
 
-  static async getSelectedSource(): Promise<LocalRuleSource | undefined> {
-    const preferred = await PreferenceService.getHomeSourceUrl();
-    if (!preferred || preferred === HomeSourceService.RANKINGS_URL) return undefined;
-    const source = await SourceDataService.getSourceByUrl(preferred);
-    return source instanceof LocalRuleSource && HomeSourceService.isEligible(source) ? source : undefined;
+  static async preferredUrl(): Promise<string> {
+    const url = await PreferenceService.getHomeSourceUrl();
+    if (url === HomeSourceService.RANKINGS_URL && !RankingPlugin.active) return '';
+    if (url === HomeSourceService.SOURCE_RANKINGS_URL && !ReadingPluginService.instance.sourceRankings.active) return '';
+    return url;
+  }
+
+  static async getSelectedSource(preferredUrl?: string): Promise<LocalRuleSource | undefined> {
+    const preferred = preferredUrl ?? await HomeSourceService.preferredUrl();
+    if (preferred === HomeSourceService.RANKINGS_URL || preferred === HomeSourceService.SOURCE_RANKINGS_URL) {
+      return undefined;
+    }
+    if (preferred) {
+      const source = await SourceDataService.getSourceByUrl(preferred);
+      if (source instanceof LocalRuleSource && HomeSourceService.isEligible(source)) return source;
+    }
+    const first = (await HomeSourceService.getSources())[0];
+    if (!first) return undefined;
+    const selected = await SourceDataService.getSourceByUrl(first.bookSourceUrl);
+    return selected instanceof LocalRuleSource ? selected : undefined;
   }
 
   static async setSelectedSource(sourceUrl: string): Promise<void> {

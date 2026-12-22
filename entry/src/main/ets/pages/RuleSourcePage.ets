@@ -1417,6 +1417,7 @@ export struct RuleSourcePage {
 
   build() {
     ProfileMenuDestination({
+      centeredRoot: this.profileRoot,
       pageBackground: AppTheme.SettingsBackground,
       onBackRequested: (): boolean => this.requestBack()
     }) {

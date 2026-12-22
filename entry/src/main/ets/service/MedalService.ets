@@ -5,6 +5,9 @@ import { util } from '@kit.ArkTS';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { MEDALS, MedalAward, MedalDefinition, MedalSnapshot, MedalAccountStore } from '../model/Medal';
 import { StatsService, EVT_USAGE_STATS_UPDATED } from './StatsService';
+import { MedalProgress } from './MedalProgress';
+import { MedalCloudSync } from './sync/MedalCloudSync';
+import { PlatformCompat } from '../utils/PlatformCompat';
 
 const ACCOUNT_STORE_KEY: string = 'medal_accounts_v2';
 
@@ -24,6 +27,8 @@ export class MedalService {
   @Trace awards: MedalAward[] = [];
   @Trace newAwardCount: number = 0;
   @Trace accountId: string = '';
+  @Trace private level: number = 1;
+  private cloud: MedalCloudSync | null = null;
   private database: MedalAccountStore = new MedalAccountStore();
   private generation: number = 0;
   private requestedAccount: string = '';
@@ -60,7 +65,15 @@ export class MedalService {
     if (typeof raw !== 'string') throw new Error('Invalid medal storage');
     if (raw.length > 0) {
       const saved: MedalAccountStore = JSON.parse(raw);
+      // 旧版越界计时写入空游标和异常累计值，仅重算该档案。
+      const damaged = saved.profiles?.find((item: MedalSnapshot): boolean =>
+        item.statsBaseline === null && item.earnedSeconds > Number.MAX_SAFE_INTEGER);
+      if (damaged !== undefined) MedalProgress.rebuildFromLocal(damaged, this.currentStats());
       if (!MedalService.validAccountStore(saved)) throw new Error('Invalid medal accounts');
+      if (damaged !== undefined) {
+        await this.store.put(ACCOUNT_STORE_KEY, JSON.stringify(saved));
+        await this.store.flush();
+      }
       this.database = MedalService.copyDatabase(saved);
     } else {
       const legacy = await this.store.get('medal_state_v1', '');
@@ -90,6 +103,8 @@ export class MedalService {
   async bindAccount(context: common.Context, accountId: string): Promise<void> {
     if (!accountId) throw new Error('Missing medal account');
     if (this.ready && this.accountId === accountId && this.requestedAccount === accountId) return;
+    this.cloud?.close();
+    this.cloud = null;
     this.requestedAccount = accountId;
     this.ready = false;
     const generation = ++this.generation;
@@ -112,14 +127,15 @@ export class MedalService {
       if (!db.legacyClaimed) {
         const guest = db.profiles.find((item: MedalSnapshot): boolean => item.ownerKey === '');
         if (guest !== undefined) next = MedalService.copy(guest);
-        next.earnedSeconds = Math.max(next.earnedSeconds, seconds);
+        MedalProgress.credit(next, seconds - next.earnedSeconds);
         db.legacyClaimed = true;
       } else if (saved !== undefined && db.lastOwnerKey === ownerKey) {
-        next.earnedSeconds += Math.max(0, seconds - next.statsBaseline);
+        MedalProgress.credit(next, seconds - next.statsBaseline);
       }
       next.ownerKey = ownerKey;
       next.statsBaseline = seconds;
-      this.addAwards(next, true);
+      if (!next.medalWriter) next.medalWriter = util.generateRandomUUID(false);
+      MedalProgress.unlock(next, true);
       db.lastOwnerKey = ownerKey;
       await this.save(next, db, generation);
       if (generation !== this.generation) return;
@@ -129,9 +145,35 @@ export class MedalService {
       this.failed = false;
       this.newAwardCount = 0;
     });
+    if (generation !== this.generation || PlatformCompat.wearable ||
+      !canIUse('SystemCapability.FileManagement.DistributedFileService.CloudSync.Core') || !context.cloudFileDir) return;
+    this.cloud = new MedalCloudSync(context,
+      (): boolean => generation === this.generation && this.accountId === accountId,
+      (): MedalSnapshot => MedalService.copy(this.state),
+      (items: MedalSnapshot[]): Promise<void> => this.mergeCloud(items, generation));
+    this.cloud.refresh();
+    this.cloud.schedule(true);
+  }
+
+  refreshCloud(): void {
+    this.cloud?.refresh();
+  }
+
+  private mergeCloud(items: MedalSnapshot[], generation: number): Promise<void> {
+    return this.enqueue(async (): Promise<void> => {
+      if (generation !== this.generation) return;
+      const next = MedalService.copy(this.state);
+      for (const item of items) {
+        if (MedalService.isValidSnapshot(item) && item.ownerKey === next.ownerKey) MedalProgress.merge(next, item);
+      }
+      await this.save(next);
+    });
   }
 
   clearAccount(): Promise<void> {
+    this.cloud?.close();
+    this.cloud = null;
+    this.level = 1;
     this.requestedAccount = '';
     this.accountId = '';
     this.ready = false;
@@ -185,13 +227,14 @@ export class MedalService {
           next.awards.push(pending);
         }
       }
-      if (!restored) next.earnedSeconds += Math.max(0, seconds - next.statsBaseline);
+      if (!restored) MedalProgress.credit(next, seconds - next.statsBaseline);
       next.statsBaseline = seconds;
-      const added = this.addAwards(next, historical);
+      const added = MedalProgress.unlock(next, historical);
       if (JSON.stringify(next) !== JSON.stringify(this.state) || this.failed || this.pendingAwards.length > 0) {
         this.pendingAwards = next.awards.slice();
         this.pendingSnapshot = MedalService.copy(next);
         await this.save(next);
+        if (generation === this.generation && !restored) this.cloud?.schedule(added > 0);
         this.pendingAwards = [];
         this.pendingSnapshot = undefined;
       }
@@ -202,16 +245,6 @@ export class MedalService {
     });
   }
 
-  private addAwards(next: MedalSnapshot, historical: boolean): number {
-    let added: number = 0;
-    for (const medal of MEDALS) {
-      if (next.earnedSeconds >= medal.hours * 3600 && !next.awards.some((award: MedalAward): boolean => award.medalId === medal.id)) {
-        next.awards.push(new MedalAward(medal.id, historical ? 0 : Date.now(), historical));
-        added++;
-      }
-    }
-    return added;
-  }
 
   isUnlocked(id: string): boolean {
     return this.awards.some((award: MedalAward): boolean => award.medalId === id);
@@ -219,13 +252,7 @@ export class MedalService {
 
   /** 等级取永久保存的已获勋章，清理记录或时长不降级。 */
   usageLevel(): number {
-    let level: number = 1;
-    for (let index: number = 0; index < MEDALS.length; index++) {
-      if (this.isUnlocked(MEDALS[index].id)) {
-        level = index + 1;
-      }
-    }
-    return level;
+    return this.level;
   }
 
   usageLevelName(): Resource {
@@ -242,7 +269,9 @@ export class MedalService {
       if (generation !== this.generation || !this.ready || (id !== '' && !this.isUnlocked(id))) throw new Error('Medal is locked');
       const next = MedalService.copy(this.state);
       next.selectedMedalId = id;
+      next.selectedAt = Date.now();
       await this.save(next);
+      if (generation === this.generation) this.cloud?.schedule(true);
     });
   }
 
@@ -269,6 +298,7 @@ export class MedalService {
 
   private publish(): void {
     this.totalSeconds = this.state.earnedSeconds;
+    this.level = MedalProgress.level(this.state);
     // 历史款仅保留备份记录，不参与展示、数量统计或佩戴。
     this.awards = this.state.awards.filter((award: MedalAward): boolean =>
       MEDALS.some((medal: MedalDefinition): boolean => medal.id === award.medalId));
@@ -292,8 +322,9 @@ export class MedalService {
     const snapshot = MedalService.copy(saved);
     if (this.store === undefined) {
       snapshot.earnedSeconds = Math.max(snapshot.earnedSeconds, totalSeconds);
-      this.addAwards(snapshot, true);
+      MedalProgress.unlock(snapshot, true);
     }
+    snapshot.medalWriter = '';
     snapshot.statsBaseline = 0;
     return snapshot;
   }
@@ -306,26 +337,18 @@ export class MedalService {
       if (generation !== this.generation) throw new Error('Medal account changed');
       const next = MedalService.copy(this.state);
       if (saved !== undefined && (saved.ownerKey ?? '') === next.ownerKey) {
-        for (const award of saved.awards) {
-          const existing = next.awards.find((item: MedalAward): boolean => item.medalId === award.medalId);
-          if (existing === undefined) next.awards.push(new MedalAward(award.medalId, award.unlockedAt, award.historical));
-          else if (existing.historical && !award.historical) {
-            existing.unlockedAt = award.unlockedAt;
-            existing.historical = false;
-          }
-        }
-        next.selectedMedalId = saved.selectedMedalId;
-        next.earnedSeconds = Math.max(next.earnedSeconds, saved.earnedSeconds ?? 0);
-        this.addAwards(next, true);
+        MedalProgress.merge(next, saved);
       }
       next.statsBaseline = this.currentStats();
       await this.save(next);
+      if (generation === this.generation) this.cloud?.schedule(true);
     });
   }
 
   async flush(): Promise<void> {
     await this.queue;
     if (this.ready && this.failed) await this.refreshUnlocks();
+    await this.cloud?.flush();
   }
 
   private static copy(value: MedalSnapshot): MedalSnapshot {
@@ -333,15 +356,13 @@ export class MedalService {
     copy.ownerKey = value.ownerKey ?? '';
     copy.earnedSeconds = value.earnedSeconds ?? 0;
     copy.statsBaseline = value.statsBaseline ?? 0;
+    copy.medalWriter = value.medalWriter ?? '';
+    copy.contributions = MedalProgress.parts(value);
+    copy.selectedAt = value.selectedAt ?? 0;
     copy.selectedMedalId = MEDALS.some((medal: MedalDefinition): boolean => medal.id === value.selectedMedalId) ?
       value.selectedMedalId : '';
     copy.awards = value.awards.map((award: MedalAward): MedalAward =>
       new MedalAward(award.medalId, award.unlockedAt, award.historical));
-    for (const medal of MEDALS) {
-      if (copy.awards.some((award: MedalAward): boolean => award.medalId === medal.id)) {
-        copy.earnedSeconds = Math.max(copy.earnedSeconds, medal.hours * 3600);
-      }
-    }
     return copy;
   }
 

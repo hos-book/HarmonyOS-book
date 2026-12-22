@@ -3,7 +3,8 @@ import { emitter } from '@kit.BasicServicesKit';
 import { AiModelPackUsage } from '../model/AiModelPack';
 import { ComicImagePlugin, ComicImagePluginPackage } from '../model/ComicImagePlugin';
 import { MatchaInstalledModel } from '../model/MatchaTts';
-import { ReadingPlugin, EBOOK_SPEECH_PLUGIN, JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
+import { ReadingPlugin, ROLE_SPEECH_PLUGIN, SOURCE_RANKINGS_PLUGIN } from '../model/ReadingPlugin';
+import { EVT_HOME_SOURCE_CHANGED } from './PreferenceService';
 import { AiModelPackService } from './AiModelPackService';
 import { ComicColorizationService } from './ComicColorizationService';
 import { ComicImagePluginService } from './ComicImagePluginService';
@@ -62,8 +63,7 @@ export class PluginManager {
   }
 
   private reader(id: string): ReadingPlugin {
-    return id === EBOOK_SPEECH_PLUGIN ? this.reading.speech :
-      id === JIANJIAN_PLUGIN ? this.reading.jianjian : this.reading.roles;
+    return this.reading.pluginFor(id);
   }
 
   usage(id: string): AiModelPackUsage {
@@ -147,10 +147,13 @@ export class PluginManager {
       const entry = pack.entry;
       if (entry.kind === 'voices') voiceFiles.push(pack.uri);
       else if (entry.kind === 'model') await this.changeModel(context, entry.id, pack.uri);
-      else if (entry.kind === 'reading') await this.reading.install(JSON.parse(pack.documents[0]));
-      else if (entry.kind === 'ranking') {
+      else if (entry.kind === 'reading') {
+        await this.reading.install(JSON.parse(pack.documents[0]));
+        if (entry.id === SOURCE_RANKINGS_PLUGIN) emitter.emit(EVT_HOME_SOURCE_CHANGED);
+      } else if (entry.kind === 'ranking') {
         await RankingPreferences.changePlugin(context.filesDir, pack.documents[0]);
         this.refreshRanking();
+        emitter.emit(EVT_HOME_SOURCE_CHANGED);
       } else if (entry.kind === 'bridge') {
         const speech = TextToSpeechService.getInstance();
         await speech.initialize(context);
@@ -179,10 +182,12 @@ export class PluginManager {
     active?: boolean): Promise<void> {
     if (entry.kind === 'reading') {
       await this.changeReading(this.reader(entry.id), active);
+      if (entry.id === SOURCE_RANKINGS_PLUGIN) emitter.emit(EVT_HOME_SOURCE_CHANGED);
     } else if (entry.kind === 'ranking') {
       if (active === undefined) await RankingPreferences.changePlugin(context.filesDir);
       else await RankingPreferences.setPluginActive(active);
       this.refreshRanking();
+      emitter.emit(EVT_HOME_SOURCE_CHANGED);
     } else if (entry.kind === 'cleanup') {
       for (const plugin of this.comicParts()) {
         if (part && plugin.id !== part) continue;

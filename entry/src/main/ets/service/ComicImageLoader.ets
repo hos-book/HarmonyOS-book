@@ -1,8 +1,12 @@
 import { Book } from '../model/Book';
+import { DiagnosticLogService } from './DiagnosticLogService';
+import { ComicFetchTiming } from './ComicFetchTiming';
 import { BookSourceService } from './BookSourceService';
 import { LightSourceRequest } from './rulesource/light/LightSourceRequestPolicy';
 
 class ComicImageJob {
+  queuedAt: number = 0;
+  pageNumber: number = 0;
   key: string = '';
   sourceUrl: string = '';
   url: string = '';
@@ -23,13 +27,17 @@ export class ComicImageLoader {
   private static active: number = 0;
   private static background: number = 0;
 
+  static workload(): string {
+    return `active=${ComicImageLoader.active} background=${ComicImageLoader.background} queued=${ComicImageLoader.queue.length}`;
+  }
+
   static promote(sourceUrl: string, url: string): void {
     ComicImageLoader.jobs.get(`${sourceUrl}\n${url}`)?.request.promote();
     ComicImageLoader.pump();
   }
 
   static async load(sourceUrl: string, url: string, cancelled: () => boolean,
-    foreground: boolean = false): Promise<string> {
+    foreground: boolean = false, pageNumber: number = 0): Promise<string> {
     if (cancelled()) throw new Error('Comic image cancelled');
     if (url.startsWith('file://') || url.startsWith('/')) return url;
     if (!sourceUrl) throw new Error('Comic image source missing');
@@ -39,6 +47,9 @@ export class ComicImageLoader {
     if (!job) {
       if (ComicImageLoader.queue.length >= 64) throw new Error('Comic image queue full');
       const created = new ComicImageJob();
+      if (DiagnosticLogService.isEnabled()) {
+        created.queuedAt = Date.now();
+      }
       created.key = key;
       created.sourceUrl = sourceUrl;
       created.url = url;
@@ -48,6 +59,7 @@ export class ComicImageLoader {
       ComicImageLoader.jobs.set(key, job);
       ComicImageLoader.queue.push(job);
     }
+    if (pageNumber > 0) job.pageNumber = pageNumber;
     job.consumers.push(cancelled);
     if (foreground) job.request.promote();
     ComicImageLoader.pump();
@@ -79,6 +91,10 @@ export class ComicImageLoader {
   }
 
   private static async run(job: ComicImageJob, background: boolean): Promise<void> {
+    const timing = job.queuedAt > 0 ? new ComicFetchTiming() : undefined;
+    job.request.comicTiming = timing;
+    const start = timing ? Date.now() : 0;
+    let success = false;
     try {
       // Start each admitted image job in its own event-loop turn.
       await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 0); });
@@ -89,11 +105,19 @@ export class ComicImageLoader {
       if (job.cancelled()) throw new Error('Comic image cancelled');
       const path = paths[0] || '';
       if (!path.startsWith('/') && !path.startsWith('file://')) throw new Error('Comic image download or decode failed');
+      success = true;
       job.resolve(path);
     } catch (error) {
       job.reject(job.cancelled() ? new Error('Comic image cancelled') :
         error instanceof Error ? error : new Error('Comic image download or decode failed'));
     } finally {
+      if (timing) {
+        DiagnosticLogService.info('comic.fetch', `page=${job.pageNumber} ok=${success} bgStart=${background} ` +
+          `priority=${job.request.priority} consumers=${job.consumers.length} waitMs=${start - job.queuedAt} ` +
+          `runMs=${Date.now() - start} diskHit=${timing.cacheHit} downloadMs=${timing.downloadMs} ` +
+          `pipelineSyncMs=${timing.pipelineSyncMs} cacheRecordMs=${timing.cacheRecordMs} ` +
+          `scriptMs=${timing.scriptMs} decryptMs=${timing.decryptMs} ${ComicImageLoader.workload()}`);
+      }
       if (ComicImageLoader.jobs.get(job.key) === job) ComicImageLoader.jobs.delete(job.key);
       ComicImageLoader.active--;
       if (background) ComicImageLoader.background--;

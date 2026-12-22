@@ -111,6 +111,10 @@ export class WindowUtils {
       window.Orientation.AUTO_ROTATION_RESTRICTED : window.Orientation.PORTRAIT);
   }
 
+  static async setInkMode(enabled: boolean): Promise<void> {
+    await WindowUtils.mainWindow?.setWindowGrayScale(enabled ? 1 : 0);
+  }
+
   static releaseWindow(): void {
     const win = WindowUtils.mainWindow;
     WindowUtils.cancelPendingRefreshes();

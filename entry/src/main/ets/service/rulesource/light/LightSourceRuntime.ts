@@ -70,9 +70,9 @@ export class LightSourceRuntime {
     return this.host.evaluate(this.polyfills() + '\n' + script, sourceUrl, timingId);
   }
   /** Only real WebView/sniffing requests enter the global incognito cookie session. */
-  static async withWeb<T>(sourceUrl: string, action: () => Promise<T>): Promise<T> {
+  static async withWeb<T>(sourceUrl: string, action: () => Promise<T>, audio: boolean = false): Promise<T> {
     const cookies = LightCookieStore.forSource(sourceUrl);
-    const lease = this.host.acquireWeb ? await this.host.acquireWeb() : 0;
+    const lease = this.host.acquireWeb ? await this.host.acquireWeb(audio) : 0;
     try {
       cookies.attachBrowser();
       return await action();
@@ -500,7 +500,8 @@ const engineHost: SourceEngineHostAdapter = {
     concurrent: true, forceFullScripts: true, allowSynchronousQuickJs: false,
     evaluate: (script, sourceUrl, timingId) => LightSourceRuntime.evaluate(script, sourceUrl, timingId)
   },
-  web: {run: <T>(sourceUrl: string, action: () => Promise<T>): Promise<T> => LightSourceRuntime.withWeb(sourceUrl, action)},
+  web: {run: <T>(sourceUrl: string, action: () => Promise<T>, audio?: boolean): Promise<T> =>
+    LightSourceRuntime.withWeb(sourceUrl, action, audio)},
   state: {
     bindSource: (source, target) => LightSourceRuntime.bindSource(source, target),
     setError: (source, message) => LightSourceRuntime.setError(source, message),

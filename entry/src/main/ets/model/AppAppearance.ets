@@ -23,6 +23,7 @@ export class AppAppearance {
     return this.material;
   }
   @Trace verticalBottomTabs: boolean = false;
+  @Trace inkMode: boolean = false;
   @Trace darkMode: boolean = false;
   @Trace themeRevision: number = 0;
   @Trace useLegacyThemeOverrides: boolean = true;

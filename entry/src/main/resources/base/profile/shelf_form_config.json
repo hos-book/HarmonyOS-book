@@ -1,0 +1,20 @@
+{
+  "forms": [
+    {
+      "name": "ShelfCard",
+      "displayName": "$string:shelf_card_label",
+      "description": "$string:shelf_card_desc",
+      "src": "./ets/widget/pages/ShelfCard.ets",
+      "uiSyntax": "arkts",
+      "isDynamic": true,
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "colorMode": "dark",
+      "isDefault": false,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "10:30",
+      "updateDuration": 0,
+      "defaultDimension": "4*4",
+      "supportDimensions": ["4*4"]
+    }
+  ]
+}

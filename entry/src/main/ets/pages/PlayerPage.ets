@@ -491,6 +491,19 @@ export struct PlayerPage {
     return AdaptiveLayout.playerCoverSize(this.viewportWidth, this.viewportHeight);
   }
 
+  private portraitCoverSize(): number {
+    const availableWidth = this.viewportWidth - this.playerLeftPadding() - this.playerRightPadding();
+    const availableHeight = this.viewportHeight - this.playerTopPadding() - this.playerBottomPadding();
+    // 为顶栏、封面上间距、两行标题与作者、进度、播控及底部入口预留高度。
+    const headerHeight = 48 + AppSpace.Lg;
+    const metaHeight = AppSpace.Xl + 72;
+    const progressHeight = 72;
+    const controlsHeight = 68;
+    const bottomBarHeight = AppSpace.Lg + 44;
+    const coverHeight = availableHeight - headerHeight - metaHeight - progressHeight - controlsHeight - bottomBarHeight;
+    return Math.max(1, Math.min(availableWidth, coverHeight));
+  }
+
   private playerPanelVisible(): boolean {
     return this.showSpeedSheet || this.showSleepSheet || this.showSkipSheet || this.showChapterList;
   }
@@ -2221,7 +2234,7 @@ export struct PlayerPage {
         }
       }
       .width(this.isLandscapePlayer() ? this.landscapeCoverSize()
-        : this.isCompactPlayer() ? this.compactCoverSize() : '100%')
+        : this.isCompactPlayer() ? this.compactCoverSize() : this.portraitCoverSize())
       .aspectRatio(1)
       .borderRadius(16)
       .clip(true)

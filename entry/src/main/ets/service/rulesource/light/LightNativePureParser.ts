@@ -5,7 +5,7 @@ import { NativeExpr, NativeScope, NativeValue } from './upstream/core/nativesour
 import { NativeSourceCrypto } from './upstream/core/nativesource/NativeSourceCrypto';
 import { digestHashHex } from './upstream/core/http/DigestHash';
 import { SourceEngineHost } from './upstream/core/host/SourceEngineHost';
-import { sourceTagPairs, sourceDocumentIndex } from 'libhsda_core.so';
+import { sourceTagPairs, sourceDocumentIndex, sourceArithmetic } from 'libhsda_core.so';
 import { LightTocAnchors } from './LightTocAnchors';
 
 interface ParseInput {
@@ -46,7 +46,21 @@ export class LightNativePureParser {
         digest: digestHashHex, crypto: (name, args) => NativeSourceCrypto.run(name, args),
         cookie: () => { throw new Error('Cookie 表达式必须留在原书源上下文'); } }).loadLibrary(request.library || '');
       if (expression.requiresScript(request.rule, request.template)) throw new Error('脚本必须通过有界脚本执行器');
-      result = request.template ? expression.render(request.rule, scope) : expression.evaluate(request.rule, scope);
+      if (request.template) {
+        result = expression.render(request.rule, scope);
+      } else {
+        const names: string[] = [];
+        const numbers: number[] = [];
+        for (const key of Object.keys(request.scope || {})) {
+          const value = scope.get(key);
+          if (typeof value === 'number' && key !== 'true' && key !== 'false' && key !== 'null') {
+            names.push(key);
+            numbers.push(value);
+          }
+        }
+        const numeric = sourceArithmetic(names, request.rule, new Float64Array(numbers));
+        result = Number.isNaN(numeric) ? expression.evaluate(request.rule, scope) : numeric;
+      }
     } else if (request.kind === 'selectBatch') {
       const names = Object.keys(request.rules || {});
       const contents = request.contents || [];

@@ -28,11 +28,15 @@ export class LightSourceAppHost implements LightSourceHost {
   }
   keepWebSession: boolean = false;
   constructor(keepWebSession: boolean = false) { this.keepWebSession = keepWebSession; }
-  async acquireWeb(): Promise<number> {
-    WebEngineGate.instance.needRuleBrowser = true;
-    return LocalRuleWebSession.acquire(20000);
+  async acquireWeb(audio: boolean = false): Promise<number> {
+    const lease = await LocalRuleWebSession.acquire(20000);
+    WebEngineGate.instance.open(audio ? 'audio' : 'fetch');
+    return lease;
   }
-  releaseWeb(lease: number): void { LocalRuleWebSession.release(lease); }
+  releaseWeb(lease: number): void {
+    WebEngineGate.instance.finish();
+    LocalRuleWebSession.release(lease);
+  }
   static serialize(source: LocalRuleSource, keepWebSession: boolean = false): string {
     const local = new LightLocalSource();
     local.keepWebSession = keepWebSession;

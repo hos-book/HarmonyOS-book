@@ -40,7 +40,6 @@ export class LocalRuleSourceDownloadService {
     try { fileIo.unlinkSync(path); } catch (_error) {}
   }
   private static async ready(): Promise<void> {
-    WebEngineGate.instance.needRuleBrowser = true;
     const deadline = Date.now() + 10000;
     while ((!LocalRuleSourceDownloadService.controller || !LocalRuleSourceDownloadService.context) &&
       Date.now() < deadline) await new Promise<void>(resolve => setTimeout(resolve, 50));
@@ -63,11 +62,20 @@ export class LocalRuleSourceDownloadService {
     }).catch((): void => {});
   }
   static async browser(address: string): Promise<string> {
+    const lease = await LocalRuleWebSession.acquire(20000);
+    WebEngineGate.instance.open('import');
+    try {
+      return await LocalRuleSourceDownloadService.downloadInBrowser(address);
+    } finally {
+      WebEngineGate.instance.finish();
+      LocalRuleWebSession.release(lease);
+    }
+  }
+  private static async downloadInBrowser(address: string): Promise<string> {
     await LocalRuleSourceDownloadService.ready();
     const controller = LocalRuleSourceDownloadService.controller;
     const context = LocalRuleSourceDownloadService.context;
     if (!controller || !context) throw new Error(AppLocale.text($r('app.string.localized_local_rule_source_download_service_004')));
-    const lease = await LocalRuleWebSession.acquire(20000);
     const path = `${context.cacheDir}/source_web_import_${Date.now()}.json`;
     try {
       return await new Promise<string>((resolve, reject) => {
@@ -108,7 +116,6 @@ export class LocalRuleSourceDownloadService {
       try { LocalRuleSourceDownloadService.item?.cancel(); controller.stop(); } catch (_error) {}
       LocalRuleSourceDownloadService.item = undefined;
       LocalRuleSourceDownloadService.remove(path);
-      LocalRuleWebSession.release(lease);
     }
   }
   static async system(address: string): Promise<string> {

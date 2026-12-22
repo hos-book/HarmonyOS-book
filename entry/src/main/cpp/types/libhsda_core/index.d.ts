@@ -1,5 +1,30 @@
 /** 0: local HTML, 1: local entities, 2: HTML encode, 3: HTML decode, 4: EPUB XML, 5: reader text, 6: speech text. */
 export const transformText: (input: string, operation: number) => string;
+export const zipFooter: (data: Uint8Array, part: number) => ArrayBuffer;
+export const mobiHeader: (data: Uint8Array, count: number, maximum: number) => ArrayBuffer;
+export const mobiCount: (data: Uint8Array, size: number) => number;
+export const medalProgress: (records: Float64Array, localSeconds: number, remoteSeconds: number, awardedAt: number) => ArrayBuffer;
+export const medalContributions: (keys: string[], seconds: Float64Array) => ArrayBuffer;
+export const zipDirectory: (data: Uint8Array, count: number) => ArrayBuffer;
+export const mobiOffsets: (table: Uint8Array, size: number) => ArrayBuffer;
+export const mobiMetadata: (header: Uint8Array, length: number) => ArrayBuffer;
+export const mobiRecordSpans: (data: Uint8Array, lengths: Uint32Array, flags: number) => ArrayBuffer;
+export const mobiFlows: (data: Uint8Array, maximum: number) => ArrayBuffer;
+export const importSections: (content: string) => ArrayBuffer;
+export const importImages: (html: string, hybrid: boolean) => ArrayBuffer;
+export const downloadPayload: (data: Uint8Array) => number;
+export const downloadBatchSize: (pending: number, running: number, limit: number) => number;
+export const mobiFilePositions: (html: string, positions: Float64Array, utf8: boolean) => ArrayBuffer;
+export const readerHeadingEnd: (prefix: string, title: string, length: number) => number;
+export const readerFlow: (parts: Float64Array, height: number) => ArrayBuffer;
+export const readerPageLayout: (pages: Uint32Array, ranges: Uint32Array, lines: Float64Array, geometry: Float64Array, indents: Uint32Array, displayLen: number, sourceLen: number, stacked: boolean) => ArrayBuffer;
+export const usageTotals: (rows: Float64Array, lifetimeSeconds: Float64Array, today: number, year: number) => ArrayBuffer;
+export const cacheEvictionOrder: (times: Float64Array) => ArrayBuffer;
+export const speechPrefetchCount: (durations: Float64Array, target: number, concurrency: number) => number;
+export const downloadStatus: (states: Uint8Array, paused: boolean) => number;
+export const sourceUnique: (keys: string[], tiers: Uint8Array) => ArrayBuffer;
+export const sourceArithmetic: (names: string[], rule: string, values: Float64Array) => number;
+export const sourceTocMode: (title: string, url: string) => number;
 export class NativePlayerMotion {
   fraction: number;
   velocityY: number;

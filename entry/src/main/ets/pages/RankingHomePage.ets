@@ -2059,6 +2059,7 @@ export struct RankingHomePage {
   @Event onHistoryJump: (session: ReadingSession, location: SessionLocation) => void = () => {};
   @BuilderParam headerBuilder: () => void = rankingEmptyHeader;
   @Param sourceRevision: number = 0;
+  @Param aggregate: boolean = false;
   @Event onImportLocal: () => void = () => {};
   @Event onSearchTap: () => void = () => {};
   @Event onManageSources: (resume: () => void) => void = () => {};
@@ -2233,8 +2234,7 @@ export struct RankingHomePage {
   @Local cardBook: RankingBook = new RankingBook();
   @Local cardBookId: string = '';
   private readonly rankingSettingsListener = (installed: boolean = false): void => {
-    if (installed) this.load();
-    else this.reloadCategories();
+    if (!installed) this.reloadCategories();
   };
   private pluginBoards: RankingBoard[] = [];
   private sourceBlocks: HomeBlockSection[] = [];
@@ -2244,7 +2244,7 @@ export struct RankingHomePage {
   private async reloadCategories(): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context) return;
-    const settings = await RankingPreferences.load(context.filesDir);
+    const settings = await RankingPreferences.load(context.filesDir, this.aggregate);
     this.boardOrder = await RankingPreferences.loadBoardOrder();
     if (!this.alive) return;
     const enabled = settings.filter((item: RankingCategorySetting): boolean => item.enabled);
@@ -2256,7 +2256,7 @@ export struct RankingHomePage {
   }
 
   private applyBoards(): void {
-    this.defaultBoards = RankingPlugin.platforms() ?
+    this.defaultBoards = !this.aggregate ?
       RankingPlugin.ordered(this.pluginBoards, this.platforms.slice(1)) :
       RankingService.boards(this.sourceBlocks, this.platforms.slice(1), this.defaultBoards);
     this.boards = RankingPreferences.orderBoards(this.defaultBoards, this.boardOrder);
@@ -2413,7 +2413,7 @@ export struct RankingHomePage {
     try {
       await this.reloadCategories();
       if (!current()) return;
-      if (RankingPlugin.platforms()) {
+      if (!this.aggregate) {
         if (!nextBatch) this.pluginBoards = [];
         await RankingPlugin.load(channel, board?.id ?? '', current, (batch: RankingBoard[]): void => {
           const ids = new Set(batch.map((item: RankingBoard): string => item.id));

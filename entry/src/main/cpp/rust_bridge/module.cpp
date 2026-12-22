@@ -971,21 +971,314 @@ napi_value ReaderIndent(napi_env env, napi_callback_info info) {
     });
 }
 
+template<typename T>
+std::vector<T> ReaderArray(napi_env env, napi_value value, napi_typedarray_type expected) {
+    // Rust slices use the view's element count. Copy while the data pointer is fresh.
+    const auto count = Uint(env, Property(env, value, "length"));
+    std::vector<T> values(count);
+    const auto view = Typed(env, value, expected);
+    if (count) std::memcpy(values.data(), view.data, count * sizeof(T));
+    return values;
+}
+
 napi_value ReaderScrollOffsets(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 2);
-        auto lines = Typed(env, args[0], napi_float64_array);
-        auto indents = Typed(env, args[1], napi_uint32_array);
-        return PackedOffsets(env, hsda_reader_scroll_offsets(static_cast<const double *>(lines.data), lines.length,
-            static_cast<const uint32_t *>(indents.data), indents.length));
+        auto lines = ReaderArray<double>(env, args[0], napi_float64_array);
+        auto indents = ReaderArray<uint32_t>(env, args[1], napi_uint32_array);
+        return PackedOffsets(env, hsda_reader_scroll_offsets(lines.data(), lines.size(),
+            indents.data(), indents.size()));
+    });
+}
+
+napi_value CoreNumber(napi_env env, double value) {
+    napi_value result;
+    Check(napi_create_double(env, value, &result) == napi_ok);
+    return result;
+}
+
+napi_value PackedDoubles(napi_env env, HsdaBuffer<double> data) {
+    RustOwned<HsdaBuffer<double>> owned {data, hsda_doubles_free};
+    return Bytes(env, owned.value.data, owned.value.len * sizeof(double), false);
+}
+
+napi_value ZipFooter(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        return PackedDoubles(env, hsda_zip_footer(
+            static_cast<const uint8_t *>(data.data), data.length,
+            Uint(env, args[1])));
+    });
+}
+
+napi_value MobiHeader(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        return PackedOffsets(env, hsda_mobi_header(
+            static_cast<const uint8_t *>(data.data), data.length,
+            Uint(env, args[1]),
+            Uint(env, args[2])));
+    });
+}
+
+napi_value MobiCount(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        return CoreNumber(env, hsda_mobi_count(
+            static_cast<const uint8_t *>(data.data), data.length,
+            Uint(env, args[1])));
+    });
+}
+
+napi_value MedalProgress(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 4);
+        auto records = Typed(env, args[0], napi_float64_array);
+        return PackedDoubles(env, hsda_medal_progress(
+            static_cast<const double *>(records.data), records.length / sizeof(double),
+            Number(env, args[1]),
+            Number(env, args[2]),
+            Number(env, args[3])));
+    });
+}
+
+napi_value MedalContributions(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 2, [env](const auto &input, const auto &args) {
+        auto seconds = Typed(env, args[1], napi_float64_array);
+        return PackedDoubles(env, hsda_medal_contributions(
+            input.data(), input.size(),
+            static_cast<const double *>(seconds.data), seconds.length / sizeof(double)));
+    });
+}
+
+napi_value ZipDirectory(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        return PackedDoubles(env, hsda_zip_directory(
+            static_cast<const uint8_t *>(data.data), data.length,
+            Uint(env, args[1])));
+    });
+}
+
+napi_value MobiOffsets(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto table = Typed(env, args[0], napi_uint8_array);
+        return PackedOffsets(env, hsda_mobi_offsets(
+            static_cast<const uint8_t *>(table.data), table.length,
+            Uint(env, args[1])));
+    });
+}
+
+napi_value MobiMetadata(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto header = Typed(env, args[0], napi_uint8_array);
+        return PackedOffsets(env, hsda_mobi_metadata(
+            static_cast<const uint8_t *>(header.data), header.length,
+            Uint(env, args[1])));
+    });
+}
+
+napi_value MobiRecordSpans(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        auto lengths = Typed(env, args[1], napi_uint32_array);
+        return PackedOffsets(env, hsda_mobi_record_spans(
+            static_cast<const uint8_t *>(data.data), data.length,
+            static_cast<const uint32_t *>(lengths.data), lengths.length,
+            Uint(env, args[2])));
+    });
+}
+
+napi_value MobiFlows(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        return PackedOffsets(env, hsda_mobi_flows(
+            static_cast<const uint8_t *>(data.data), data.length,
+            Uint(env, args[1])));
+    });
+}
+
+napi_value ImportSections(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 1);
+        auto content = Text(env, args[0]);
+        return PackedOffsets(env, hsda_import_sections(
+            reinterpret_cast<const uint16_t *>(content.data()), content.size()));
+    });
+}
+
+napi_value ImportImages(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto html = Text(env, args[0]);
+        return PackedOffsets(env, hsda_import_images(
+            reinterpret_cast<const uint16_t *>(html.data()), html.size(),
+            Boolean(env, args[1])));
+    });
+}
+
+napi_value DownloadPayload(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 1);
+        auto data = Typed(env, args[0], napi_uint8_array);
+        return CoreNumber(env, hsda_download_payload(
+            static_cast<const uint8_t *>(data.data), data.length));
+    });
+}
+
+napi_value DownloadBatchSize(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        
+        return CoreNumber(env, hsda_download_batch_size(
+            Uint(env, args[0]),
+            Uint(env, args[1]),
+            Uint(env, args[2])));
+    });
+}
+
+napi_value MobiFilePositions(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        auto html = Text(env, args[0]);
+        auto positions = Typed(env, args[1], napi_float64_array);
+        return PackedOffsets(env, hsda_mobi_file_positions(
+            reinterpret_cast<const uint16_t *>(html.data()), html.size(),
+            static_cast<const double *>(positions.data), positions.length,
+            Boolean(env, args[2])));
+    });
+}
+
+napi_value ReaderHeadingEnd(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        auto prefix = Text(env, args[0]);
+        auto title = Text(env, args[1]);
+        return CoreNumber(env, hsda_reader_heading_end(
+            reinterpret_cast<const uint16_t *>(prefix.data()), prefix.size(),
+            reinterpret_cast<const uint16_t *>(title.data()), title.size(),
+            Uint(env, args[2])));
+    });
+}
+
+napi_value ReaderFlow(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto parts = ReaderArray<double>(env, args[0], napi_float64_array);
+        return PackedDoubles(env, hsda_reader_flow(
+            parts.data(), parts.size(),
+            Number(env, args[1])));
+    });
+}
+
+napi_value ReaderPageLayout(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 8);
+        auto pages = ReaderArray<uint32_t>(env, args[0], napi_uint32_array);
+        auto ranges = ReaderArray<uint32_t>(env, args[1], napi_uint32_array);
+        auto lines = ReaderArray<double>(env, args[2], napi_float64_array);
+        auto geometry = ReaderArray<double>(env, args[3], napi_float64_array);
+        auto indents = ReaderArray<uint32_t>(env, args[4], napi_uint32_array);
+        return PackedDoubles(env, hsda_reader_page_layout(
+            pages.data(), pages.size(),
+            ranges.data(), ranges.size(),
+            lines.data(), lines.size(),
+            geometry.data(), geometry.size(),
+            indents.data(), indents.size(),
+            Uint(env, args[5]),
+            Uint(env, args[6]),
+            Boolean(env, args[7])));
+    });
+}
+
+napi_value UsageTotals(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 4);
+        auto rows = Typed(env, args[0], napi_float64_array);
+        auto lifetime = Typed(env, args[1], napi_float64_array);
+        // HarmonyOS reports byte lengths; Rust slices use element counts.
+        return PackedDoubles(env, hsda_usage_totals(
+            static_cast<const double *>(rows.data), rows.length / sizeof(double),
+            static_cast<const double *>(lifetime.data), lifetime.length / sizeof(double),
+            Uint(env, args[2]),
+            Uint(env, args[3])));
+    });
+}
+
+napi_value CacheEvictionOrder(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 1);
+        auto times = Typed(env, args[0], napi_float64_array);
+        return PackedOffsets(env, hsda_cache_eviction_order(
+            static_cast<const double *>(times.data), times.length));
+    });
+}
+
+napi_value SpeechPrefetchCount(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        auto durations = Typed(env, args[0], napi_float64_array);
+        return CoreNumber(env, hsda_speech_prefetch_count(
+            static_cast<const double *>(durations.data), durations.length,
+            Number(env, args[1]),
+            Uint(env, args[2])));
+    });
+}
+
+napi_value DownloadStatus(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto states = Typed(env, args[0], napi_uint8_array);
+        return CoreNumber(env, hsda_download_status(
+            static_cast<const uint8_t *>(states.data), states.length,
+            Boolean(env, args[1])));
+    });
+}
+
+napi_value SourceUnique(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 2, [env](const auto &input, const auto &args) {
+        auto tiers = Typed(env, args[1], napi_uint8_array);
+        return PackedOffsets(env, hsda_source_unique(
+            input.data(), input.size(),
+            static_cast<const uint8_t *>(tiers.data), tiers.length));
+    });
+}
+
+napi_value SourceArithmetic(napi_env env, napi_callback_info info) {
+    return TextBatch(env, info, 3, [env](const auto &input, const auto &args) {
+        auto rule = Text(env, args[1]);
+        auto values = Typed(env, args[2], napi_float64_array);
+        return CoreNumber(env, hsda_source_arithmetic(
+            input.data(), input.size(),
+            reinterpret_cast<const uint16_t *>(rule.data()), rule.size(),
+            static_cast<const double *>(values.data), values.length));
+    });
+}
+
+napi_value SourceTocMode(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 2);
+        auto title = Text(env, args[0]);
+        auto url = Text(env, args[1]);
+        return CoreNumber(env, hsda_source_toc_mode(
+            reinterpret_cast<const uint16_t *>(title.data()), title.size(),
+            reinterpret_cast<const uint16_t *>(url.data()), url.size()));
     });
 }
 
 napi_value ReaderPageEnds(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 4);
-        auto lines = Typed(env, args[0], napi_float64_array);
-        return PackedOffsets(env, hsda_reader_page_ends(static_cast<const double *>(lines.data), lines.length,
+        auto lines = ReaderArray<double>(env, args[0], napi_float64_array);
+        return PackedOffsets(env, hsda_reader_page_ends(lines.data(), lines.size(),
             Uint(env, args[1]), Number(env, args[2]), Number(env, args[3])));
     });
 }
@@ -1156,6 +1449,31 @@ napi_value Init(napi_env env, napi_value exports) {
     RegisterSpeechStream(env, exports);
     RegisterComicTranslation(env, exports);
     const napi_property_descriptor properties[] = {
+        {"zipFooter", nullptr, ZipFooter, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiHeader", nullptr, MobiHeader, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiCount", nullptr, MobiCount, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"medalProgress", nullptr, MedalProgress, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"medalContributions", nullptr, MedalContributions, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"zipDirectory", nullptr, ZipDirectory, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiOffsets", nullptr, MobiOffsets, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiMetadata", nullptr, MobiMetadata, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiRecordSpans", nullptr, MobiRecordSpans, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiFlows", nullptr, MobiFlows, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"importSections", nullptr, ImportSections, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"importImages", nullptr, ImportImages, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"downloadPayload", nullptr, DownloadPayload, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"downloadBatchSize", nullptr, DownloadBatchSize, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"mobiFilePositions", nullptr, MobiFilePositions, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readerHeadingEnd", nullptr, ReaderHeadingEnd, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readerFlow", nullptr, ReaderFlow, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readerPageLayout", nullptr, ReaderPageLayout, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"usageTotals", nullptr, UsageTotals, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"cacheEvictionOrder", nullptr, CacheEvictionOrder, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"speechPrefetchCount", nullptr, SpeechPrefetchCount, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"downloadStatus", nullptr, DownloadStatus, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sourceUnique", nullptr, SourceUnique, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sourceArithmetic", nullptr, SourceArithmetic, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sourceTocMode", nullptr, SourceTocMode, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"waitRuleHostReply", nullptr, WaitRuleHostReply, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyRuleHostReply", nullptr, NotifyRuleHostReply, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"transformText", nullptr, Transform, nullptr, nullptr, nullptr, napi_default, nullptr},

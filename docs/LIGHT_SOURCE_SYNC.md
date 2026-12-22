@@ -1,5 +1,7 @@
 # 轻页书源引擎同步
 
+隐藏 Web 宿主共用 `LocalRuleWebSession` 租约。取得租约后，`WebEngineGate` 按用途挂载网页抓取、音频嗅探或书源导入宿主。任务结束后同类请求可在 30 秒内复用宿主；进入后台或收到内存压力通知时立即释放闲置宿主。同步脚本的 `withWebPurpose` 将音频用途从 `WebBookService` 经 `SourceEngineHost` 传到应用层；仅更新该适配时使用 `node scripts/sync-light-source.cjs --web-purpose`。
+
 ## 公共书源解析包与登录校验（2026-12-14）
 
 通过 `scripts/sync-light-source.cjs` 同步 [公共内核 main](https://github.com/wip3l/harmony-book-source-engine)（2026-12-10）和 [轻页 main](https://github.com/wip3l/qingye-reader)（2026-12-12，4.6.072）的依赖，共生成 100 个源码与适配文件。公共内核增加了列表滑动窗口分页、分类页码表达式和整页标签索引。`scripts/light-selector-document-index.cjs` 将 Rust 扫描结果填入 `PageTagIndex`，同一批字段共享索引。`scripts/light-application-scope.cjs` 保留简听直接发起书源校验的流程。

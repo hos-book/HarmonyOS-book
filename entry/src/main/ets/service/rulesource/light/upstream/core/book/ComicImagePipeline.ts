@@ -100,7 +100,7 @@ export class ComicImagePipeline {
 
   static async materialize(http: HttpClient, source: BookSource, raw: string,
     forceLocal: boolean = false, shouldCancel: () => boolean = (): boolean => false, index: number = 0,
-    timing: ComicImageTiming | null = null): Promise<string> {
+    timing: ComicImageTiming | null = null, batchRecord: boolean = false): Promise<string> {
     const cancelled = (): boolean => shouldCancel() || SourceEngineHost.isCancelled(source);
     if (cancelled()) throw new Error(HttpClient.CANCELLED_ERROR);
     const spec = this.parse(raw);
@@ -138,7 +138,6 @@ export class ComicImagePipeline {
       return spec.url;
     }
     const dir = `${cacheDir}/comic_images`;
-    this.ensureDir(dir);
     // data: 地址可能很长，缓存标识里只放它的摘要。
     const urlIdentity = embedded ? `data:${digestHashHex('SHA256', spec.url)}` : spec.url;
     const cacheIdentity = `${source.bookSourceUrl}\n${urlIdentity}\n${decodeRule}` +
@@ -149,10 +148,10 @@ export class ComicImagePipeline {
       params: spec.decodeParams, plain: spec.processPlainImages, index: imageIndex
     })) : digestHashHex('SHA256', cacheIdentity);
     const basePath = `${dir}/${cacheKey}`;
-    const existing = this.findExisting(basePath);
+    const existing = await this.findExisting(basePath);
     if (existing) {
       if (timing) timing.cacheHit = true;
-      ReaderCacheBudget.touchComicFile(existing);
+      if (!batchRecord) ReaderCacheBudget.touchComicFile(existing);
       return existing;
     }
 
@@ -229,6 +228,7 @@ export class ComicImagePipeline {
     }
     if (cancelled()) throw new Error(HttpClient.CANCELLED_ERROR);
     const path = `${basePath}${this.imageExtension(bytes, spec.url)}`;
+    await this.ensureDir(dir);
     const file = await fs.open(path, fs.OpenMode.CREATE | fs.OpenMode.WRITE_ONLY | fs.OpenMode.TRUNC);
     try {
       try {
@@ -253,7 +253,7 @@ export class ComicImagePipeline {
       throw error;
     }
     ReaderImageDimensions.remember(path, ReaderImageDimensions.read(bytes));
-    ReaderCacheBudget.noteComicWrite(path);
+    if (!batchRecord) ReaderCacheBudget.noteComicWrite(path);
     return path;
 
   }
@@ -363,11 +363,11 @@ export class ComicImagePipeline {
     return match ? `.${match[1].toLowerCase().replace('jpeg', 'jpg')}` : '.jpg';
   }
 
-  private static findExisting(basePath: string): string {
+  private static async findExisting(basePath: string): Promise<string> {
     for (const ext of ['.jpg', '.png', '.gif', '.webp', '.bmp', '.avif', '.heic']) {
       const path = `${basePath}${ext}`;
       try {
-        const stat = fs.statSync(path);
+        const stat = await fs.stat(path);
         if (stat.isFile() && stat.size > 0) return path;
       } catch (_) {
       }
@@ -375,9 +375,9 @@ export class ComicImagePipeline {
     return '';
   }
 
-  private static ensureDir(path: string): void {
+  private static async ensureDir(path: string): Promise<void> {
     try {
-      fs.mkdirSync(path, true);
+      await fs.mkdir(path, true);
     } catch (_) {
     }
   }

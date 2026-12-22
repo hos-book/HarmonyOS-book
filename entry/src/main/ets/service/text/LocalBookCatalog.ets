@@ -1,5 +1,6 @@
 import { EpubSpineItem, EpubCatalogItem } from './EpubParserService';
 import { LocalBookHtmlText } from './LocalBookHtmlText';
+import { mobiFilePositions } from 'libhsda_core.so';
 
 export class LocalCatalogSection {
   title: string = '';
@@ -145,19 +146,12 @@ export class LocalBookCatalog {
       }
       link = links.exec(html);
     }
-    // MOBI filepos 是解压后正文的字节偏移，不能直接当成 UTF-16 字符下标。
-    positions.sort((a, b): number => a.start - b.start);
-    let bytes = 0;
-    let index = 0;
-    for (const position of positions) {
-      while (index < html.length && bytes < position.start) {
-        const code = html.charCodeAt(index);
-        if (encoding !== 'utf-8' || code < 128) { bytes++; index++; }
-        else if (code < 2048) { bytes += 2; index++; }
-        else if (code >= 0xD800 && code <= 0xDBFF && index + 1 < html.length) { bytes += 4; index += 2; }
-        else { bytes += 3; index++; }
+    if (positions.length > 0) {
+      const starts = new Float64Array(positions.map((position: LocalCatalogSection): number => position.start));
+      const pairs = new Uint32Array(mobiFilePositions(html, starts, encoding === 'utf-8'));
+      for (let at = 0; at < pairs.length; at += 2) {
+        LocalBookCatalog.mark(marks, positions[pairs[at]].title, pairs[at + 1]);
       }
-      if (bytes === position.start && index < html.length) LocalBookCatalog.mark(marks, position.title, index);
     }
     return LocalBookCatalog.sections(html, fallback, marks);
   }

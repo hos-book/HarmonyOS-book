@@ -1,7 +1,7 @@
 /** 用户导入规则源的只读聚合入口。 */
 import { BookSource } from '../model/BookSource';
 import { CloudDriveService } from './clouddrive/CloudDriveService';
-import { LocalRuleSource } from '../model/LocalRuleSource';
+import { LocalRuleSource, LocalSourceSummary } from '../model/LocalRuleSource';
 import { LocalRuleSourceRepository } from './rulesource/LocalRuleSourceRepository';
 import { emitter } from '@kit.BasicServicesKit';
 
@@ -11,25 +11,26 @@ export class SourceDataService {
   private static localSourceUrls: Set<string> = new Set();
   private static localSourcesByUrl: Map<string, LocalRuleSource> = new Map<string, LocalRuleSource>();
   private static invalidationCounter: number = 0;
-  private static localSources: LocalRuleSource[] | undefined = undefined;
-  private static sourcesLoading: Promise<LocalRuleSource[]> | undefined = undefined;
+  private static localSources: LocalSourceSummary[] | undefined = undefined;
+  private static sourcesLoading: Promise<LocalSourceSummary[]> | undefined = undefined;
+  private static readonly RULE_CACHE_LIMIT: number = 12;
   private static sourceLoads: Map<string, Promise<LocalRuleSource | undefined>> = new Map();
 
   static getInvalidationCounter(): number {
     return SourceDataService.invalidationCounter;
   }
 
-  static async getSources(): Promise<BookSource[]> {
+  static async getSources(): Promise<LocalSourceSummary[]> {
     return (await SourceDataService.loadLocalSources()).slice();
   }
 
   static async getEnabledSources(): Promise<BookSource[]> {
     const sources = await SourceDataService.loadLocalSources();
-    return sources.filter((source: LocalRuleSource): boolean => source.isSearchEnabled());
+    return sources.filter((source: LocalSourceSummary): boolean => source.searchable);
   }
 
   /** 同一版定义只读库、解析一次；并发搜索、换源与首页共用在途请求。 */
-  private static async loadLocalSources(): Promise<LocalRuleSource[]> {
+  private static async loadLocalSources(): Promise<LocalSourceSummary[]> {
     if (SourceDataService.localSources !== undefined) return SourceDataService.localSources;
     if (SourceDataService.sourcesLoading !== undefined) return SourceDataService.sourcesLoading;
     const task = SourceDataService.readLocalSources(SourceDataService.invalidationCounter);
@@ -40,9 +41,9 @@ export class SourceDataService {
     }
   }
 
-  private static async readLocalSources(revision: number): Promise<LocalRuleSource[]> {
+  private static async readLocalSources(revision: number): Promise<LocalSourceSummary[]> {
     try {
-      const localSources = await LocalRuleSourceRepository.getAll();
+      const localSources = await LocalRuleSourceRepository.listSummaries();
       // 读取期间发生导入、编辑或删除，旧快照不能回填缓存或交给调用者。
       if (revision !== SourceDataService.invalidationCounter) return SourceDataService.loadLocalSources();
       SourceDataService.localSources = SourceDataService.acceptLocalSources(localSources);
@@ -59,7 +60,11 @@ export class SourceDataService {
   static async getSourceByUrl(sourceUrl: string): Promise<BookSource | undefined> {
     if (sourceUrl.startsWith(CloudDriveService.scheme)) return CloudDriveService.instance.sourceDescriptor(sourceUrl);
     const cached = SourceDataService.localSourcesByUrl.get(sourceUrl);
-    if (cached !== undefined) return cached;
+    if (cached !== undefined) {
+      SourceDataService.localSourcesByUrl.delete(sourceUrl);
+      SourceDataService.localSourcesByUrl.set(sourceUrl, cached);
+      return cached;
+    }
     const loading = SourceDataService.sourceLoads.get(sourceUrl);
     if (loading !== undefined) return loading;
     const task = SourceDataService.readLocalSource(sourceUrl, SourceDataService.invalidationCounter);
@@ -78,6 +83,10 @@ export class SourceDataService {
       }
       if (localSource === undefined || !SourceDataService.acceptLocalSource(localSource)) return undefined;
       SourceDataService.localSourcesByUrl.set(sourceUrl, localSource);
+      if (SourceDataService.localSourcesByUrl.size > SourceDataService.RULE_CACHE_LIMIT) {
+        const oldest = SourceDataService.localSourcesByUrl.keys().next();
+        if (!oldest.done) SourceDataService.localSourcesByUrl.delete(oldest.value);
+      }
       SourceDataService.localSourceUrls.add(sourceUrl);
       return localSource;
     } catch (error) {
@@ -106,20 +115,22 @@ export class SourceDataService {
     return SourceDataService.localSourceUrls.has(sourceUrl);
   }
 
-  private static acceptLocalSources(sources: LocalRuleSource[]): LocalRuleSource[] {
-    const accepted: LocalRuleSource[] = [];
-    SourceDataService.localSourceUrls.clear();
+  static releaseCachedRules(): void {
     SourceDataService.localSourcesByUrl.clear();
+  }
+
+  private static acceptLocalSources(sources: LocalSourceSummary[]): LocalSourceSummary[] {
+    const accepted: LocalSourceSummary[] = [];
+    SourceDataService.localSourceUrls.clear();
     for (const source of sources) {
       if (!SourceDataService.acceptLocalSource(source)) continue;
       SourceDataService.localSourceUrls.add(source.bookSourceUrl);
-      SourceDataService.localSourcesByUrl.set(source.bookSourceUrl, source);
       accepted.push(source);
     }
     return accepted;
   }
 
-  private static acceptLocalSource(source: LocalRuleSource): boolean {
+  private static acceptLocalSource(source: BookSource): boolean {
     return source.bookSourceUrl.length > 0 && !source.bookSourceUrl.startsWith('builtin://');
   }
 

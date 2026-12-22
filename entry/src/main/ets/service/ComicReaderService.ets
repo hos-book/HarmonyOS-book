@@ -98,15 +98,18 @@ export class ComicReaderService {
     return JSON.stringify(pages.map((page: ComicPage): ComicCachedPage => new ComicCachedPage(page)));
   }
 
-  /** Read only the image header before mounting Image, so layout and decode use the same aspect ratio. */
-  static async prepareImage(page: ComicPage, path: string): Promise<void> {
-    if (page.width > 0 && page.height > 0) return;
+  /** 首次布局直接复用页面或图片头缓存中的尺寸。 */
+  static reuseImageSize(page: ComicPage, path: string): boolean {
+    if (page.width > 0 && page.height > 0) return true;
     const dimensions: number[] | null = ReaderImageDimensions.size(path);
-    if (dimensions) {
-      page.width = dimensions[0];
-      page.height = dimensions[1];
-      return;
-    }
+    if (!dimensions) return false;
+    page.width = dimensions[0];
+    page.height = dimensions[1];
+    return true;
+  }
+
+  static async prepareImage(page: ComicPage, path: string): Promise<void> {
+    if (ComicReaderService.reuseImageSize(page, path)) return;
     let source: image.ImageSource | undefined;
     try {
       const local = path.startsWith('file://') ? new fileUri.FileUri(path).path : path;
@@ -163,7 +166,7 @@ export class ComicReaderService {
   /** 目标页优先使用前台图片队列。 */
   static prepareFirstImage(page: ComicPage, context: common.Context, cancelled: () => boolean): void {
     if (page.url.startsWith('file://') || page.url.startsWith('/')) return;
-    ComicImageLoader.load(page.sourceUrl, page.url, cancelled, true)
+    ComicImageLoader.load(page.sourceUrl, page.url, cancelled, true, page.index + 1)
       .then((path: string): Promise<string> => ComicReaderService.imageReady(page, path, context))
       .catch((): void => {});
   }
@@ -181,7 +184,7 @@ export class ComicReaderService {
       const stopped = (): boolean => cancelled() || !keepPage(index);
       if (stopped()) continue;
       // The shared loader bounds background downloads to two and prioritizes visible pages.
-      tasks.push(ComicImageLoader.load(page.sourceUrl, page.url, stopped).then(async (path: string): Promise<void> => {
+      tasks.push(ComicImageLoader.load(page.sourceUrl, page.url, stopped, false, page.index + 1).then(async (path: string): Promise<void> => {
         if (!stopped()) await ComicReaderService.imageReady(page, path, context);
       }).catch((): void => {}));
     }
@@ -216,7 +219,7 @@ export class ComicReaderService {
       if (request.isCancelled()) return false;
       try {
         const path = await ComicImageLoader.load(book.sourceUrl, page.url,
-          (): boolean => request.isCancelled());
+          (): boolean => request.isCancelled(), false, page.index + 1);
         if (request.isCancelled()) return false;
         await ComicReaderService.imageReady(page, path, context);
       } catch (_error) { return false; }

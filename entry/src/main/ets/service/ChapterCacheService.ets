@@ -1,3 +1,4 @@
+import { cacheEvictionOrder } from 'libhsda_core.so';
 import { AppLocale } from '../utils/AppLocale';
 import { ChapterRuleContext } from './rulesource/ChapterRuleContext';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -770,23 +771,17 @@ export class ChapterCacheService {
     for (const entry of this.fileCache.values()) {
       totalBytes += Math.max(0, entry.bytes);
     }
-    while (totalBytes > MAX_FILE_CACHE_BYTES) {
-      let oldestId: string | null = null;
-      let oldestTimestamp: number = Number.MAX_SAFE_INTEGER;
-      for (const id of this.fileCache.keys()) {
-        const candidate = this.fileCache.get(id);
-        if (candidate && !this.isProtectedFile(candidate.filePath) && candidate.timestamp < oldestTimestamp) {
-          oldestId = id;
-          oldestTimestamp = candidate.timestamp;
-        }
-      }
-      if (oldestId === null) return;
-      const entry = this.fileCache.get(oldestId);
-      if (entry) {
-        totalBytes -= Math.max(0, entry.bytes);
-        this.deleteFileSafely(entry.filePath);
-      }
-      this.fileCache.delete(oldestId);
+    if (totalBytes <= MAX_FILE_CACHE_BYTES) return;
+    const ids = Array.from(this.fileCache.keys());
+    const times = new Float64Array(ids.map((id: string): number => this.fileCache.get(id)!.timestamp));
+    const order = new Uint32Array(cacheEvictionOrder(times));
+    for (let i = 0; i < order.length && totalBytes > MAX_FILE_CACHE_BYTES; i++) {
+      const id = ids[order[i]];
+      const entry = this.fileCache.get(id);
+      if (!entry || this.isProtectedFile(entry.filePath)) continue;
+      totalBytes -= Math.max(0, entry.bytes);
+      this.deleteFileSafely(entry.filePath);
+      this.fileCache.delete(id);
     }
   }
 
@@ -842,8 +837,10 @@ export class ChapterCacheService {
       } catch (_e) { /* 文件可能被系统并发清理 */ }
     }
     if (totalBytes <= MAX_FILE_CACHE_BYTES) return;
-    entries.sort((left: DiskCacheEntry, right: DiskCacheEntry): number => left.timestamp - right.timestamp);
-    for (const entry of entries) {
+    const times = new Float64Array(entries.map((item: DiskCacheEntry): number => item.timestamp));
+    const order = new Uint32Array(cacheEvictionOrder(times));
+    for (let i = 0; i < order.length; i++) {
+      const entry = entries[order[i]];
       if (totalBytes <= MAX_FILE_CACHE_BYTES) return;
       if (this.isProtectedFile(entry.filePath)) continue;
       try {

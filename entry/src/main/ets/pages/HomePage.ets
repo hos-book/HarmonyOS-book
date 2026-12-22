@@ -46,10 +46,12 @@ import { BookSourceService, ExploreFetchResult } from '../service/BookSourceServ
 import { SourceDataService } from '../service/SourceDataService';
 import { DataService } from '../service/DataService';
 import { emitter } from '@kit.BasicServicesKit';
-import { LocalRuleSource } from '../model/LocalRuleSource';
+import { LocalRuleSource, LocalSourceSummary } from '../model/LocalRuleSource';
 import { EVT_HOME_SOURCE_CHANGED, EVT_FAVORITES_CHANGED, PreferenceService } from '../service/PreferenceService';
 import { HomeSourceCategory, HomeSourceContent, HomeSourceService } from '../service/rulesource/HomeSourceService';
 import { RankingHomePage } from './RankingHomePage';
+import { RankingPlugin } from '../service/ranking/RankingPlugin';
+import { ReadingPluginService } from '../service/ReadingPluginService';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
 
 class HomeFilterOptionItem {
@@ -323,6 +325,9 @@ export struct HomePage {
   @Param bottomTabInset: number = 0;
   @Param miniPlayerVisible: boolean = false;
   @Local rankingMode: boolean = false;
+  @Local aggregateMode: boolean = false;
+  @Local networkAvailable: boolean = false;
+  @Local aggregateAvailable: boolean = false;
   @Local homeResolved: boolean = false;
   private rankingBackHandler: (() => boolean) | undefined = undefined;
   @Event onManageSources: (resume: () => void) => void = () => {};
@@ -337,7 +342,7 @@ export struct HomePage {
   @Local loadingHome: boolean = false;
   @Local homeError: ResourceStr = '';
   @Local homeSourceName: string = '';
-  @Local homeSources: LocalRuleSource[] = [];
+  @Local homeSources: LocalSourceSummary[] = [];
   @Local homeSourceIndex: number = -1;
   @Local savingHomeSource: boolean = false;
   @Local homeSourceMenuVisible: boolean = false;
@@ -352,7 +357,7 @@ export struct HomePage {
   @Local homeMenuBottomInset: number = 0;
   private homeSourcesRevision: number = -1;
   private homeSourceMenuSerial: number = 0;
-  private homeSourceMenuData: HomeRecommendationDataSource<LocalRuleSource> = new HomeRecommendationDataSource();
+  private homeSourceMenuData: HomeRecommendationDataSource<LocalSourceSummary> = new HomeRecommendationDataSource();
   private homeSourceMenuScroller: Scroller = new Scroller();
   @Local favoriteIds: string[] = [];
   private savingFavorite: boolean = false;
@@ -572,13 +577,14 @@ export struct HomePage {
   }
 
   private async selectHomeSource(index: number): Promise<void> {
-    const source: LocalRuleSource | undefined = this.homeSources[index];
+    const source: LocalSourceSummary | undefined = this.homeSources[index];
     if (this.savingHomeSource || source === undefined) return;
     this.homeSourceIndex = index;
     this.homeSourceName = source.bookSourceName;
     this.savingHomeSource = true;
     try {
-      if (source.bookSourceUrl === this.currentSource?.bookSourceUrl) {
+      if (source.bookSourceUrl === this.currentSource?.bookSourceUrl &&
+        await PreferenceService.getHomeSourceUrl() === source.bookSourceUrl) {
         this.onScrollerReady(this.headerScroller);
         return;
       }
@@ -587,7 +593,7 @@ export struct HomePage {
       this.showHomeSourceToast($r('app.string.home_source_saved'));
     } catch (_error) {
       this.showHomeSourceToast($r('app.string.rule_source_operation_failed'));
-      this.homeSourceIndex = this.homeSources.findIndex((item: LocalRuleSource): boolean =>
+      this.homeSourceIndex = this.homeSources.findIndex((item: LocalSourceSummary): boolean =>
         item.bookSourceUrl === this.currentSource?.bookSourceUrl);
       this.homeSourceName = this.currentSource?.bookSourceName ?? '';
     } finally {
@@ -661,12 +667,21 @@ export struct HomePage {
     this.categoryBooks = [];
     this.categoryDS.setBooks([]);
     try {
-      const source = await HomeSourceService.getSelectedSource();
+      const context = this.getUIContext().getHostContext();
+      if (context) {
+        await ReadingPluginService.instance.initialize(context);
+        await RankingPlugin.open(context.filesDir);
+      }
+      const preferred = await HomeSourceService.preferredUrl();
+      const source = await HomeSourceService.getSelectedSource(preferred);
       if (generation !== this.homeGen) return;
-      this.rankingMode = source === undefined;
+      this.networkAvailable = RankingPlugin.active;
+      this.aggregateAvailable = ReadingPluginService.instance.sourceRankings.active;
+      this.aggregateMode = preferred === HomeSourceService.SOURCE_RANKINGS_URL;
+      this.rankingMode = this.aggregateMode || preferred === HomeSourceService.RANKINGS_URL;
       this.homeResolved = true;
       if (!this.rankingMode) this.onScrollerReady(this.headerScroller);
-      this.homeSourceIndex = this.homeSources.findIndex((item: LocalRuleSource): boolean =>
+      this.homeSourceIndex = this.homeSources.findIndex((item: LocalSourceSummary): boolean =>
         item.bookSourceUrl === source?.bookSourceUrl);
       if (source === undefined || source.bookSourceUrl !== this.currentSource?.bookSourceUrl) {
         this.updateHomeBlocks([]);
@@ -708,7 +723,7 @@ export struct HomePage {
     } catch (error) {
       if (generation !== this.homeGen) return;
       // 已选源的频道请求失败时留在当前页，保留频道切换与重试入口。
-      this.rankingMode = this.currentSource === undefined;
+      this.rankingMode = false;
       this.homeResolved = true;
       this.homeError = $r('app.string.home_source_load_failed');
       hilog.error(DOMAIN, TAG, 'loadHomeBlocks failed: %{public}s', String(error));
@@ -1354,7 +1369,7 @@ export struct HomePage {
     this.headerScrollOffset = 0;
   }
 
-  private isHomeSourceSelected(source: LocalRuleSource): boolean {
+  private isHomeSourceSelected(source: LocalSourceSummary): boolean {
     return !this.rankingMode && source.bookSourceUrl === this.currentSource?.bookSourceUrl;
   }
 
@@ -1386,7 +1401,8 @@ export struct HomePage {
     const rows = Math.ceil(this.homeSourceMatchCount / this.homeSourceMenuColumns);
     const contentHeight = rows * HOME_SOURCE_MENU_ITEM_HEIGHT + Math.max(0, rows - 1) * AppSpace.Sm;
     return Math.min(contentHeight, Math.max(HOME_SOURCE_MENU_ITEM_HEIGHT,
-      this.homeSourceMenuHeight - HOME_SOURCE_MENU_ITEM_HEIGHT - SEARCH_FIELD_HEIGHT - AppSpace.Xs * 4));
+      this.homeSourceMenuHeight - HOME_SOURCE_MENU_ITEM_HEIGHT - SEARCH_FIELD_HEIGHT - AppSpace.Xs * 4 -
+      (this.aggregateAvailable && this.networkAvailable ? HOME_SOURCE_MENU_ITEM_HEIGHT + AppSpace.Xs : 0)));
   }
 
   private async changeHomeSourceMenuColumns(columns: number): Promise<void> {
@@ -1442,7 +1458,7 @@ export struct HomePage {
   private filterHomeSources(value: string, resetPosition: boolean = true): void {
     this.homeSourceKeyword = value;
     const keyword = value.trim().toLowerCase();
-    const matches = this.homeSources.filter((source: LocalRuleSource): boolean =>
+    const matches = this.homeSources.filter((source: LocalSourceSummary): boolean =>
       (this.homeSourceKind === 0 || (this.homeSourceKind === 1 && source.isAudio()) ||
         (this.homeSourceKind === 2 && source.isText() && !source.isComic()) ||
         (this.homeSourceKind === 3 && source.isComic())) &&
@@ -1472,7 +1488,7 @@ export struct HomePage {
       }
       this.homeSources = sources;
       this.homeSourcesRevision = revision;
-      this.homeSourceIndex = sources.findIndex((source: LocalRuleSource): boolean =>
+      this.homeSourceIndex = sources.findIndex((source: LocalSourceSummary): boolean =>
         source.bookSourceUrl === this.currentSource?.bookSourceUrl);
       this.filterHomeSources(this.homeSourceKeyword, false);
     } catch (_error) {
@@ -1521,30 +1537,46 @@ export struct HomePage {
     return options;
   }
 
+  @Builder
+  private rankingChoice(title: Resource, url: string, selected: boolean) {
+    Row({ space: AppSpace.Xs }) {
+      Text(title).fontSize(AppFont.Body)
+        .fontColor($r('sys.color.font_primary')).layoutWeight(1)
+        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+      if (selected) {
+        SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([AppColor.Brand])
+          .width(20).flexShrink(0)
+      }
+    }.layoutWeight(1).height(HOME_SOURCE_MENU_ITEM_HEIGHT).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
+      .borderRadius(AppRadius.Xl - AppSpace.Xs)
+      .backgroundColor($r('sys.color.comp_background_tertiary'))
+      .accessibilitySelected(selected)
+      .onClick(async (): Promise<void> => {
+        this.homeSourceMenuVisible = false;
+        try {
+          await PreferenceService.setHomeSourceUrl(url);
+        } catch (_error) {
+          this.showHomeSourceToast($r('app.string.rule_source_operation_failed'));
+        }
+      })
+  }
+
   @LocalBuilder
   buildHomeSourceMenu() {
     Column({ space: AppSpace.Xs }) {
+      if (this.aggregateAvailable && this.networkAvailable) {
+        Row() {
+          this.rankingChoice($r('app.string.source_rankings_title'), HomeSourceService.SOURCE_RANKINGS_URL, this.aggregateMode)
+        }.width('100%')
+      }
       Row({ space: AppSpace.Xs }) {
-        Row({ space: AppSpace.Xs }) {
-          Text($r('app.string.ranking_home')).fontSize(AppFont.Body)
-            .fontColor($r('sys.color.font_primary')).layoutWeight(1)
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          if (this.rankingMode) {
-            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([AppColor.Brand])
-              .width(20).flexShrink(0)
-          }
-        }.layoutWeight(1).height(HOME_SOURCE_MENU_ITEM_HEIGHT).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
-          .borderRadius(AppRadius.Xl - AppSpace.Xs)
-          .backgroundColor($r('sys.color.comp_background_tertiary'))
-          .accessibilitySelected(this.rankingMode)
-          .onClick(async (): Promise<void> => {
-            this.homeSourceMenuVisible = false;
-            try {
-              await PreferenceService.setHomeSourceUrl(HomeSourceService.RANKINGS_URL);
-            } catch (_error) {
-              this.showHomeSourceToast($r('app.string.rule_source_operation_failed'));
-            }
-          })
+        if (this.networkAvailable) {
+          this.rankingChoice($r('app.string.ranking_home'), HomeSourceService.RANKINGS_URL, this.rankingMode && !this.aggregateMode)
+        } else if (this.aggregateAvailable) {
+          this.rankingChoice($r('app.string.source_rankings_title'), HomeSourceService.SOURCE_RANKINGS_URL, this.aggregateMode)
+        } else {
+          Blank()
+        }
         Button({ type: ButtonType.Circle }) {
           ThemeIconComponent({ role: this.homeSourceMenuColumns === 1 ? ThemeIconRole.Grid : ThemeIconRole.List,
             symbol: this.homeSourceMenuColumns === 1 ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet'),
@@ -1589,7 +1621,7 @@ export struct HomePage {
       } else {
         List({ space: AppSpace.Sm, scroller: this.homeSourceMenuScroller,
           initialIndex: this.rankingMode || this.homeSourceKeyword.length > 0 || this.homeSourceKind !== 0 ? 0 : Math.max(0, this.homeSourceIndex) }) {
-          LazyForEach(this.homeSourceMenuData, (source: LocalRuleSource) => {
+          LazyForEach(this.homeSourceMenuData, (source: LocalSourceSummary) => {
             ListItem() {
               Row() {
                 Row({ space: AppSpace.Xxs }) {
@@ -1604,7 +1636,7 @@ export struct HomePage {
                   .enabled(!this.savingHomeSource)
                   .onClick((): void => {
                     this.homeSourceMenuVisible = false;
-                    this.selectHomeSource(this.homeSources.findIndex((item: LocalRuleSource): boolean =>
+                    this.selectHomeSource(this.homeSources.findIndex((item: LocalSourceSummary): boolean =>
                       item.bookSourceUrl === source.bookSourceUrl));
                   })
                 Button({ type: ButtonType.Circle }) {
@@ -1625,7 +1657,7 @@ export struct HomePage {
                 .backgroundColor($r('sys.color.comp_background_tertiary'))
                 .accessibilitySelected(this.isHomeSourceSelected(source))
             }
-          }, (source: LocalRuleSource): string => source.bookSourceUrl)
+          }, (source: LocalSourceSummary): string => source.bookSourceUrl)
         }.width('100%').padding({ left: AppSpace.Xxs, right: AppSpace.Xxs })
           .constraintSize({ maxHeight: this.homeSourceMenuListMaxHeight })
           .lanes(this.homeSourceMenuColumns, AppSpace.Sm).scrollBar(BarState.Off)
@@ -1642,7 +1674,8 @@ export struct HomePage {
     Row({ space: AppSpace.Sm }) {
       HomeSearchEntry({ onSearchTap: (): void => this.onSearchTap() }).layoutWeight(1)
 
-      Text(this.rankingMode ? $r('app.string.ranking_home') : this.homeSourceName || $r('app.string.home_source_setting'))
+      Text(this.rankingMode ? (this.aggregateMode ? $r('app.string.source_rankings_title') : $r('app.string.ranking_home')) :
+        this.homeSourceName || $r('app.string.home_source_setting'))
         .fontSize(13).fontWeight(FontWeight.Medium)
         .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         .fontColor(AppColor.Brand)
@@ -1723,6 +1756,7 @@ export struct HomePage {
         InfinityLoadingIndicator({ indicatorSize: 28 })
       } else if (this.rankingMode) {
         RankingHomePage({ visible: this.visible, active: this.homeActive, bottomTabInset: this.bottomTabInset,
+          aggregate: this.aggregateMode,
           tabSliding: this.tabSliding,
           customBackground: this.hasAppBackground(),
           headerBuilder: (): void => this.buildSearchTitleBar(), sourceRevision: this.rankingRevision,
@@ -2070,6 +2104,15 @@ export struct HomePage {
                 })
               }
             }
+          }
+        } else if (!this.currentSource && !this.homeError) {
+          ListItem() {
+            Column({ space: AppSpace.Md }) {
+              Text($r('app.string.ranking_categories_empty')).fontSize(14).fontColor(AppTheme.TextSecondary)
+              Button($r('app.string.ranking_import_local'))
+                .backgroundColor(AppColor.Brand).fontColor(AppColor.OnBrand)
+                .onClick((): void => this.onImportLocal())
+            }.width('100%').padding({ top: 56 })
           }
         } else {
           ListItem() {

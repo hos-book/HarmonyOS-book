@@ -73,15 +73,19 @@ class ComicChapterJumpPosition {
 
 class ComicCurlSheet {
   page: ComicPage;
+  leaves: ComicPage[];
+  pending: Set<string> = new Set<string>();
   chapter: number;
   index: number;
   count: number;
 
-  constructor(page: ComicPage, chapter: number, index: number, count: number) {
-    this.page = page;
+  constructor(pages: ComicPage[], chapter: number, index: number, spread: boolean) {
+    this.index = spread ? index - index % 2 : index;
+    this.leaves = pages.slice(this.index, this.index + (spread ? 2 : 1));
+    this.page = this.leaves[0];
+    for (const leaf of this.leaves) this.pending.add(leaf.key);
     this.chapter = chapter;
-    this.index = index;
-    this.count = count;
+    this.count = pages.length;
   }
 }
 
@@ -611,7 +615,7 @@ export struct ComicReaderPage {
     const position = TextReadingPosition.of(this.book.id, this.chapterIndex, `${this.positionMode()}@${this.pageFraction}`,
       this.pages.getData(this.pageIndex)?.index ?? this.pageIndex, this.book.chapters[this.chapterIndex].title);
     if (this.companionActive && this.foreground && this.readerVisible && this.alive) {
-      const lastPage = this.chapterIndex === this.book.chapters.length - 1 && this.pageIndex === this.pageCount - 1;
+      const lastPage = this.chapterIndex === this.book.chapters.length - 1 && this.nextCurlIndex(1) >= this.pageCount;
       const message = this.readingCare.message(this.chapterIndex, lastPage);
       if (message) this.getUIContext().getPromptAction().showToast({ message: message, duration: 2000 });
     }
@@ -663,6 +667,19 @@ export struct ComicReaderPage {
   private usesJoinedPages(): boolean { return this.mode === 1 && this.pageLayout === 2; }
   private usesContinuousPages(): boolean { return this.mode === 0 || this.usesJoinedPages(); }
   private usesCurlPages(): boolean { return this.mode === 4; }
+
+  @Computed
+  get curlSpread(): boolean {
+    return this.usesCurlPages() && this.widthVp > this.heightVp && this.heightVp >= AdaptiveLayout.MEDIUM_WIDTH;
+  }
+
+  private nextCurlIndex(direction: number): number {
+    return this.curlSpread ? this.pageIndex - this.pageIndex % 2 + direction * 2 : this.pageIndex + direction;
+  }
+
+  private curlLeafWidth(): number {
+    return this.curlSpread ? this.widthVp / 2 - Math.max(this.leftSafe, this.rightSafe) : this.imageWidth();
+  }
 
   private positionMode(): string {
     if (this.usesCurlPages()) return 'comic:simulation';
@@ -770,15 +787,16 @@ export struct ComicReaderPage {
   @Computed
   get curlSheets(): ComicCurlSheet[] {
     const sheets: ComicCurlSheet[] = [];
-    const current = this.displayPages[this.pageIndex];
-    if (current) sheets.push(new ComicCurlSheet(current, this.chapterIndex, this.pageIndex, this.displayPages.length));
+    if (this.displayPages[this.pageIndex]) {
+      sheets.push(new ComicCurlSheet(this.displayPages, this.chapterIndex, this.pageIndex, this.curlSpread));
+    }
     const preview = this.curlPreview;
-    if (preview && preview.page.key !== current?.key) sheets.push(preview);
+    if (preview && preview.page.key !== sheets[0]?.page.key) sheets.push(preview);
     return sheets;
   }
 
   private canCurl(direction: number): boolean {
-    const index = this.pageIndex + direction;
+    const index = this.nextCurlIndex(direction);
     return (index >= 0 && index < this.pageCount) || this.canChange(direction);
   }
 
@@ -798,9 +816,9 @@ export struct ComicReaderPage {
   }
 
   private async stageCurlSheet(direction: number, ready: (value: boolean) => void): Promise<void> {
-    const index = this.pageIndex + direction;
+    const index = this.nextCurlIndex(direction);
     if (index >= 0 && index < this.displayPages.length) {
-      this.curlPreview = new ComicCurlSheet(this.displayPages[index], this.chapterIndex, index, this.displayPages.length);
+      this.curlPreview = new ComicCurlSheet(this.displayPages, this.chapterIndex, index, this.curlSpread);
       return;
     }
     const chapterCount = this.book?.chapters.length ?? 0;
@@ -812,7 +830,7 @@ export struct ComicReaderPage {
         const views = ComicReaderService.splitViews(pages, this.appearance.split);
         const pageIndex = direction > 0 ? 0 : views.length - 1;
         this.preparedComicChapters.set(chapter, pages);
-        this.curlPreview = new ComicCurlSheet(views[pageIndex], chapter, pageIndex, views.length);
+        this.curlPreview = new ComicCurlSheet(views, chapter, pageIndex, this.curlSpread);
         return;
       }
       if (!imported) break;
@@ -821,7 +839,8 @@ export struct ComicReaderPage {
   }
 
   private curlImageReady(page: ComicPage): void {
-    if (page.key !== this.curlPreview?.page.key) return;
+    const preview = this.curlPreview;
+    if (!preview || !preview.pending.delete(page.key) || preview.pending.size > 0) return;
     this.curlPreviewReady?.(true);
     this.curlPreviewReady = null;
   }
@@ -886,7 +905,7 @@ export struct ComicReaderPage {
 
   private finishAutoPageImage(page: ComicPage): void {
     if (!this.canAutoPage() || page.key !== this.pages.getData(this.pageIndex).key) return;
-    if (this.pageIndex === this.pageCount - 1 && !this.canChange(1)) this.stopAutoPage();
+    if (this.nextCurlIndex(1) >= this.pageCount && !this.canChange(1)) this.stopAutoPage();
     else this.turnPage(1);
   }
 
@@ -1120,25 +1139,32 @@ export struct ComicReaderPage {
               .backgroundImage($r('app.media.comic_kraft_texture'), ImageRepeat.XY)
               .backgroundImageSize({ width: 128, height: 128 }).hitTestBehavior(HitTestMode.None)
           }
-          ComicPageImage({ page: sheet.page, pageWidth: this.imageWidth(), pageHeight: this.heightVp,
-            paged: true, fitScreen: this.pageLayout !== 0, displayMode: this.displayMode,
-            trimWhiteBorder: this.trimWhiteBorder, appearance: this.appearance, placeholderColor: this.canvasInk,
-            viewportTop: this.viewportTop, zoomOwner: this.zoomOwner,
-            pluginsActive: this.pluginState.hasActive, pluginRevision: this.pluginState.revision,
-            superResolution: this.superResolution, colorization: this.colorization,
-            translation: this.translation, translationDirection: this.translationDirection,
-            colorizationActive: this.foreground && this.readerVisible && !this.showSettings && !this.showChapters,
-            autoPageRequest: this.autoPageRequest,
-            autoPageActive: this.autoPageRunning && sheet.page.key === this.displayPages[this.pageIndex]?.key,
-            onAutoPageEnd: (): void => this.finishAutoPageImage(sheet.page),
-            onAutoPageFailure: (): void => this.autoPageImageReady(sheet.page, true),
-            onAutoPageDelay: (): void => this.autoPageImageReady(sheet.page, false),
-            onColorError: (message: string): void => this.colorizationFailed(message),
-            onZoomChange: (owner: string, active: boolean): void => this.onZoomChanged(owner, active),
-            onPresentationReady: (): void => this.curlImageReady(sheet.page),
-            onGeometryReady: (): void => {
-              if (this.curlPreview === null) this.refreshSplitPages();
-            } })
+          Row() {
+            ForEach(sheet.leaves, (leaf: ComicPage) => {
+              Stack() {
+                ComicPageImage({ page: leaf, pageWidth: this.curlLeafWidth(), pageHeight: this.heightVp,
+                  paged: true, fitScreen: this.curlSpread || this.pageLayout !== 0,
+                  displayMode: this.curlSpread ? 2 : this.displayMode,
+                  trimWhiteBorder: this.trimWhiteBorder, appearance: this.appearance, placeholderColor: this.canvasInk,
+                  viewportTop: this.viewportTop, zoomOwner: this.zoomOwner,
+                  pluginsActive: this.pluginState.hasActive, pluginRevision: this.pluginState.revision,
+                  superResolution: this.superResolution, colorization: this.colorization,
+                  translation: this.translation, translationDirection: this.translationDirection,
+                  colorizationActive: this.foreground && this.readerVisible && !this.showSettings && !this.showChapters,
+                  autoPageRequest: this.autoPageRequest,
+                  autoPageActive: this.autoPageRunning && leaf.key === this.displayPages[this.pageIndex]?.key,
+                  onAutoPageEnd: (): void => this.finishAutoPageImage(leaf),
+                  onAutoPageFailure: (): void => this.autoPageImageReady(leaf, true),
+                  onAutoPageDelay: (): void => this.autoPageImageReady(leaf, false),
+                  onColorError: (message: string): void => this.colorizationFailed(message),
+                  onZoomChange: (owner: string, active: boolean): void => this.onZoomChanged(owner, active),
+                  onPresentationReady: (): void => this.curlImageReady(leaf),
+                  onGeometryReady: (): void => {
+                    if (this.curlPreview === null) this.refreshSplitPages();
+                  } })
+              }.width(this.curlSpread ? '50%' : '100%').height('100%')
+            }, (leaf: ComicPage): string => leaf.key)
+          }.width('100%').height('100%').justifyContent(FlexAlign.Start)
           if (!this.chrome) {
             Stack({ alignContent: Alignment.BottomEnd }) {
               Text($r('app.string.comic_chapter_position', this.chapterAtOrdinal(sheet.chapter) + 1,
@@ -1149,9 +1175,8 @@ export struct ComicReaderPage {
           }
         }.width('100%').height('100%').backgroundColor(this.canvasColor)
           .zIndex((sheet.page.key === this.curlPreview?.page.key) === this.curlPreviewRaised ? 1 : 0)
-          .hitTestBehavior(sheet.page.key === this.displayPages[this.pageIndex]?.key ?
-            HitTestMode.Default : HitTestMode.None)
-      }, (sheet: ComicCurlSheet): string => sheet.page.key)
+          .hitTestBehavior(sheet.page.key === this.curlPreview?.page.key ? HitTestMode.None : HitTestMode.Default)
+      }, (sheet: ComicCurlSheet): string => `${sheet.page.key}|${sheet.leaves[1]?.key ?? ''}|${sheet.count}`)
     }.width('100%').height('100%')
   }
 
@@ -1185,6 +1210,7 @@ export struct ComicReaderPage {
           }.layoutWeight(1).width('100%').justifyContent(FlexAlign.Center).padding(32)
         } else if (this.usesContinuousPages()) {
           ComicContinuousComponent({ book: this.book ?? null, resetToken: this.scrollResetToken,
+            preloadCount: this.imagePreloadCount,
             autoPageRunning: this.autoPageRunning,
             autoScrollReady: this.autoScrollReady, autoScrollSpeed: this.autoScrollSpeed,
             onForwardEnd: (): void => this.stopAutoPage(),
@@ -1207,6 +1233,7 @@ export struct ComicReaderPage {
           }).width('100%').layoutWeight(1)
         } else if (this.usesCurlPages()) {
           ReaderPageTurnComponent({ mode: PageTurnMode.Simulation, liveImagePreview: true,
+            spread: this.curlSpread,
             tapLeftPercent: this.tapLeftPercent, tapRightPercent: this.tapRightPercent,
             paperColor: this.canvasColor, keyTurnRequest: this.keyTurnRequest,
             selectionActive: this.zoomActive || this.busy || this.showSettings || this.showChapters || this.showSourceSwitch,

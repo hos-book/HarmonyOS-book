@@ -2470,7 +2470,7 @@ export class WebBookService {
           source.bookSourceName, chapter.title, error);
         return '';
       }
-    });
+    }, true);
   }
 
   /** The option may be literal in the catalog rule or computed into the chapter address by a script. */

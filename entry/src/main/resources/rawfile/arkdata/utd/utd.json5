@@ -6,6 +6,20 @@
       "FilenameExtensions": [".jttheme"],
       "MIMETypes": ["application/x-jianting-theme"],
       "Description": "简听主题包"
+    },
+    {
+      "TypeId": "com.huan.listenbook.jtplugin",
+      "BelongingToTypes": ["general.file"],
+      "FilenameExtensions": [".jtplugin"],
+      "MIMETypes": ["application/x-jianting-plugin"],
+      "Description": "简听插件包"
+    },
+    {
+      "TypeId": "com.huan.listenbook.jtmodel",
+      "BelongingToTypes": ["general.file"],
+      "FilenameExtensions": [".jtmodel"],
+      "MIMETypes": ["application/x-jianting-model"],
+      "Description": "简听模型包"
     }
   ]
 }

@@ -5,6 +5,7 @@ import { OnlineTextPage } from './OnlineTextPaginator';
 import { SpeechHighlightRange } from './SpeechTextHighlighter';
 import { ReaderPalette } from '../../model/ReaderTheme';
 import { ReaderSelectionGeometry } from './ReaderSelectionGeometry';
+import { DiagnosticLogService } from '../DiagnosticLogService';
 
 /** Paint only visible native lines, retaining their original paragraph coordinates. */
 class ReaderParagraphFrameNode extends FrameNode {
@@ -54,6 +55,7 @@ class ReaderParagraphFrameNode extends FrameNode {
     const page = this.page;
     const paragraph = page.paragraph;
     if (paragraph === null) return;
+    const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const canvas = context.canvas;
     const foreground = this.color(this.palette.primary);
     canvas.save();
@@ -73,6 +75,11 @@ class ReaderParagraphFrameNode extends FrameNode {
     paragraph.updateColor(foreground);
     page.paintState.lines = paragraph.getTextLines();
     canvas.restore();
+    if (started) {
+      const ms = Date.now() - started;
+      if (ms >= 8) DiagnosticLogService.info('reader.draw',
+        `ms=${ms} offset=${page.startOffset} lines=${page.lineMetrics.length} heightPx=${page.layoutHeight}`);
+    }
   }
   private paintRange(canvas: drawing.Canvas, start: number, end: number, mark: string, customColor: string = ''): void {
     const page = this.page;

@@ -1,3 +1,4 @@
+import { speechPrefetchCount } from 'libhsda_core.so';
 import { ReaderFloatingService } from './ReaderFloatingService';
 import { DesktopLyricText } from '../../model/DesktopLyric';
 import { PlatformCompat } from '../../utils/PlatformCompat';
@@ -143,11 +144,12 @@ export class TextToSpeechService {
   private prefetchedKey: string = '';
   private prefetchedText: string = '';
   private textPreloader: TextChapterPreloader = new TextChapterPreloader();
-  private readonly onDeviceChange = (event: audio.DeviceChangeAction): void => {
+  private readonly onDeviceChange = (devices: audio.AudioDeviceDescriptors): void => {
     DiagnosticLogService.info('tts.device.change',
-      `type=${event.type}; devices=${event.deviceDescriptors.map((device: audio.AudioDeviceDescriptor): number => device.deviceType).join(',')}`);
-    if (event.type === audio.DeviceChangeType.DISCONNECT && (this.state.playing || this.state.loading || this.focusPaused)) {
-      this.pause(false, true, 'global-device-disconnect');
+      `outputs=${devices.map((device: audio.AudioDeviceDescriptor): number => device.deviceType).join(',')}`);
+    if (devices.some((device: audio.AudioDeviceDescriptor): boolean => device.deviceType === audio.DeviceType.SPEAKER) &&
+      (this.state.playing || this.state.loading || this.focusPaused)) {
+      this.pause(false, true, 'speech-output-speaker');
     }
   };
 
@@ -1354,9 +1356,8 @@ export class TextToSpeechService {
   private prefetchSystemPage(): void {
     const segment = this.segments[this.segmentIndex];
     // 每个片段都提前合成下一片段，滚动阅读/后台朗读也不等待段间重新请求。
-    if (!segment || this.nextSystemId.length > 0 ||
-      this.segmentIndex + 1 >= this.segments.length) return;
     const next = this.segments[this.segmentIndex + 1];
+    if (!segment || next === undefined || this.nextSystemId.length > 0) return;
     if (!this.roles.readyAt(next.start + next.leadingWhitespace) || this.segmentVoiceId(next)) return;
     this.nextSystemId = this.nextId();
     this.nextSystemIndex = this.segmentIndex + 1;
@@ -1597,6 +1598,7 @@ export class TextToSpeechService {
     let duration = 0;
     for (let index = this.segmentIndex; index < segments.length && duration < target; index++) {
       const segment = segments[index];
+      if (segment === undefined) break;
       const voiceId = this.segmentVoiceId(segment);
       const voice = this.state.customTtsConfigs.find((item: CustomTtsConfig): boolean => item.id === voiceId && item.enabled);
       const task = this.httpTasks.get(index);
@@ -1655,24 +1657,21 @@ export class TextToSpeechService {
   }
 
   private durationPrefetchEnd(segments: SpeechSegment[], tasks: Map<number, HttpTtsPlayer>, start: number, target: number): number {
-    let duration = 0;
-    let preparing = 0;
-    let end = Math.min(segments.length, start);
-    while (end < segments.length && duration < target) {
-      const task = tasks.get(end);
-      if (task?.complete && task.ready && task.durationMs > 0) duration += task.durationMs;
-      else {
-        if (preparing >= this.state.synthesis.concurrency) break;
-        preparing++;
-      }
-      end++;
+    const first = Math.min(segments.length, start);
+    const count = Math.min(segments.length - first, tasks.size + this.state.synthesis.concurrency);
+    const durations = new Float64Array(count);
+    for (let i = 0; i < count; i++) {
+      const task = tasks.get(first + i);
+      if (task?.complete && task.ready) durations[i] = task.durationMs;
     }
-    return end;
+    const requested = speechPrefetchCount(durations, target, this.state.synthesis.concurrency);
+    return first + Math.min(count, requested);
   }
 
   private currentChapterSpeechQueued(): boolean {
     for (let index = this.segmentIndex + 1; index < this.segments.length; index++) {
       const segment = this.segments[index];
+      if (segment === undefined) return false;
       if (!this.isChapterTitleSegment(segment) && !this.roles.readyAt(segment.start + segment.leadingWhitespace)) return false;
       const task = this.httpTasks.get(index);
       if (task === undefined || (task.complete && !task.ready) ||
@@ -1704,6 +1703,7 @@ export class TextToSpeechService {
     const speed = this.state.speed;
     for (let index = this.segmentIndex; index < end; index++) {
       const segment = this.segments[index];
+      if (segment === undefined) break;
       if (!this.isChapterTitleSegment(segment) && !this.roles.readyAt(segment.start + segment.leadingWhitespace)) {
         if (byDuration) break;
         continue;
@@ -1719,7 +1719,7 @@ export class TextToSpeechService {
       const voice = this.state.customTtsConfigs.find((item: CustomTtsConfig): boolean => item.id === voiceId && item.enabled);
       if (!voice) continue;
       const task = new HttpTtsPlayer(this.state.synthesis.timeoutSeconds, this.state.synthesis.retries);
-      const text = this.segments[index].text;
+      const text = segment.text;
       this.httpTasks.set(index, task);
       this.httpTaskVoices.set(index, voice.id);
       if (!this.valid(ticket)) return;
@@ -1858,6 +1858,7 @@ export class TextToSpeechService {
     while (pending < settings.concurrency && slot.started < limit) {
       const part = slot.started;
       const segment = slot.segments[part];
+      if (segment === undefined) break;
       if (!this.isChapterTitleSegment(segment) &&
         !this.roles.chapterReadyAt(slot.chapter, segment.start + segment.leadingWhitespace)) break;
       const requested = this.isChapterTitleSegment(segment) ? '' :
@@ -2235,7 +2236,8 @@ export class TextToSpeechService {
       if (!this.valid(ticket)) return;
       if (this.routing === null) {
         this.routing = audio.getAudioManager().getRoutingManager();
-        this.routing.on('deviceChange', audio.DeviceFlag.OUTPUT_DEVICES_FLAG, this.onDeviceChange);
+        this.routing.on('preferOutputDeviceChangeForRendererInfo',
+          { usage: audio.StreamUsage.STREAM_USAGE_AUDIOBOOK, rendererFlags: 0 }, this.onDeviceChange);
       }
       await AudioFocusService.getInstance().acquire('speech', (): void => {
         if (this.state.playing || this.state.loading) this.pause(true, true, 'audio-focus');
@@ -2251,7 +2253,7 @@ export class TextToSpeechService {
   private releaseFocus(): void {
     const release = AudioFocusService.getInstance().release('speech');
     if (this.routing !== null) {
-      this.routing.off('deviceChange', this.onDeviceChange);
+      this.routing.off('preferOutputDeviceChangeForRendererInfo', this.onDeviceChange);
       this.routing = null;
     }
     this.focusChain = this.focusChain.catch((): void => {}).then((): Promise<void> => release);

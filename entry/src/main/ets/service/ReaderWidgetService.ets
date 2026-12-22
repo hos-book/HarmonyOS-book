@@ -9,6 +9,7 @@ import { PreferenceService } from './PreferenceService';
 import { TextReadingProgressService } from './text/TextReadingProgressService';
 import { WidgetUpdater } from './WidgetUpdater';
 import { PlatformCompat } from '../utils/PlatformCompat';
+import lazy { SceneShelfWidgetService } from './SceneShelfWidgetService';
 
 const STATE_STORE = 'reader_widget_state';
 const FORMS_STORE = 'reader_widget_forms';
@@ -22,6 +23,8 @@ export class ReaderWidgetSnapshot {
   chapterIndex: number = 0;
   chapterCount: number = 0;
   target: string = 'home';
+  updatedAt: number = 0;
+  pageText: string = '';
 }
 
 class ReaderWidgetData extends ReaderWidgetSnapshot {
@@ -40,9 +43,11 @@ export class ReaderWidgetService {
   private static lastState: string = '';
   private static writes: Promise<void> = Promise.resolve();
 
-  static update(context: common.Context, book: Book, position: TextReadingPosition): Promise<void> {
+  static update(context: common.Context, book: Book, position: TextReadingPosition,
+    pageText: string = ''): Promise<void> {
     if (PlatformCompat.wearable || book.id !== position.bookId) return Promise.resolve();
     const snapshot = ReaderWidgetService.fromBook(book, position);
+    snapshot.pageText = pageText.substring(0, 220);
     const serialized = JSON.stringify(snapshot);
     if (serialized === ReaderWidgetService.lastState) return ReaderWidgetService.writes;
     const generation = ++ReaderWidgetService.generation;
@@ -52,6 +57,7 @@ export class ReaderWidgetService {
       const store = await preferences.getPreferences(context, { name: STATE_STORE });
       await store.put('snapshot', serialized);
       await store.flush();
+      SceneShelfWidgetService.refresh(context);
       await ReaderWidgetService.refreshAll(context, snapshot, generation);
     }).catch((error: Error): void => {
       if (generation === ReaderWidgetService.generation) ReaderWidgetService.lastState = '';
@@ -70,6 +76,7 @@ export class ReaderWidgetService {
     snapshot.chapterIndex = Math.max(0, Math.min(position.resourceIndex, Math.max(0, snapshot.chapterCount - 1)));
     snapshot.chapterTitle = position.chapterTitle || book.chapters[snapshot.chapterIndex]?.title || '';
     snapshot.target = book.contentType === 'comic' ? 'comicReader' : 'reader';
+    snapshot.updatedAt = position.updatedAt;
     return snapshot;
   }
 

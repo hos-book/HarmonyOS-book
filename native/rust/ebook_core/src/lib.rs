@@ -1,5 +1,6 @@
 pub type DecodeResult<T> = Result<T, u32>;
 mod kf8;
+pub mod archive;
 pub use kf8::sections as kf8_sections;
 const INVALID: u32 = 1;
 const SIZE: u32 = 2;

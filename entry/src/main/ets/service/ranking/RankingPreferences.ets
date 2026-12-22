@@ -2,6 +2,8 @@ import { RankingBoard, RankingPlatform } from '../../model/Ranking';
 import { PreferenceService } from '../PreferenceService';
 import { RankingService } from './RankingService';
 import { RankingPlugin } from './RankingPlugin';
+import { ReadingPluginService } from '../ReadingPluginService';
+import { HomeSourceService } from '../rulesource/HomeSourceService';
 
 export class RankingCategorySetting {
   id: string;
@@ -18,10 +20,22 @@ export class RankingCategorySetting {
 export class RankingPreferences {
   private static listeners: Set<(installed?: boolean) => void> = new Set();
 
-  static async load(dir: string): Promise<RankingCategorySetting[]> {
+  static async load(dir: string, aggregate?: boolean): Promise<RankingCategorySetting[]> {
     await RankingPlugin.open(dir);
     const raw = await PreferenceService.getRankingCategories();
-    const platforms = RankingPlugin.platforms() ?? RankingService.platforms().slice(1);
+    const plugin = ReadingPluginService.instance.sourceRankings;
+    const useSources = aggregate ?? (plugin.active && (!RankingPlugin.active ||
+      await PreferenceService.getHomeSourceUrl() === HomeSourceService.SOURCE_RANKINGS_URL));
+    const platforms: RankingPlatform[] = [];
+    if (useSources && plugin.active) {
+      const available = RankingService.platforms().slice(1);
+      for (const id of plugin.pack?.channels ?? []) {
+        const channel = available.find((item: RankingPlatform): boolean => item.id === id);
+        if (channel) platforms.push(channel);
+      }
+    } else {
+      platforms.push(...(RankingPlugin.platforms() ?? []));
+    }
     const result: RankingCategorySetting[] = [];
     for (const token of raw.split(',')) {
       const id = token.replace(/^!/, '');

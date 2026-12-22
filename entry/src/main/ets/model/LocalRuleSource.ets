@@ -174,6 +174,32 @@ export class LocalRuleSource implements BookSource {
   }
 }
 
+/** 列表仅持有展示字段和筛选结果，规则执行按 URL 读取完整定义。 */
+export class LocalSourceSummary implements BookSource {
+  bookSourceUrl: string;
+  bookSourceName: string;
+  bookSourceType: number;
+  bookSourceGroup: string;
+  enabled: boolean;
+  searchable: boolean;
+  discoverable: boolean;
+
+  constructor(source: LocalRuleSource) {
+    this.bookSourceUrl = source.bookSourceUrl;
+    this.bookSourceName = source.bookSourceName;
+    this.bookSourceType = source.bookSourceType;
+    this.bookSourceGroup = source.bookSourceGroup;
+    this.enabled = source.enabled;
+    this.searchable = source.isSearchEnabled();
+    this.discoverable = source.enabled && source.canExecute() && source.enabledExplore &&
+      source.exploreUrl.trim().length > 0;
+  }
+
+  isAudio(): boolean { return this.bookSourceType === LocalRuleSourceType.AUDIO; }
+  isComic(): boolean { return this.bookSourceType === LocalRuleSourceType.COMIC; }
+  isText(): boolean { return !this.isAudio(); }
+}
+
 export class LocalRuleSourceImportReport {
   sources: LocalRuleSource[] = [];
   rejectedCount: number = 0;

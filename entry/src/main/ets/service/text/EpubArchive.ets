@@ -2,7 +2,7 @@ import { AppLocale } from '../../utils/AppLocale';
 import { fileIo } from '@kit.CoreFileKit';
 import { zlib } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
-import { extractZipEntry, readEpubEntries } from 'libhsda_core.so';
+import { extractZipEntry, readEpubEntries, zipDirectory, zipFooter } from 'libhsda_core.so';
 
 class EpubZipEntry {
   path: string = '';
@@ -72,73 +72,51 @@ export class EpubArchive {
     return result;
   }
 
-  private static uint64(view: DataView, at: number): number {
-    if (at + 8 > view.byteLength) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_003')));
-    const value = view.getUint32(at, true) + view.getUint32(at + 4, true) * 4294967296;
-    if (!Number.isSafeInteger(value)) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_004')));
-    return value;
+  private async footer(offset: number, length: number, part: number): Promise<Float64Array> {
+    const fields = new Float64Array(zipFooter(new Uint8Array(await this.bytes(offset, length)), part));
+    if (fields[0] === 3) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_003')));
+    if (fields[0] === 4) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_004')));
+    if (fields[0] === 6) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_006')));
+    if (fields[0] === 7) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_007')));
+    if (fields[0] === 8) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_008')));
+    return fields;
   }
 
   private async index(): Promise<void> {
     if (this.size < 22) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_005')));
     const tailStart = Math.max(0, this.size - 65557);
-    const tail = new DataView(await this.bytes(tailStart, this.size - tailStart));
-    let end = -1;
-    for (let at = tail.byteLength - 22; at >= 0; at--) {
-      if (tail.getUint32(at, true) === 0x06054b50 && at + 22 + tail.getUint16(at + 20, true) === tail.byteLength) {
-        end = at; break;
-      }
+    let fields = await this.footer(tailStart, this.size - tailStart, 0);
+    const end = fields[4];
+    if (fields[5] === 1) {
+      const locator = await this.footer(tailStart + end - 20, 20, 1);
+      fields = await this.footer(locator[1], 56, 2);
     }
-    if (end < 0) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_006')));
-    if (tail.getUint16(end + 4, true) !== 0 || tail.getUint16(end + 6, true) !== 0) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_007')));
-    let count = tail.getUint16(end + 10, true);
-    let length = tail.getUint32(end + 12, true);
-    let offset = tail.getUint32(end + 16, true);
-    if (count === 0xffff || length === 0xffffffff || offset === 0xffffffff) {
-      const locator = new DataView(await this.bytes(tailStart + end - 20, 20));
-      if (locator.getUint32(0, true) !== 0x07064b50 || locator.getUint32(4, true) !== 0 ||
-        locator.getUint32(16, true) !== 1) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_008')));
-      const zip64 = new DataView(await this.bytes(EpubArchive.uint64(locator, 8), 56));
-      if (zip64.getUint32(0, true) !== 0x06064b50 || zip64.getUint32(16, true) !== 0 ||
-        zip64.getUint32(20, true) !== 0) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_008')));
-      count = EpubArchive.uint64(zip64, 32); length = EpubArchive.uint64(zip64, 40); offset = EpubArchive.uint64(zip64, 48);
-    }
+    const count = fields[1];
+    const length = fields[2];
+    const offset = fields[3];
     if (count > 50000 || length > 16 * 1024 * 1024 || offset + length > tailStart + end) {
       throw new Error(AppLocale.text($r('app.string.localized_epub_archive_009')));
     }
     const directory = await this.bytes(offset, length);
-    const view = new DataView(directory);
-    let at = 0;
-    for (let index = 0; index < count; index++) {
-      if (at + 46 > length || view.getUint32(at, true) !== 0x02014b50) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_010')));
+    const rows = new Float64Array(zipDirectory(new Uint8Array(directory), count));
+    if (rows[0] === 3) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_003')));
+    if (rows[0] === 4) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_004')));
+    if (rows[0] === 10) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_010')));
+    if (rows[0] === 11) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_011')));
+    if (rows[0] === 13) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_013')));
+    for (let at = 1; at < rows.length; at += 8) {
       const entry = new EpubZipEntry();
-      entry.flags = view.getUint16(at + 8, true); entry.method = view.getUint16(at + 10, true);
-      entry.crc = view.getUint32(at + 16, true); entry.compressed = view.getUint32(at + 20, true);
-      entry.size = view.getUint32(at + 24, true); entry.offset = view.getUint32(at + 42, true);
-      const nameLength = view.getUint16(at + 28, true), extraLength = view.getUint16(at + 30, true);
-      const next = at + 46 + nameLength + extraLength + view.getUint16(at + 32, true);
-      if (next > length || (entry.flags & 1) !== 0 || view.getUint16(at + 34, true) !== 0) {
-        throw new Error(AppLocale.text($r('app.string.localized_epub_archive_011')));
-      }
-      const name = new Uint8Array(directory, at + 46, nameLength);
+      const name = new Uint8Array(directory, rows[at], rows[at + 1]);
+      entry.flags = rows[at + 2];
+      entry.method = rows[at + 3];
+      entry.crc = rows[at + 4];
+      entry.size = rows[at + 5];
+      entry.compressed = rows[at + 6];
+      entry.offset = rows[at + 7];
       try { entry.path = util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(name); }
       catch (_encoding) { entry.path = util.TextDecoder.create('gb18030').decodeToString(name); }
       if (!entry.path || entry.path.startsWith('/') || /[\u0000-\u001f\\]/.test(entry.path) ||
         entry.path.split('/').some((part: string): boolean => part === '..' || part === '.')) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_012')));
-      let extra = at + 46 + nameLength;
-      while (extra + 4 <= at + 46 + nameLength + extraLength) {
-        const tag = view.getUint16(extra, true), size = view.getUint16(extra + 2, true);
-        const limit = extra + 4 + size;
-        if (limit > at + 46 + nameLength + extraLength) throw new Error(AppLocale.text($r('app.string.localized_epub_archive_013')));
-        if (tag === 1) {
-          const zip64 = new DataView(directory, extra + 4, size);
-          let field = 0;
-          if (entry.size === 0xffffffff) { entry.size = EpubArchive.uint64(zip64, field); field += 8; }
-          if (entry.compressed === 0xffffffff) { entry.compressed = EpubArchive.uint64(zip64, field); field += 8; }
-          if (entry.offset === 0xffffffff) entry.offset = EpubArchive.uint64(zip64, field);
-        }
-        extra = limit;
-      }
       this.expandedSize += entry.size;
       if (this.expandedSize > EpubArchive.MAX_EXPANDED) throw new Error('EPUB_EXPANDED_LIMIT');
       if (!entry.path.endsWith('/')) {
@@ -148,7 +126,6 @@ export class EpubArchive {
         }
         this.entries.set(entry.path, entry);
       }
-      at = next;
     }
   }
 

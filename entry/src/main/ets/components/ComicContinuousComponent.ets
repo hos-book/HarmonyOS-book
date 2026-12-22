@@ -8,6 +8,8 @@ import { PreferenceService } from '../service/PreferenceService';
 import { AppColor } from '../theme/Theme';
 import { ComicPageImage } from './ComicPageImage';
 import { ReaderAutoScrollService } from '../service/text/ReaderAutoScrollService';
+import { ComicScrollDiagnostics } from '../service/ComicScrollDiagnostics';
+import { DiagnosticLogService } from '../service/DiagnosticLogService';
 
 class ComicScrollLayoutFrame extends FrameCallback {
   private callback: () => void;
@@ -18,6 +20,22 @@ class ComicScrollLayoutFrame extends FrameCallback {
 /** 和小说连续阅读一样，在原列表两端接章，不通过整章替换和跳顶来续读。 */
 @ComponentV2
 export struct ComicContinuousComponent {
+  @Param preloadCount: number = 0;
+  private diagnostics: ComicScrollDiagnostics | null = null;
+
+  private startDiagnostics(): void {
+    if (!DiagnosticLogService.isEnabled() || this.diagnostics) return;
+    this.diagnostics = new ComicScrollDiagnostics(this.getUIContext(), (): string =>
+      `chapter=${this.reportedChapter + 1} page=${this.reportedPage + 1} rows=${this.firstVisible}-${this.lastVisible} ` +
+      `viewportVp=${Math.round(this.pageWidth)}x${Math.round(this.pageHeight)} mode=${this.displayMode} ` +
+      `preload=${this.preloadCount} trim=${this.trimWhiteBorder} plugins=${this.pluginsActive} ` +
+      `sr=${this.superResolution} color=${this.colorization} translation=${this.translation} auto=${this.autoScrollReady}`);
+  }
+
+  private stopDiagnostics(): void {
+    this.diagnostics?.stop();
+    this.diagnostics = null;
+  }
   @Param book: Book | null = null;
   @Param resetToken: number = 0;
   @Param initialChapterIndex: number = 0;
@@ -80,6 +98,7 @@ export struct ComicContinuousComponent {
 
   aboutToAppear(): void { this.disposed = false; this.reset(); this.syncAutoScroll(); }
   aboutToDisappear(): void {
+    this.stopDiagnostics();
     this.autoScroll.stop();
     if (this.positionTimer >= 0) clearTimeout(this.positionTimer);
     this.positionTimer = -1;
@@ -399,6 +418,7 @@ export struct ComicContinuousComponent {
         .enableScrollInteraction(!this.paged && this.zoomOwner.length === 0)
         .edgeEffect(EdgeEffect.None).maintainVisibleContentPosition(true)
         .onScrollIndex((first: number, last: number): void => this.visibleChanged(first, last))
+        .onScrollStart((): void => this.startDiagnostics())
         .onDidScroll(this.autoScrollReady ? undefined : (): void => this.reportPosition())
         .onScrollStop((): void => this.reportPosition(true))
         .onTouch((event: TouchEvent): void => {
@@ -415,6 +435,7 @@ export struct ComicContinuousComponent {
         .onReachEnd((): void => { this.loadNeighbor(true); })
         .onReachStart((): void => { this.loadNeighbor(false); })
         .onScrollStop((): void => {
+          this.stopDiagnostics();
           if (!this.autoScrollReady) { this.reportPosition(); this.trimChapters(); this.onAutoPageDelay(); }
         })
       this.loadIndicator(true)

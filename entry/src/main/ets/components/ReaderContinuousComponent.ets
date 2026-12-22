@@ -13,6 +13,8 @@ import { OnlineTextPaginator } from '../service/text/OnlineTextPaginator';
 import { OnlineTextScrollChapter, OnlineTextScrollDataSource, OnlineTextScrollRow } from '../service/text/OnlineTextScrollDataSource';
 import { ReaderSpeechText } from './ReaderSpeechText';
 import { ReaderAutoScrollService } from '../service/text/ReaderAutoScrollService';
+import { DiagnosticLogService } from '../service/DiagnosticLogService';
+import { ReaderMotionLog } from '../service/text/ReaderMotionLog';
 import { EpubPageStyle } from '../service/text/EpubPageStyle';
 import { ReaderAiAction } from '../model/ReaderAi';
 
@@ -92,6 +94,7 @@ export struct ReaderContinuousComponent {
   private scroller: Scroller = new Scroller();
   private chapters: OnlineTextScrollChapter[] = [];
   private contentWidth: number = 0;
+  private motion: ReaderMotionLog | null = null;
   private firstVisible: number = 0;
   private lastVisible: number = 0;
   private serial: number = 0;
@@ -188,6 +191,7 @@ export struct ReaderContinuousComponent {
   }
 
   aboutToDisappear(): void {
+    this.finishScrollLog();
     this.autoScroll.stop();
     this.reportPosition(true);
     emitter.off('app.reader.background', this.backgroundHandler);
@@ -206,8 +210,11 @@ export struct ReaderContinuousComponent {
     const title = this.chapterHeadingVisible ? this.getTitle(index) : '';
     const headingPx = ui.fp2px(this.chapterHeadingSize);
     const commentOffsets = this.getComments(index).map((item: ReaderParagraphComment): number => item.offset);
+    const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const lines = OnlineTextPaginator.paginate(content, ui.vp2px(Math.max(1, this.contentWidth)), 1, fontPx, this.lineHeight, this.fontFamily, this.fontWeight, this.textAlignment, this.paragraphSpacing, ui.vp2px(this.letterSpacing), title, headingPx, this.chapterHeadingStyle,
       commentOffsets, ui.vp2px(ReaderCommentLayout.ICON_SIZE + 2), ReaderDialogueRules.DEFAULT, this.headingLayout.pixels(ui.vp2px(1)), true);
+    if (started) DiagnosticLogService.info('reader.paginate',
+      `chapter=${index + 1} continuous=true rows=${lines.length} ms=${Date.now() - started}`);
     const chapter = OnlineTextScrollChapter.create(index, this.getKey(index), content, lines);
     chapter.layoutSignature = `${JSON.stringify(this.headingLayout)}:${this.contentWidth}:${fontPx}:${this.fontFamily}:${this.fontWeight}:${this.lineHeight}:${this.textAlignment}:${this.paragraphSpacing}:${this.letterSpacing}:${title}:${headingPx}:${this.chapterHeadingStyle}`;
     return chapter;
@@ -325,6 +332,14 @@ export struct ReaderContinuousComponent {
     this.onPageTurn();
     this.onScrollStart();
     this.scroller.scrollBy(0, (forward ? 1 : -1) * this.contentHeight * 0.85);
+  }
+
+  private finishScrollLog(): void {
+    if (this.motion === null) return;
+    const row = this.source.getData(this.firstVisible);
+    this.motion.finish(`chapter=${(row?.chapterIndex ?? this.chapterIndex) + 1} row=${this.firstVisible}`,
+      row === undefined && this.content.length > 0);
+    this.motion = null;
   }
 
   private completeManualScroll(): void {
@@ -474,7 +489,10 @@ export struct ReaderContinuousComponent {
         return touch !== undefined && touch.y < this.topGestureInset ? HitTestMode.None : HitTestMode.Default;
       })
       .onScrollIndex((first: number, last: number): void => this.visibleChanged(first, last))
-      .onDidScroll((_scrollOffset: number, _scrollState: ScrollState): void => this.schedulePositionReport())
+      .onDidScroll((_scrollOffset: number, _scrollState: ScrollState): void => {
+        this.motion?.drawn();
+        this.schedulePositionReport();
+      })
       .onReachEnd((): void => { this.loadNeighbor(true); })
       .onReachStart((): void => { this.loadNeighbor(false); })
       .onTouch((event: TouchEvent): void => {
@@ -506,6 +524,14 @@ export struct ReaderContinuousComponent {
         }
       })
       .onScrollStart((): void => {
+        if (!this.restoring && !this.followingSpeech && !this.autoScrollReady &&
+          this.motion === null && DiagnosticLogService.isEnabled()) {
+          const row = this.source.getData(this.firstVisible);
+          this.motion = new ReaderMotionLog(this.getUIContext(), 'scroll',
+            `chapter=${(row?.chapterIndex ?? this.chapterIndex) + 1} row=${this.firstVisible} mode=vertical` +
+            ` font=${this.fontSize} sizeVp=${this.contentWidth}x${this.contentHeight}`);
+          this.motion.mark('scroll');
+        }
         this.tapTracker.cancel();
         if (!this.restoring && !this.followingSpeech && !this.autoScrollReady) {
           this.beginManualScroll();
@@ -513,6 +539,7 @@ export struct ReaderContinuousComponent {
         }
       })
       .onScrollStop((): void => {
+        this.finishScrollLog();
         this.completeManualScroll();
         if (this.autoScrollReady) return;
         if (this.followingSpeech) { this.followingSpeech = false; return; }

@@ -1,4 +1,5 @@
 import { Book } from '../model/Book';
+import { GeneralSettings } from '../model/GeneralSettings';
 import { ShelfCollectionData, ShelfCollectionGroup, ShelfRecentBook } from '../model/ShelfCollection';
 import { AppColor, AppTheme } from '../theme/Theme';
 import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSource';
@@ -220,7 +221,7 @@ export struct ShelfCollectionView {
         Row() {
           Text($r('app.string.collection_recent')).fontSize(16).fontWeight(FontWeight.Medium)
             .fontColor(AppTheme.TextPrimary).layoutWeight(1)
-          if (this.recent.length > 0) {
+          if (this.recent.length > 0 && GeneralSettings.current.recordTabVisible) {
             Row({ space: 4 }) {
               Text($r('app.string.collection_all_records')).fontSize(11).fontColor(AppTheme.TextSecondary)
               SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(11).fontColor([AppTheme.TextSecondary])

@@ -3,7 +3,9 @@ import { text as graphicsText } from '@kit.ArkGraphics2D';
 import { ReaderDialogueHighlighter, ReaderDialogueRange } from './ReaderDialogueHighlighter';
 import { ReaderDialogueRules } from '../../model/ReaderDialogueRules';
 import { LocalTextImage } from './LocalTextImage';
-import { transformText, indentReaderText, readerPageEnds, readerScrollOffsets } from 'libhsda_core.so';
+import { DiagnosticLogService } from '../DiagnosticLogService';
+import { transformText, indentReaderText, readerPageEnds, readerScrollOffsets, readerFlow,
+  readerHeadingEnd, readerPageLayout } from 'libhsda_core.so';
 
 export class OnlineTextPaintState {
   color: string = '';
@@ -146,12 +148,19 @@ export class OnlineTextIndentedContent {
     return pages;
   }
 
-  restoreSourceOffsets(pages: OnlineTextPage[]): OnlineTextPage[] {
-    for (const page of pages) {
-      page.startOffset = this.sourceOffsetForDisplay(page.startOffset);
-      page.endOffset = this.sourceOffsetForDisplay(page.endOffset);
+  plan(pages: OnlineTextPage[], layout: OnlineTextLayout, stacked: boolean): Float64Array {
+    const bounds = new Uint32Array(pages.length * 2);
+    for (let i = 0; i < pages.length; i++) {
+      bounds[i * 2] = pages[i].startOffset;
+      bounds[i * 2 + 1] = pages[i].endOffset;
     }
-    return pages;
+    const ranges = new Uint32Array(layout.dialogueRanges.length * 2);
+    for (let i = 0; i < layout.dialogueRanges.length; i++) {
+      ranges[i * 2] = layout.dialogueRanges[i].start;
+      ranges[i * 2 + 1] = layout.dialogueRanges[i].end;
+    }
+    return new Float64Array(readerPageLayout(bounds, ranges, layout.lines, layout.geometry, this.indents,
+      this.text.length, this.sourceLength, stacked));
   }
 }
 
@@ -207,6 +216,7 @@ class OnlineTextLayout {
   paragraph: graphicsText.Paragraph | null = null;
   metrics: graphicsText.LineMetrics[] = [];
   lines: Float64Array = new Float64Array(0);
+  geometry: Float64Array = new Float64Array(0);
   paintState: OnlineTextPaintState = new OnlineTextPaintState();
   dialogueQuotePairs: string | null = null;
   dialogueRanges: ReaderDialogueRange[] = [];
@@ -218,6 +228,16 @@ export class OnlineTextPaginator {
   static invalidateLayouts(): void { OnlineTextPaginator.layouts = []; }
 
   private static layoutSerial: number = 0;
+  private static measuredLines(paragraph: graphicsText.Paragraph): graphicsText.LineMetrics[] {
+    const metrics: graphicsText.LineMetrics[] = [];
+    const count = paragraph.getLineCount();
+    for (let index = 0; index < count; index++) {
+      const metric = paragraph.getLineMetrics(index);
+      if (metric !== undefined) metrics.push(metric);
+    }
+    return metrics;
+  }
+
   static normalizeContent(content: string): string {
     return transformText(content, 5);
   }
@@ -289,80 +309,51 @@ export class OnlineTextPaginator {
       if (occupied + part.headingTop + part.layoutHeight > heightPx) occupied = 0;
       occupied += part.headingTop + part.layoutHeight + part.trailingSpacing;
     }
+    const nativeStart = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const sourceOffsets = continuous ? displayed.scrollOffsets(layout.lines) : undefined;
     const pages = continuous ? displayed.scrollParagraphs() :
       OnlineTextPaginator.paginateMeasuredLines(displayed.text, layout.lines, heightPx, occupied);
+    const splitMs = nativeStart ? Date.now() - nativeStart : 0;
     if (layout.dialogueQuotePairs !== dialogueQuotePairs) {
       layout.dialogueRanges = ReaderDialogueHighlighter.ranges(displayed.text, dialogueQuotePairs);
       layout.dialogueQuotePairs = dialogueQuotePairs;
     }
-    const dialogueRanges = layout.dialogueRanges;
-    let dialogueIndex = 0;
-    let lineIndex = 0;
+    const layoutStart = nativeStart ? Date.now() : 0;
+    const plan = displayed.plan(pages, layout, stackLines);
+    if (nativeStart) DiagnosticLogService.info('reader.rust',
+      `lines=${metrics.length} continuous=${continuous} splitMs=${splitMs} layoutBridgeMs=${Date.now() - layoutStart}`);
+    let cursor = 0;
     for (const page of pages) {
       page.paragraph = layout.paragraph;
       page.paintState = layout.paintState;
       page.layoutKey = layout.serial;
       page.displayStart = page.startOffset;
-      while (dialogueIndex < dialogueRanges.length && dialogueRanges[dialogueIndex].end <= page.startOffset) {
-        dialogueIndex++;
-      }
-      for (let index = dialogueIndex; index < dialogueRanges.length; index++) {
-        const range = dialogueRanges[index];
-        if (range.start >= page.endOffset) break;
-        page.dialogueRanges.push(new ReaderDialogueRange(Math.max(0, range.start - page.startOffset),
-          Math.min(page.text.length, range.end - page.startOffset)));
-      }
       page.layoutWidth = layout.width;
-      page.firstLine = lineIndex;
-      const first = metrics[lineIndex];
-      if (first !== undefined) {
-        page.layoutTop = first.baseline - first.ascent;
-        let last = first;
-        let shift = 0;
-        while (lineIndex < metrics.length && metrics[lineIndex].startIndex < page.endOffset) {
-          const lineTop = metrics[lineIndex].baseline - metrics[lineIndex].ascent;
-          page.lineShifts.push(stackLines ? shift - (lineTop - page.layoutTop) : shift);
-          page.commentLineExtra.push(layout.commentLineExtra[lineIndex] ?? 0);
-          last = metrics[lineIndex];
-          page.trailingSpacing = layout.lines[lineIndex * 3 + 2];
-          shift += page.trailingSpacing + (stackLines ? layout.lines[lineIndex * 3 + 1] : layout.commentLineExtra[lineIndex]);
-          lineIndex++;
-        }
-        page.layoutHeight = (stackLines ? shift : last.baseline + last.descent - page.layoutTop + shift) - page.trailingSpacing;
-        page.lineMetrics = metrics.slice(page.firstLine, lineIndex);
-        if (sourceOffsets) page.lineSourceOffsets = sourceOffsets.subarray(page.firstLine, lineIndex);
+      page.startOffset = plan[cursor++];
+      page.endOffset = plan[cursor++];
+      page.firstLine = plan[cursor++];
+      const endLine = plan[cursor++];
+      page.layoutTop = plan[cursor++];
+      page.layoutHeight = plan[cursor++];
+      page.trailingSpacing = plan[cursor++];
+      const dialogueCount = plan[cursor++];
+      for (let line = page.firstLine; line < endLine; line++) page.lineShifts.push(plan[cursor++]);
+      page.commentLineExtra = layout.commentLineExtra.slice(page.firstLine, endLine);
+      page.lineMetrics = metrics.slice(page.firstLine, endLine);
+      if (sourceOffsets) page.lineSourceOffsets = sourceOffsets.subarray(page.firstLine, endLine);
+      for (let i = 0; i < dialogueCount; i++) {
+        page.dialogueRanges.push(new ReaderDialogueRange(plan[cursor], plan[cursor + 1]));
+        cursor += 2;
       }
     }
-    const restored = displayed.restoreSourceOffsets(pages);
-    if (!heading) return restored;
-    const parts = headings.concat(restored);
+    if (!heading) return pages;
+    const parts = headings.concat(pages);
     return heightPx <= 1 ? parts : OnlineTextPaginator.flowParts(content, parts, widthPx, heightPx);
   }
 
   /** 只隐藏章首完整匹配的标题；空白、全半角冒号和拆行不影响匹配，原文坐标保持不变。 */
   static repeatedHeadingEnd(content: string, title: string): number {
-    const expected = OnlineTextPaginator.headingIdentity(title);
-    if (!expected) return 0;
-    let combined = '';
-    let offset = 0;
-    for (const line of content.substring(0, 1024).split('\n')) {
-      combined += OnlineTextPaginator.headingIdentity(line);
-      offset += line.length + 1;
-      if (!expected.startsWith(combined)) return 0;
-      if (combined === expected) {
-        // 必须匹配完整段落，不能把正文句首或截断的长段误当标题。
-        const end = Math.min(offset, content.length);
-        if (end < content.length && content.charAt(end - 1) !== '\n') return 0;
-        return end;
-      }
-    }
-    return 0;
-  }
-
-  private static headingIdentity(value: string): string {
-    return value.replace(new RegExp('[\\s\\u200B\\uFEFF]', 'g'), '')
-      .replace(new RegExp('：', 'g'), ':');
+    return readerHeadingEnd(content.substring(0, 1025), title, content.length);
   }
 
   /** 标题只占布局空间，不进入正文、朗读或书签的字符坐标。 */
@@ -387,7 +378,7 @@ export class OnlineTextPaginator {
       builder.popStyle();
       const paragraph = builder.build();
       paragraph.layoutSync(Math.max(1, width - layout.left - layout.right));
-      const metrics = paragraph.getLineMetrics();
+      const metrics = OnlineTextPaginator.measuredLines(paragraph);
       const serial = ++OnlineTextPaginator.layoutSerial;
       const paintState = new OnlineTextPaintState();
       for (let index = 0; index < metrics.length; index++) {
@@ -443,15 +434,21 @@ export class OnlineTextPaginator {
   private static flowParts(content: string, parts: OnlineTextPage[], width: number, height: number): OnlineTextPage[] {
     const pages: OnlineTextPage[] = [];
     let page = OnlineTextPage.of(content, 0, 0);
-    let spacing = 0;
-    for (const part of parts) {
-      if (page.parts.length > 0 && page.layoutHeight + spacing + part.headingTop + part.layoutHeight > Math.max(1, height)) {
+    const geometry = new Float64Array(parts.length * 3);
+    for (let i = 0; i < parts.length; i++) {
+      geometry[i * 3] = parts[i].headingTop;
+      geometry[i * 3 + 1] = parts[i].layoutHeight;
+      geometry[i * 3 + 2] = parts[i].trailingSpacing;
+    }
+    const plan = new Float64Array(readerFlow(geometry, height));
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (plan[i * 3] === 1) {
         page.endOffset = part.startOffset;
         pages.push(page);
         page = OnlineTextPage.of(content, part.startOffset, part.startOffset);
-        spacing = 0;
       }
-      part.flowSpacing = (page.parts.length > 0 ? spacing : 0) + part.headingTop;
+      part.flowSpacing = plan[i * 3 + 1];
       const previous = page.parts[page.parts.length - 1];
       if (previous !== undefined && part.paragraph !== null && previous.paragraph === part.paragraph) {
         const shift = previous.layoutHeight + part.flowSpacing - (part.layoutTop - previous.layoutTop);
@@ -469,9 +466,8 @@ export class OnlineTextPaginator {
         page.parts.push(part);
       }
       page.layoutWidth = width;
-      page.layoutHeight += part.flowSpacing + part.layoutHeight;
+      page.layoutHeight = plan[i * 3 + 2];
       page.endOffset = part.endOffset;
-      spacing = part.trailingSpacing;
     }
     if (page.parts.length > 0) { page.endOffset = content.length; pages.push(page); }
     return pages;
@@ -525,8 +521,9 @@ export class OnlineTextPaginator {
     builder.popStyle();
     const paragraph = builder.build();
     paragraph.layoutSync(safeWidth);
-    const metrics = paragraph.getLineMetrics();
+    const metrics = OnlineTextPaginator.measuredLines(paragraph);
     const lines = new Float64Array(metrics.length * 3);
+    layout.geometry = new Float64Array(metrics.length * 3);
     const comments = new Set<number>(commentOffsets);
     for (let i = 0; i < metrics.length; i++) {
       const metric = metrics[i];
@@ -551,6 +548,9 @@ export class OnlineTextPaginator {
         }
       }
       layout.commentLineExtra.push(extra);
+      layout.geometry[i * 3] = metric.baseline - metric.ascent;
+      layout.geometry[i * 3 + 1] = metric.baseline + metric.descent;
+      layout.geometry[i * 3 + 2] = extra;
       lines[i * 3] = metric.startIndex;
       lines[i * 3 + 1] = (withHeading ? metric.baseline + metric.descent - (metric.baseline - metric.ascent) :
         Math.max(1, metric.height)) + extra;

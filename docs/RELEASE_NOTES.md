@@ -1,3 +1,50 @@
+# 1.1.55 更新日志（2026-12-22）
+
+1. 新增「我的书架」与「阅听书架」桌面组件，展示书架、最近阅听内容与阅读正文，点击书籍即可续读、看漫画或续听。
+2. 新增墨水模式，可将应用窗口切换为黑白显示，并记住外观选择。设置支持分别显示首页与阅听记录入口。
+3. 成就支持同一华为账号在手机、平板与电脑间自动同步，合并累计阅听时长、已获勋章与佩戴选择。
+4. 首页支持选择导入书源、书源聚合榜单和全网榜单，记住所选来源，完善来源切换与空内容展示。
+5. 优化本地书籍导入、正文处理、分页与书源解析，将更多计算移至 Rust，提升阅读与内容加载效率。
+6. 优化播放返回前台时的进度恢复及耳机切换处理，完善累计阅听统计、桌面卡片刷新与宽屏弹窗动效。
+
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+
+版本代码为 1065001，构建号为 1。邀测与正式版共用市场签名 Release APP。邀测期为 7 天，覆盖简听外部体验与内测组，均开启平台发布通知。
+
+## 构建与发布记录
+
+- 本次构建包含阅读翻页与相邻章节预排、漫画连续滚动、插件和模型文件打开、竖屏播放页封面适配等改动。
+- 使用 Release SDK 26.0.0.105，`product=release`、`buildMode=release`，构建耗时 2 分 18.661 秒。签名 APP 和混淆映射存放于 `artifacts/releases/1.1.55-1065001/`。
+- 流程参考：[ArkTS 构建检查](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-syntax-checker/SKILL.md)、[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)、[正式上架](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/launch.md)。
+
+---
+
+# 1.1.54 更新日志（2026-12-21）
+
+1. 新增「我的书架」与「阅听书架」桌面组件，展示书架、最近阅听内容与阅读正文，点击书籍即可续读、看漫画或续听。
+2. 新增墨水模式，可将应用窗口切换为黑白显示，并记住外观选择。设置支持分别显示首页与阅听记录入口。
+3. 成就支持同一华为账号在手机、平板与电脑间自动同步，合并累计阅听时长、已获勋章与佩戴选择。
+4. 首页支持选择导入书源、书源聚合榜单和全网榜单，记住所选来源，完善来源切换与空内容展示。
+5. 优化本地书籍导入、正文处理、分页与书源解析，将更多计算移至 Rust，提升阅读与内容加载效率。
+6. 优化播放返回前台时的进度恢复及耳机切换处理，完善累计阅听统计、桌面卡片刷新与宽屏弹窗动效。
+
+版本代码为 1064001，构建号为 1。使用现有发布签名与 Release SDK 26.0.0.105，提交邀测与正式审核。邀测期为 7 天，覆盖简听外部体验与内测组，两组均开启平台发布通知。
+
+## 构建与发布记录
+
+- 正式签名 Release APP 构建成功，耗时 3 分 2.963 秒，采用 `product=release`、`buildMode=release`，包体大小为 74,192,615 字节。
+- 包内版本为 1.1.54 / 1064001 / 1，`debug=false`、`apiReleaseType=Release`，编译 SDK 为 26.0.0.105，兼容 API 20、目标 API 26；包含 arm64-v8a 与 x86_64 Rust 库。
+- 邀测软件包解析完成（`successStatus=0`），提审返回 `ret.code=0`。版本 ID：`2110257031142213440`；软件包 ID：`2110258807832639616`。
+- 简听外部体验 469 人、内测组 2 人均为 `bind=1`，版本与测试任务均为 `needNotify=1`。通知随平台发布流程发送，实际送达以平台结果为准。
+- 邀测期为北京时间 2026-12-21 14:27:44 至 2026-12-28 14:27:44。
+- 正式版已上传并填写相同的六条更新说明。版本 ID：`2110259045121194112`；软件包 ID：`2110260115801120448`。
+- 发布包、混淆映射、更新说明与平台回执归档于 `artifacts/releases/1.1.54-1064001/`。
+- 本次使用本机服务账号 CLI，参考在线[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)和[正式上架流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/launch.md)。
+
+---
+
 # 1.1.53 更新日志（2026-12-19）
 
 1. 在搜索框粘贴网页链接，即可在阅读器里阅读文章和配图。

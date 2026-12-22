@@ -391,6 +391,7 @@ export struct AccountPage {
 
   build() {
     ProfileMenuDestination({
+      centeredRoot: this.profileRoot,
       pageBackground: $r('sys.color.background_secondary'),
       onBackRequested: (): boolean => this.interceptBack()
     }) {

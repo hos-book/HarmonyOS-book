@@ -7,6 +7,7 @@ import { ThemeBackgroundComponent } from './ThemeBackgroundComponent';
 @ComponentV2
 export struct ProfileMenuDestination {
   @Param pageBackground: ResourceColor = $r('sys.color.background_primary');
+  @Param centeredRoot: boolean = false;
   @Event onBackRequested: () => boolean = (): boolean => false;
   @BuilderParam content: () => void = this.emptyContent;
   @Local translateX: string = '0%';
@@ -27,8 +28,12 @@ export struct ProfileMenuDestination {
     .hideTitleBar(true)
     .backgroundColor(this.pageBackground)
     .onBackPressed(() => this.onBackRequested())
-    .translate({ x: this.translateX })
+    .translate({ x: this.centeredRoot ? '0%' : this.translateX })
     .customTransition((operation: NavigationOperation, isEnter: boolean): Array<NavDestinationTransition> => {
+      if (this.centeredRoot) {
+        this.translateX = '0%';
+        return [];
+      }
       const enteringFromRight = operation !== NavigationOperation.POP && isEnter;
       const exitingToRight = operation === NavigationOperation.POP && !isEnter;
       this.translateX = enteringFromRight ? '100%' : '0%';

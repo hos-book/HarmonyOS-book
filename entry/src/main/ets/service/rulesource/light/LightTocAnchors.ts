@@ -1,4 +1,4 @@
-import { sourceTocAnchors } from 'libhsda_core.so';
+import { sourceTocAnchors, sourceTocMode } from 'libhsda_core.so';
 import type { RuleBatchExecutionRequest } from './upstream/core/rule/RuleExecutionModels';
 
 /** The source engine owns selection, URL resolution and all compound rules. */
@@ -8,13 +8,8 @@ export class LightTocAnchors {
   private constructor(private items: string[], private batchSize: number, private nested: boolean) {}
 
   static select(items: string[], batchSize: number, title: string, url: string): LightTocAnchors | undefined {
-    if ((title === 'text' || title === '@text') && (url === 'href' || url === '@href')) {
-      return new LightTocAnchors(items, batchSize, false);
-    }
-    if (/^(?:a|tag\.a(?:\.0)?)@text$/.test(title) && /^(?:a|tag\.a(?:\.0)?)@href$/.test(url)) {
-      return new LightTocAnchors(items, batchSize, true);
-    }
-    return undefined;
+    const mode = sourceTocMode(title, url);
+    return mode === 0 ? undefined : new LightTocAnchors(items, batchSize, mode === 2);
   }
 
   static forRules(request: RuleBatchExecutionRequest, batchSize: number): LightTocAnchors | undefined {

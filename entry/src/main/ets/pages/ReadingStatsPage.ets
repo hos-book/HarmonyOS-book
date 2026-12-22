@@ -1482,7 +1482,10 @@ export struct ReadingStatsPage {
       .accessibilityText($r('app.string.record_delete_title'))
       .enabled(!this.deletingRecords)
       .onClick((): void => { this.confirmDeleteRecord(item); })
-    }.width(52).height(88).justifyContent(FlexAlign.End).alignItems(VerticalAlign.Center)
+    }
+    .width(52).height(this.recordItemHeight(item))
+    .padding({ top: this.recordItemHeight(item) - this.recordRowHeight() })
+    .justifyContent(FlexAlign.End).alignItems(VerticalAlign.Center)
   }
 
   @Builder

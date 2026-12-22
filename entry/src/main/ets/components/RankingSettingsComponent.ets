@@ -46,6 +46,7 @@ export struct RankingSettingsComponent {
   }
 
   build() {
+    if (this.categories.length > 0 || this.failed) {
     Column({ space: AppSpace.Xs }) {
       Row() {
       Button({ type: ButtonType.Normal }) {
@@ -89,5 +90,6 @@ export struct RankingSettingsComponent {
       }.width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Lg)
       }
     }.width('100%').alignItems(HorizontalAlign.Start).margin({ bottom: AppSpace.Lg })
+    }
   }
 }

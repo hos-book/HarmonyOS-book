@@ -1,3 +1,4 @@
+import { sourceUnique } from 'libhsda_core.so';
 import { AppLocale } from '../utils/AppLocale';
 import { WebArticleRoute } from '../model/WebArticle';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
@@ -720,18 +721,26 @@ export struct SearchPage {
     this.searchRequests.add(request);
     DiagnosticLogService.info('search.source.start', context);
     try {
-      const results = await BookSourceService.searchBooks(source, keyword, page, request,
+      const rule = await SourceDataService.getSourceByUrl(source.bookSourceUrl);
+      if (request.isCancelled()) return;
+      if (!(rule instanceof LocalRuleSource)) {
+        this.sourcePages.delete(source.bookSourceUrl);
+        return;
+      }
+      const results = await BookSourceService.searchBooks(rule, keyword, page, request,
         this.searchSimplifiedTraditional);
       DiagnosticLogService.info('search.source.response',
         `${context}; results=${results.length}; elapsedMs=${Date.now() - startedAt}; cancelled=${request.isCancelled()}`);
       if (gen !== this.searchGen) return;
       // 使用筛选前的身份判断翻页进度；不支持翻页、反复返回首页的源在此终止。
       const freshResults: SearchResult[] = [];
-      for (const item of results) {
-        const key = `${item.sourceUrl}\u001f${item.bookUrl}`;
+      const keys = results.map((item: SearchResult): string => `${item.sourceUrl}\u001f${item.bookUrl}`);
+      const order = new Uint32Array(sourceUnique(keys, new Uint8Array(0)));
+      for (let i = 0; i < order.length; i++) {
+        const key = keys[order[i]];
         if (seen.has(key)) continue;
         seen.add(key);
-        freshResults.push(item);
+        freshResults.push(results[order[i]]);
       }
       if (freshResults.length === 0) this.sourcePages.delete(source.bookSourceUrl);
       else this.sourcePages.set(source.bookSourceUrl, page + 1);
@@ -752,9 +761,8 @@ export struct SearchPage {
       if (books.length === 0) return;
       this.scheduleResultsRefresh();
       this.prefetchCovers(books);
-      if (source instanceof LocalRuleSource && source.ruleSearch.coverUrl.trim().length === 0 &&
-        source.ruleBookInfo.coverUrl.trim().length > 0) {
-        this.hydrateMissingLocalRuleCovers(source, books, gen).catch((error: Error): void => {
+      if (rule.ruleSearch.coverUrl.trim().length === 0 && rule.ruleBookInfo.coverUrl.trim().length > 0) {
+        this.hydrateMissingLocalRuleCovers(rule, books, gen).catch((error: Error): void => {
           DiagnosticLogService.failure('search.cover_failed', error, context);
           hilog.warn(DOMAIN, TAG, 'cover hydration failed [%{public}s]: %{public}s',
             source.bookSourceName, error.message);

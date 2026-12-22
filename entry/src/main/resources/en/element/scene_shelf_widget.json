@@ -1,0 +1,8 @@
+{
+  "string": [
+    { "name": "scene_shelf_card_label", "value": "Reading Shelf" },
+    { "name": "scene_shelf_card_desc", "value": "A transparent shelf with records and open pages. Tap to continue." },
+    { "name": "scene_shelf_card_empty", "value": "Add your favorite books" },
+    { "name": "scene_shelf_card_read", "value": "Turn the next page" }
+  ]
+}

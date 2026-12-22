@@ -1,5 +1,7 @@
 {
   "string": [
+    { "name": "shelf_card_label", "value": "我的书架" },
+    { "name": "shelf_card_desc", "value": "展示书架前十二本书，轻点封面继续阅读或收听" },
     {
       "name": "reader_compact_card_desc",
       "value": "轻点继续阅读最近的电子书或漫画"

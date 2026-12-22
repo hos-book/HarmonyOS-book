@@ -9,11 +9,13 @@ import { HiCarService } from '../service/HiCarService';
 import lazy { TextToSpeechService } from '../service/text/TextToSpeechService';
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want, Configuration } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { window, AppStorageV2 } from '@kit.ArkUI';
+import { window, AppStorageV2, UIUtils } from '@kit.ArkUI';
 import { rpc } from '@kit.IPCKit';
 import { BusinessError, emitter } from '@kit.BasicServicesKit';
 import { WindowUtils } from '../utils/WindowUtils';
-import { PreferenceService } from '../service/PreferenceService';
+import { PreferenceService, EVT_FAVORITES_CHANGED } from '../service/PreferenceService';
+import lazy { ShelfWidgetService } from '../service/ShelfWidgetService';
+import lazy { SceneShelfWidgetService } from '../service/SceneShelfWidgetService';
 import { AiModelPackService } from '../service/AiModelPackService';
 import { AppIconService } from '../service/AppIconService';
 import { BottomTabIconService } from '../service/BottomTabIconService';
@@ -49,6 +51,8 @@ import { FileOpenRouting } from '../utils/FileOpenRouting';
 import { DiagnosticLogService } from '../service/DiagnosticLogService';
 import { AppFaultService } from '../service/AppFaultService';
 import lazy { ComicAiHost } from '../service/ComicAiHost';
+import lazy { WebEngineGate } from '../service/WebEngineGate';
+import lazy { SourceDataService } from '../service/SourceDataService';
 
 const DOMAIN = 0x0000;
 const TAG = 'ListenBook';
@@ -112,6 +116,7 @@ export default class EntryAbility extends UIAbility {
       hilog.error(DOMAIN, TAG, 'Failed to set colorMode. Cause: %{public}s', JSON.stringify(err));
     }
     WidgetUpdater.setContext(this.context);
+    emitter.on(EVT_FAVORITES_CHANGED, this.refreshShelfWidget);
     WidgetPlaybackService.setInitializer(async (): Promise<void> => {
       await PreferenceService.init(this.context);
       await this.bootstrapAudioService();
@@ -145,6 +150,8 @@ export default class EntryAbility extends UIAbility {
       `foreground=${this.isInForeground}`;
     hilog.warn(DOMAIN, TAG, 'Memory pressure: %{public}s', detail);
     DiagnosticLogService.info('app.memory', detail);
+    WebEngineGate.instance.releaseIdle();
+    SourceDataService.releaseCachedRules();
     if (!PlatformCompat.wearable) ComicAiHost.onMemoryPressure(level);
   }
 
@@ -223,6 +230,7 @@ export default class EntryAbility extends UIAbility {
 
     // 启动时把 lastPlayed 推一份到卡片,避免冷启动卡片显示空态。
     // 这里(主进程)允许写回 preferences,FormExt 那边的 seed 路径只在内存里用,不写盘
+    this.refreshShelfWidget();
     const snap = await WidgetUpdater.seedAndPersistFromLastPlayed();
     if (snap) {
       await WidgetUpdater.pushSnapshotToCards();
@@ -474,7 +482,7 @@ export default class EntryAbility extends UIAbility {
     let target = (params['target'] as string | undefined) ?? 'home';
     // 桌面可能仍缓存旧卡片页面：旧 player 请求也只恢复应用，不再额外打开播放页。
     if (from === 'widget' && target === 'player') target = 'resume';
-    if (target === 'reader' || target === 'comicReader') this.startupPlaybackPending = false;
+    if (target === 'reader' || target === 'comicReader' || target === 'shelfPlayer') this.startupPlaybackPending = false;
     const bookId = params['bookId'] as string | undefined;
     const command = params['command'];
     if (from === 'widget' && typeof command === 'string' && (command === 'toggle' || command === 'play' || command === 'pause' ||
@@ -552,7 +560,13 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
+  private readonly refreshShelfWidget = (): void => {
+    ShelfWidgetService.refresh(this.context);
+    SceneShelfWidgetService.refresh(this.context);
+  };
+
   async onDestroy(): Promise<void> {
+    emitter.off(EVT_FAVORITES_CHANGED, this.refreshShelfWidget);
     await ReaderFloatingService.close();
     DiagnosticLogService.info('app.destroy', `foreground=${this.isInForeground}`);
     if (PlatformCompat.wearable) {
@@ -633,6 +647,11 @@ export default class EntryAbility extends UIAbility {
         return;
       }
       WindowUtils.refreshAvoidArea();
+      if (AppAppearance.current.inkMode) {
+        WindowUtils.setInkMode(true).catch((error: Error): void => {
+          hilog.warn(DOMAIN, TAG, 'Ink mode: %{public}s', error.message);
+        });
+      }
     });
   }
 
@@ -662,12 +681,15 @@ export default class EntryAbility extends UIAbility {
    */
   async onBackground(): Promise<void> {
     this.isInForeground = false;
+    WebEngineGate.instance.releaseIdle();
+    SourceDataService.releaseCachedRules();
     if (PlatformCompat.wearable) {
       await WearableRuntime.instance.background();
       return;
     }
     AutoBackupService.instance.setForeground(this.context, false);
     LibrarySyncService.instance.setForeground(this.context, false);
+    ComicAiHost.setAppForeground(false);
     emitter.emit('app.reader.background');
     AudioService.getInstance().setForeground(false);
     TextToSpeechService.getInstance().setForeground(false);
@@ -721,16 +743,20 @@ export default class EntryAbility extends UIAbility {
       await WearableRuntime.instance.foreground(this.context);
       return;
     }
+    // 先提交后台切章、暂停和原生播放位置，再启动前台服务。
+    AudioService.getInstance().setForeground(true);
+    TextToSpeechService.getInstance().setForeground(true);
+    if (this.startupServicesReady && PlatformCompat.supports(22)) UIUtils.flushUpdates();
     // 系统颜色可能在后台改变，阅读器独立跟随系统时也需要重新取值。
     HiCarService.instance.initialize(this.context);
     ComicAiHost.setAppForeground(true);
     if (this.context.config.colorMode !== undefined) WindowUtils.updateColorMode(this.context.config.colorMode);
     emitter.emit(EVT_READER_TYPOGRAPHY_CHANGED);
-    AudioService.getInstance().setForeground(true);
     emitter.emit('app.reader.foreground');
-    TextToSpeechService.getInstance().setForeground(true);
     // 不阻塞前台恢复；已保存的账号需重新核对系统登录状态。
-    AuthService.instance.restore(this.context);
+    AuthService.instance.restore(this.context).then((): void => {
+      MedalService.instance.refreshCloud();
+    });
     MembershipService.instance.foreground(this.context);
     this.restoreAppIcon();
     if (this.startupServicesReady) AutoBackupService.instance.setForeground(this.context, true);

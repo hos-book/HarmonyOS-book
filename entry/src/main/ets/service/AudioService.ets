@@ -733,7 +733,8 @@ export class AudioService {
     p.on('audioOutputDeviceChangeWithInfo', (info: audio.AudioStreamDeviceChangeInfo): void => {
       this.tracePlayback(`output-device:reason=${info.changeReason}`);
       if (this.player !== p
-        || info.changeReason !== audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE) return;
+        || info.changeReason !== audio.AudioStreamDeviceChangeReason.REASON_OLD_DEVICE_UNAVAILABLE
+        || !info.devices.some((device: audio.AudioDeviceDescriptor): boolean => device.deviceType === audio.DeviceType.SPEAKER)) return;
       hilog.info(DOMAIN, TAG, 'Audio output unavailable, pause playback');
       this.pause('output-device-unavailable');
     });

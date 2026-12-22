@@ -1,5 +1,12 @@
 # Repository Guidelines
 
+## HarmonyOS 应用端语言分工：Rust 优先
+
+- **Rust**：新增核心业务逻辑、计算与数据处理必须使用 Rust，包括内容解析、阅读分页、媒体解码和书源规则处理。
+- **ArkTS**：仅负责 ArkUI V2 界面与交互、HarmonyOS 系统能力接入及必要的跨语言桥接。下文的 ArkTS 严格模式约束适用于这一层。
+- **跨语言调用**：ArkTS 通过 N-API 调用 Rust。桥接层负责参数转换、调用和结果传递，业务逻辑放在 Rust 层。
+- **存量迁移**：按业务模块逐步将现有 ArkTS 核心业务逻辑迁至 Rust。迁移书源规则处理时，脚本执行继续使用现有受限 QuickJS 入口。
+
 ## Online HarmonyOS Skill Routing
 
 Use the entire `HarmonyOS_Skills/harmonyos-agent-skills` repository as the online skill catalog for this project, including nested skills and future additions. Select skills for the actual task; a small fixed list of local skill names must not limit discovery.

@@ -501,9 +501,13 @@ struct WearablePage {
         .contentStartOffset(this.viewportHeight * 0.18)
         .contentEndOffset(this.viewportHeight * 0.18)
       // 规则和音频提取仍由既有受限宿主执行；没有需要时不启动 Web 引擎。
-      if (this.gate.needRuleBrowser) { WebBookFetchRuntimeHost()
+      if (this.gate.purpose === 'fetch') {
+        WebBookFetchRuntimeHost()
+      } else if (this.gate.purpose === 'audio') {
         BookSourceAudioWebRuntimeHost()
-        RuleSourceImportWebHost() }
+      } else if (this.gate.purpose === 'import') {
+        RuleSourceImportWebHost()
+      }
     }.width('100%').height('100%').backgroundColor('#000000')
       .borderRadius('50%').clip(true)
       .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {

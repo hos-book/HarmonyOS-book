@@ -1,4 +1,10 @@
 import { comicImageRows } from 'libhsda_core.so';
+import { hidebug } from '@kit.PerformanceAnalysisKit';
+
+@Concurrent
+export function comicPssKiB(): number {
+  return Number(hidebug.getPss());
+}
 
 @Concurrent
 export function readComicImages(paths: string[], needSize: Uint8Array): ArrayBuffer {

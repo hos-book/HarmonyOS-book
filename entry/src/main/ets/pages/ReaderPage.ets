@@ -4,6 +4,7 @@ import { ReaderRegionStyle } from '../model/ReaderRegionStyle';
 import { ReaderChapterJumpHint } from '../components/ReaderChapterJumpHint';
 import { ReaderCommentChapter, ReaderParagraphComment, ReaderCommentMessages } from '../model/ReaderComment';
 import { ReaderCommentLayout } from '../service/text/ReaderCommentLayout';
+import { DiagnosticLogService } from '../service/DiagnosticLogService';
 import { ReaderCommentContent } from '../service/text/ReaderCommentContent';
 import { ReaderCommentSheet } from '../components/ReaderCommentSheet';
 import { ReaderAiSheet } from '../components/ReaderAiSheet';
@@ -1249,6 +1250,7 @@ export struct ReaderPage {
   }
 
   private async getRawOnlineTextChapterContent(book: Book, resourceIndex: number, forceReload: boolean = false): Promise<string> {
+    const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const chapter = book.chapters[resourceIndex];
     if (chapter === undefined) throw new Error(AppLocale.text($r('app.string.localized_reader_page_004')));
     const chapterUrl = chapter.originSourceValue ?? chapter.source.value;
@@ -1269,10 +1271,11 @@ export struct ReaderPage {
       hilog.info(READER_LOG_DOMAIN, READER_LOG_TAG, 'reuse cached text content: %{public}s chapter %{public}d',
         book.title, resourceIndex);
       this.chapterComments.set(resourceIndex, cached.comments);
+      if (started) DiagnosticLogService.info('reader.chapter', `chapter=${resourceIndex + 1} cache=memory ms=${Date.now() - started}`);
       return cached.content;
     }
     const pending = this.onlineTextContentRequests.get(resourceIndex);
-    const request = pending ?? this.readOrFetchOnlineTextContent(book, chapter, chapterUrl, cacheKey, forceReload);
+    const request = pending ?? this.readOrFetchOnlineTextContent(book, resourceIndex, chapterUrl, cacheKey, forceReload);
     this.onlineTextContentRequests.set(resourceIndex, request);
     try {
       const content = await request;
@@ -1290,14 +1293,20 @@ export struct ReaderPage {
       this.chapterComments.set(resourceIndex, content.comments);
       return content.content;
     } finally {
+      if (started) DiagnosticLogService.info('reader.chapter',
+        `chapter=${resourceIndex + 1} shared=${pending !== undefined} ms=${Date.now() - started}`);
       this.onlineTextContentRequests.delete(resourceIndex);
     }
   }
 
-  private async readOrFetchOnlineTextContent(book: Book, chapter: Chapter,
+  private async readOrFetchOnlineTextContent(book: Book, resourceIndex: number,
     chapterUrl: string, cacheKey: string, forceReload: boolean = false): Promise<ReaderCommentChapter> {
+    const chapter = book.chapters[resourceIndex];
     const context = this.context;
+    const cacheStart = DiagnosticLogService.isEnabled() && !forceReload && context !== null ? Date.now() : 0;
     const saved = !forceReload && context !== null ? await OnlineTextContentCache.readChapter(context, cacheKey) : undefined;
+    if (cacheStart) DiagnosticLogService.info('reader.cache',
+      `chapter=${resourceIndex + 1} diskHit=${saved !== undefined} ms=${Date.now() - cacheStart}`);
     if (saved && (saved.commentsLoaded || !book.sourceUrl)) return saved;
     try {
       const value = await BookSourceService.getTextChapterContent(book, chapterUrl, chapter.title, chapter.variables);
@@ -1339,11 +1348,15 @@ export struct ReaderPage {
       Math.max(80, viewportHeightVp - reservedHeightVp);
     const columns = this.useReaderColumns();
     const commentOffsets = this.visibleParagraphComments(chapterIndex).map((item: ReaderParagraphComment): number => item.offset);
+    const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const pages = OnlineTextPaginator.paginate(content, Math.max(1, columns ? (contentWidthVp - READER_COLUMN_GAP) / 2 : contentWidthVp) * density,
       contentHeightVp * density, fontSizePx, this.lineHeight, this.fontFamily, this.fontWeight, this.textAlignment, this.paragraphSpacing, this.letterSpacing * density,
       this.chapterHeadingVisible ? this.chapterTitle(chapterIndex) : '', this.getUIContext().fp2px(this.chapterHeadingSize), this.chapterHeadingStyle,
       commentOffsets, (ReaderCommentLayout.ICON_SIZE + 2) * density, this.dialogueQuotePairs, this.headingLayout.pixels(density));
-    return columns ? OnlineTextPage.spreads(content, pages) : pages;
+    const result = columns ? OnlineTextPage.spreads(content, pages) : pages;
+    if (started) DiagnosticLogService.info('reader.paginate',
+      `chapter=${chapterIndex + 1} pages=${result.length} columns=${columns} ms=${Date.now() - started}`);
+    return result;
   }
 
   private currentOnlineTextCharOffset(): number {
@@ -1714,8 +1727,10 @@ export struct ReaderPage {
     }
     const context = this.context;
     const book = this.book;
+    const cardOffset = this.currentOnlineTextCharOffset();
+    const cardText = this.onlineTextContent.substring(cardOffset, cardOffset + 220);
     TextReadingProgressService.save(context, position).then((): void => {
-      if (book) ReaderWidgetService.update(context, book, position);
+      if (book) ReaderWidgetService.update(context, book, position, cardText);
     }).catch((_e: Error): void => {});
   }
 
@@ -2609,6 +2624,17 @@ export struct ReaderPage {
   private currentOnlineTextPageSource(): string {
     const page = this.onlineTextPages[this.onlineTextPageIndex];
     return page !== undefined ? this.onlineTextContent.substring(page.startOffset, page.endOffset) : '';
+  }
+
+  private diagnosticPosition(): string {
+    return `chapter=${this.currentResourceIndex + 1} page=${this.onlineTextPageLabel()} font=${this.fontSize}`;
+  }
+
+  private diagnosticBlank(): boolean {
+    const page = this.currentOnlineTextPageLayout();
+    return this.onlineTextContent.length > 0 && !page.imageUrl && !page.isHeading &&
+      page.columns.length === 0 && page.parts.length === 0 &&
+      (page.paragraph === null || page.lineMetrics.length === 0 || !(page.layoutHeight > 0));
   }
 
   private onlineTextPageLabel(): string {
@@ -4090,6 +4116,8 @@ export struct ReaderPage {
         }
         ReaderPageTurnComponent({
           selectionActive: this.selectingText,
+          diagnosticPosition: (): string => this.diagnosticPosition(),
+          diagnosticBlank: (): boolean => this.diagnosticBlank(),
           tapRegions: this.tapRegions,
           tapLeftPercent: this.tapLeftPercent,
           tapRightPercent: this.tapRightPercent,
@@ -4349,6 +4377,7 @@ export struct ReaderPage {
     } else {
       ReaderPageTurnComponent({
         selectionActive: this.selectingText, ignoreChildGestures: true,
+        diagnosticPosition: (): string => this.diagnosticPosition(),
         tapRegions: this.tapRegions, tapLeftPercent: this.tapLeftPercent, tapRightPercent: this.tapRightPercent,
         tapTopPercent: this.tapTopPercent, tapBottomPercent: this.tapBottomPercent,
         safeLeft: this.leftSafeVp, safeRight: this.rightSafeVp,

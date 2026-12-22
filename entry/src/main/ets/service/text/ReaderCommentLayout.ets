@@ -2,6 +2,7 @@ import { text as graphicsText } from '@kit.ArkGraphics2D';
 import { ReaderParagraphComment } from '../../model/ReaderComment';
 import { OnlineTextPage } from './OnlineTextPaginator';
 import { SpeechTextHighlighter } from './SpeechTextHighlighter';
+import { DiagnosticLogService } from '../DiagnosticLogService';
 
 export class ReaderCommentAnchor {
   comment: ReaderParagraphComment = new ReaderParagraphComment();
@@ -17,6 +18,7 @@ export class ReaderCommentLayout {
   static anchors(page: OnlineTextPage, source: string, sourceStart: number,
     comments: ReaderParagraphComment[], density: number): ReaderCommentAnchor[] {
     if (page.isHeading || page.paragraph === null || page.imageUrl) return [];
+    const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const result: ReaderCommentAnchor[] = [];
     for (const comment of comments) {
       if (comment.offset <= sourceStart || comment.offset > page.endOffset) continue;
@@ -50,6 +52,11 @@ export class ReaderCommentLayout {
           (box.rect.top + box.rect.bottom - anchor.size) / 2 -
             page.layoutTop + (page.lineShifts[line] ?? 0)));
       result.push(anchor);
+    }
+    if (started) {
+      const ms = Date.now() - started;
+      if (ms >= 8) DiagnosticLogService.info('reader.comments',
+        `ms=${ms} offset=${sourceStart} comments=${comments.length} anchors=${result.length}`);
     }
     return result;
   }

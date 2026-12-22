@@ -360,7 +360,7 @@ export struct MainPage {
       if (this.cardStore.visible && this.cardBackHandler?.()) return true;
       if (this.showMiniChapters) { this.closeMiniChapters(); return true; }
       if (this.currentTab === 1) return this.shelfBackHandler?.() ?? false;
-      if (this.currentTab === 2 && this.generalSettings.historyEnabled) return this.recordsBackHandler?.() ?? false;
+      if (this.currentTab === 2 && this.generalSettings.recordTabVisible) return this.recordsBackHandler?.() ?? false;
       return this.currentTab === 0 && (this.homeBackHandler?.() ?? false);
     });
     this.context = this.getUIContext().getHostContext() as common.UIAbilityContext;
@@ -692,9 +692,9 @@ export struct MainPage {
     }
     if (request !== this.defaultTabRequest) return;
     if (this.pendingInitialTab !== -1) index = this.pendingInitialTab;
-    if (!this.generalSettings.historyEnabled && index === 2) index = 0;
+    index = MainTabPolicy.resolve(index, this.generalSettings);
     this.currentTab = index;
-    this.nativeTabIndex = MainTabPolicy.physical(index, this.generalSettings.historyEnabled);
+    this.nativeTabIndex = MainTabPolicy.physical(index, this.generalSettings);
     this.pendingInitialTab = -1;
     this.tabsReady = true;
   }
@@ -708,12 +708,12 @@ export struct MainPage {
       this.pendingInitialTab = index;
       return;
     }
-    if (!this.generalSettings.historyEnabled && index === 2) index = 0;
-    this.requestTabChange(MainTabPolicy.physical(index, this.generalSettings.historyEnabled));
+    index = MainTabPolicy.resolve(index, this.generalSettings);
+    this.requestTabChange(MainTabPolicy.physical(index, this.generalSettings));
   }
 
   private requestTabChange(index: number): void {
-    const count: number = MainTabPolicy.order(this.generalSettings.historyEnabled).length;
+    const count: number = MainTabPolicy.order(this.generalSettings).length;
     if (!this.tabsReady || !Number.isInteger(index) || index < 0 || index >= count) return;
     if (index === this.nativeTabIndex) return;
     this.tabController.changeIndex(index);
@@ -734,12 +734,12 @@ export struct MainPage {
     this.requestTabChange(this.nativeTabIndex + (event.offsetX < 0 ? 1 : -1));
   }
 
-  @Monitor('generalSettings.historyEnabled')
-  private onHistoryVisibilityChanged(): void {
+  @Monitor('generalSettings.historyEnabled', 'generalSettings.showHomeTab', 'generalSettings.showRecordTab')
+  private onTabVisibilityChanged(): void {
     if (!this.tabsReady) return;
     this.resetTabPreparation();
-    const logical = !this.generalSettings.historyEnabled && this.currentTab === 2 ? 0 : this.currentTab;
-    this.nativeTabIndex = MainTabPolicy.physical(logical, this.generalSettings.historyEnabled);
+    const logical = MainTabPolicy.resolve(this.currentTab, this.generalSettings);
+    this.nativeTabIndex = MainTabPolicy.physical(logical, this.generalSettings);
     this.currentTab = logical;
     this.tabController.changeIndex(this.nativeTabIndex);
     this.lastTabClickIndex = -1;
@@ -960,7 +960,7 @@ export struct MainPage {
     const now = Date.now();
     if (index === this.nativeTabIndex &&
       index === this.lastTabClickIndex && now - this.lastTabClickTime < 300) {
-      const scroller = this.scrollers.get(MainTabPolicy.logical(index, this.generalSettings.historyEnabled));
+      const scroller = this.scrollers.get(MainTabPolicy.logical(index, this.generalSettings));
       if (scroller !== undefined) {
         try { scroller.scrollEdge(Edge.Top); } catch (_error) { /* 页面正在切换。 */ }
       }
@@ -970,9 +970,9 @@ export struct MainPage {
   }
 
   private handleTabAnimationStart(from: number, to: number): void {
-    // 首页与书架始终占据前两项。HdsTabs 提供起始回调，缓存窗口与原生横移共用时长。
+    // 首页可见时，前两个页签共用横移缓存窗口。
     if (this.tabSlideTimer !== -1) clearTimeout(this.tabSlideTimer);
-    this.homeShelfSliding = (from === 0 && to === 1) || (from === 1 && to === 0);
+    this.homeShelfSliding = this.generalSettings.showHomeTab && ((from === 0 && to === 1) || (from === 1 && to === 0));
     this.tabSlideTimer = this.homeShelfSliding ? setTimeout((): void => {
       this.tabSlideTimer = -1;
       this.homeShelfSliding = false;
@@ -989,7 +989,7 @@ export struct MainPage {
     this.cancelTabPreload();
     const previous: number = this.currentTab;
     this.nativeTabIndex = index;
-    this.currentTab = MainTabPolicy.logical(index, this.generalSettings.historyEnabled);
+    this.currentTab = MainTabPolicy.logical(index, this.generalSettings);
     this.preloadedTabs.add(this.currentTab);
     if (previous !== this.currentTab) {
       this.onCloseTabDetail();
@@ -1020,7 +1020,7 @@ export struct MainPage {
     this.cancelTabPreload();
     if (!this.miniPlayerIdleAlive || !this.tabsReady || !this.tabContentActive) return;
     this.preloadedTabs.add(this.currentTab);
-    const next: number | undefined = MainTabPolicy.order(this.generalSettings.historyEnabled)
+    const next: number | undefined = MainTabPolicy.order(this.generalSettings)
       .find((logical: number): boolean => !this.preloadedTabs.has(logical));
     if (next === undefined) return;
     const controller: HdsTabsController = this.tabController;
@@ -1037,7 +1037,7 @@ export struct MainPage {
     this.tabPreloadTimer = -1;
     if (!this.miniPlayerIdleAlive || !this.tabContentActive || controller !== this.tabController) return;
     try {
-      controller.preloadItems([MainTabPolicy.physical(next, this.generalSettings.historyEnabled)])
+      controller.preloadItems([MainTabPolicy.physical(next, this.generalSettings)])
         .then((): void => {
           if (!this.miniPlayerIdleAlive || controller !== this.tabController) return;
           this.preloadedTabs.add(next);
@@ -1146,6 +1146,7 @@ export struct MainPage {
 
   @Builder
   private mainTabContents(): void {
+        if (this.generalSettings.showHomeTab) {
         TabContent() {
           Stack() {
             this.classicHome()
@@ -1157,6 +1158,7 @@ export struct MainPage {
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeTabSwipe(info))
         }
         .tabBar(this.buildTabBar($r('sys.symbol.house_fill'), AppLocale.text($r('app.string.bottom_tab_icon_home')), ThemeIconRole.Home))
+        }
 
         TabContent() {
           FavoritePage({
@@ -1168,7 +1170,7 @@ export struct MainPage {
             active: this.tabContentActive,
             tabSliding: this.homeShelfSliding,
             historyEnabled: this.generalSettings.historyEnabled,
-            onRecords: (): void => { if (this.generalSettings.historyEnabled) this.changeTab(2); },
+            onRecords: (): void => { if (this.generalSettings.recordTabVisible) this.changeTab(2); },
             onRecentTouch: (active: boolean): void => {
               // 只隔离卡片区域本次手势，其他书房位置仍可横滑切换主 Tab。
               if (active) this.shelfRecentGestureUntil = Number.MAX_SAFE_INTEGER;
@@ -1190,7 +1192,7 @@ export struct MainPage {
         }
         .tabBar(this.buildTabBar($r('sys.symbol.bookshelf'), AppLocale.text($r('app.string.hicar_shelf')), ThemeIconRole.Shelf))
 
-        if (this.generalSettings.historyEnabled) {
+        if (this.generalSettings.recordTabVisible) {
         TabContent() {
           ReadingStatsPage({
             parallelNavigation: this.parallelNavigation,
@@ -1317,8 +1319,9 @@ export struct MainPage {
         .margin({ bottom: 64 + this.bottomSafeVp })
       }
 
-      if (this.gate.needRuleBrowser) {
+      if (this.gate.purpose === 'audio') {
         BookSourceAudioWebRuntimeHost()
+      } else if (this.gate.purpose === 'import') {
         RuleSourceImportWebHost()
       }
       // 榜单卡片：在 HdsTabs 之后（盖住底栏），但在 Navigation 目的地之前（阅读器会盖住它）。

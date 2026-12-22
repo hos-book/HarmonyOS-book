@@ -1,3 +1,4 @@
+import { sourceUnique } from 'libhsda_core.so';
 import { AppLocale } from '../utils/AppLocale';
 import { BookCoverPolicy } from '../utils/BookCoverPolicy';
 import { DataService } from './DataService';
@@ -15,6 +16,7 @@ import { LocalRuleDispatcher } from './rulesource/LocalRuleDispatcher';
 import { LocalRuleBrowserLoginCoordinator } from './rulesource/LocalRuleBrowserLoginCoordinator';
 import { LightSourceRequest } from './rulesource/light/LightSourceRequestPolicy';
 import { LocalRuleSourceRepository } from './rulesource/LocalRuleSourceRepository';
+import { SourceDataService } from './SourceDataService';
 import { LocalRulePanelService } from './rulesource/LocalRulePanelService';
 import { LocalRuleDiagnostics } from './rulesource/LocalRuleDiagnostics';
 import { SearchCache } from '../utils/SearchCache';
@@ -308,11 +310,9 @@ export class BookSourceService {
   static async searchBooks(source: BookSource, keyword: string, page: number = 1,
     request?: LightSourceRequest, searchSimplifiedTraditional: boolean = false): Promise<SearchResult[]> {
     if (request?.isCancelled()) return [];
-    if (source instanceof LocalRuleSource && !source.isSearchEnabled()) return [];
     const localSource = await BookSourceService.resolveLocalSource(source);
-    if (request?.isCancelled()) return [];
-    return localSource === undefined ? [] :
-      LocalRuleDispatcher.search(localSource, keyword, page, request, searchSimplifiedTraditional);
+    if (request?.isCancelled() || localSource === undefined || !localSource.isSearchEnabled()) return [];
+    return LocalRuleDispatcher.search(localSource, keyword, page, request, searchSimplifiedTraditional);
   }
 
   static async testLocalSource(source: LocalRuleSource, keyword: string,
@@ -604,24 +604,15 @@ export class BookSourceService {
   }
 
   private static preferredChapterCandidates(toc: TocItem[]): TocItem[] {
-    const output: TocItem[] = [];
-    const seen = new Set<string>();
-    for (const item of toc) {
-      if (item.isVolume || item.isPay || item.isVip) continue;
-      BookSourceService.appendChapter(output, seen, item);
+    const keys: string[] = [];
+    const tiers = new Uint8Array(toc.length);
+    for (let i = 0; i < toc.length; i++) {
+      const item = toc[i];
+      keys.push(item.url.trim().length > 0 ? item.url : '');
+      tiers[i] = item.isVolume ? 2 : item.isPay || item.isVip ? 1 : 0;
     }
-    for (const item of toc) {
-      if (item.isVolume) continue;
-      BookSourceService.appendChapter(output, seen, item);
-    }
-    for (const item of toc) BookSourceService.appendChapter(output, seen, item);
-    return output;
-  }
-
-  private static appendChapter(output: TocItem[], seen: Set<string>, item: TocItem): void {
-    if (item.url.trim().length === 0 || seen.has(item.url)) return;
-    seen.add(item.url);
-    output.push(item);
+    const order = new Uint32Array(sourceUnique(keys, tiers));
+    return Array.from(order).map((index: number): TocItem => toc[index]);
   }
 
   private static hasContentType(results: SearchResult[], contentType: 'audio' | 'text' | 'comic'): boolean {
@@ -659,11 +650,11 @@ export class BookSourceService {
     if (request?.isCancelled() || localSource === undefined) return [];
     const items = await LocalRuleDispatcher.getBookToc(
       localSource, tocUrl, BookSourceService.copyVariables(_variables), request);
-    const seen = new Set<string>();
+    const keys = items.map((item: TocItem): string => item.url || '');
+    const order = new Uint32Array(sourceUnique(keys, new Uint8Array(0)));
     const unique: TocItem[] = [];
-    for (const item of items) {
-      if (!item.url || seen.has(item.url)) continue;
-      seen.add(item.url);
+    for (let i = 0; i < order.length; i++) {
+      const item = items[order[i]];
       if (bookName) item.name = ChapterTitleFormatter.stripBookPrefix(item.name, bookName);
       unique.push(item);
     }
@@ -869,11 +860,8 @@ export class BookSourceService {
 
   private static async resolveLocalSource(source: BookSource): Promise<LocalRuleSource | undefined> {
     if (source instanceof LocalRuleSource) return source;
-    try {
-      return await LocalRuleSourceRepository.getByUrl(source.bookSourceUrl);
-    } catch (_error) {
-      return undefined;
-    }
+    const local = await SourceDataService.getSourceByUrl(source.bookSourceUrl);
+    return local instanceof LocalRuleSource ? local : undefined;
   }
 
   private static copyVariables(input: Record<string, string> | undefined): Record<string, string> {

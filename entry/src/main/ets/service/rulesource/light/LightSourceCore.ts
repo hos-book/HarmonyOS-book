@@ -56,7 +56,13 @@ export class LightSourceCore {
         const batch = urls.slice(start, start + 4);
         const result = await Promise.all(batch.map(async url => {
           if (!/^(https?:\/\/|data:image\/)/i.test(url)) return url;
-          try { return await ComicImagePipeline.materialize(new HttpClient(), source, url, true); }
+          try {
+            const started = request?.comicTiming ? Date.now() : 0;
+            const pending = ComicImagePipeline.materialize(new HttpClient(), source, url, true,
+              undefined, 0, request?.comicTiming, true);
+            if (request?.comicTiming) request.comicTiming.pipelineSyncMs = Date.now() - started;
+            return await pending;
+          }
           catch (error) {
             if (request?.isCancelled()) throw error;
             LightSourceRuntime.setError(source, error instanceof Error ? error.message : '漫画图片处理失败');
@@ -64,7 +70,9 @@ export class LightSourceCore {
           }
         }));
         paths.push(...result);
+        const recordAt = request?.comicTiming ? Date.now() : 0;
         await ReaderCacheService.record(result);
+        if (request?.comicTiming) request.comicTiming.cacheRecordMs = Date.now() - recordAt;
       }
       if (request?.isCancelled()) throw new Error('Comic image prefetch cancelled');
       return JSON.stringify(paths);

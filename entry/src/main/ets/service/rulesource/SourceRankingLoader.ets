@@ -1,6 +1,8 @@
 import { HomeBlockSection, SearchResult } from '../../model/BookSource';
-import { LocalRuleSource } from '../../model/LocalRuleSource';
+import { LocalRuleSource, LocalSourceSummary } from '../../model/LocalRuleSource';
+import { SourceDataService } from '../SourceDataService';
 import { BookSourceService } from '../BookSourceService';
+import { ReadingPluginService } from '../ReadingPluginService';
 import { HomeSourceCategory, HomeSourceService } from './HomeSourceService';
 
 const SOURCE_RANK_LIMIT: number = 20;
@@ -39,18 +41,18 @@ export class SourceRankingLoader {
   async load(onBatch: (blocks: HomeBlockSection[]) => void, current: () => boolean,
     nextBatch: boolean = false, channel: string = '', targets?: HomeBlockSection[]): Promise<void> {
     if (!nextBatch) this.cursors.clear();
-    const sources = (await HomeSourceService.getSources()).filter((source: LocalRuleSource): boolean => {
-      const kind = source.isComic() ? 'comic' : source.isAudio() ? 'audio' : 'text';
-      return (!channel || channel === kind) &&
-        (targets === undefined || targets.some((block: HomeBlockSection): boolean => block.sourceUrl === source.bookSourceUrl));
-    });
-    const ordered = interleave<LocalRuleSource>([
-      sources.filter((source: LocalRuleSource): boolean => !source.isComic() && !source.isAudio()),
-      sources.filter((source: LocalRuleSource): boolean => source.isAudio()),
-      sources.filter((source: LocalRuleSource): boolean => source.isComic())
-    ]);
+    const plugin = ReadingPluginService.instance.sourceRankings;
+    if (!plugin.active) return;
+    const channels: string[] = plugin.pack?.channels ?? [];
+    const sources = await HomeSourceService.getSources();
+    const ordered = interleave<LocalSourceSummary>(channels.map((id: string): LocalSourceSummary[] =>
+      sources.filter((source: LocalSourceSummary): boolean => {
+        const kind = source.isComic() ? 'comic' : source.isAudio() ? 'audio' : 'text';
+        return kind === id && (!channel || channel === kind) &&
+          (targets === undefined || targets.some((block: HomeBlockSection): boolean => block.sourceUrl === source.bookSourceUrl));
+      })));
     // 三个书源并行推进，分类完成时发布当前内容。
-    const slots: HomeBlockSection[][] = ordered.map((_source: LocalRuleSource): HomeBlockSection[] => []);
+    const slots: HomeBlockSection[][] = ordered.map((_source: LocalSourceSummary): HomeBlockSection[] => []);
     let cursor = 0;
     const publish = (): void => {
       if (current()) onBatch(interleave<HomeBlockSection>(slots));
@@ -58,7 +60,9 @@ export class SourceRankingLoader {
     const worker = async (): Promise<void> => {
       while (cursor < ordered.length && current()) {
         const index = cursor++;
-        await this.loadSource(ordered[index], (blocks: HomeBlockSection[]): void => {
+        const source = await SourceDataService.getSourceByUrl(ordered[index].bookSourceUrl);
+        if (!(source instanceof LocalRuleSource) || !current()) continue;
+        await this.loadSource(source, (blocks: HomeBlockSection[]): void => {
           slots[index] = blocks;
           publish();
         }, current, targets);

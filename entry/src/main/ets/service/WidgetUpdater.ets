@@ -14,6 +14,7 @@ import { PlayerState } from '../model/PlayerState';
 import { TextToSpeechState } from '../model/TextToSpeechState';
 import { PlaybackCoordinator } from './PlaybackCoordinator';
 import { StorageMigrationService } from './StorageMigrationService';
+import lazy { SceneShelfWidgetService } from './SceneShelfWidgetService';
 
 const DOMAIN = 0xFF00;
 const TAG = 'ListenBook_Widget';
@@ -369,6 +370,7 @@ export class WidgetUpdater {
     if (!WidgetUpdater.isLatest(generation)) return;
     if (force || !existing || !WidgetUpdater.sameCardState(snap, existing) || snap.charOffset !== existing.charOffset) {
       await PreferenceService.setWidgetPlayerSnapshot(snap);
+      if (WidgetUpdater.appContext) SceneShelfWidgetService.refresh(WidgetUpdater.appContext);
     }
     if (!WidgetUpdater.isLatest(generation)) return;
     // 登记信息独立存储并按次读取，不清空主应用正在使用的偏好缓存。

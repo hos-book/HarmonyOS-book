@@ -1,5 +1,7 @@
 {
   "string": [
+    { "name": "shelf_card_label", "value": "Bookshelf" },
+    { "name": "shelf_card_desc", "value": "Tap a cover to continue reading or listening" },
     {
       "name": "reader_compact_card_desc",
       "value": "Tap to continue reading the most recent e-book or comic"

@@ -1,3 +1,4 @@
+import { usageTotals } from 'libhsda_core.so';
 import { AppLocale } from '../utils/AppLocale';
 import { i18n } from '@kit.LocalizationKit';
 import { GeneralSettings } from '../model/GeneralSettings';
@@ -193,13 +194,6 @@ export class StatsService {
     const day = StatsService.formatDay(new Date(recordedAt));
     const previousIndex = records.findIndex((item: BookUsageStats): boolean => item.bookId === book.bookId);
     const stableIndex = previousIndex >= 0 ? previousIndex : records.length;
-    const firstRetainedDay = StatsService.formatDay(StatsService.addDays(new Date(), -730));
-    for (let index = 0; index < records.length; index++) {
-      const record = records[index];
-      if (index !== previousIndex && record.days.length > 0 && record.days[0].day < firstRetainedDay) {
-        records[index] = StatsService.normalizeRecords([record])[0];
-      }
-    }
     let rec: BookUsageStats;
     if (previousIndex >= 0) {
       rec = StatsService.normalizeRecords([records[previousIndex]])[0];
@@ -236,7 +230,7 @@ export class StatsService {
       intervalEnd = dayStart;
     }
     rec.listenSeconds += delta;
-    rec.days = StatsService.trimDays(rec.days);
+    rec.days = StatsService.normalizeDays(rec.days);
     let low = 0;
     let high = records.length;
     while (low < high) {
@@ -329,7 +323,7 @@ export class StatsService {
       return {
         bookId: item.bookId, title: item.title || AppLocale.text($r('app.string.localized_reading_stats_page_001')), author: item.author || '', cover: item.cover || '',
         listenSeconds: Math.max(StatsService.safeSeconds(item.listenSeconds), lifetime),
-        updatedAt: item.updatedAt || 0, days: StatsService.trimDays(days),
+        updatedAt: item.updatedAt || 0, days: StatsService.normalizeDays(days),
         sourceUrl: item.sourceUrl || '', bookUrl: item.bookUrl || '',
         archived: item.archived === true,
         contentType: StatsService.validContentType(item.contentType)
@@ -457,7 +451,13 @@ export class StatsService {
   }
 
   static async getAllDailyStats(): Promise<DailyUsageStats[]> {
-    return StatsService.aggregateDaily(await StatsService.getBookStats());
+    const totals = StatsService.aggregate(await StatsService.getBookStats());
+    const daily: DailyUsageStats[] = [];
+    for (let at = 17; at < totals.length; at += 6) {
+      const key = totals[at].toString();
+      daily.push({ day: `${key.slice(0, 4)}-${key.slice(4, 6)}-${key.slice(6)}`, listenSeconds: totals[at + 1] });
+    }
+    return daily;
   }
 
   static async getRecentDays(days: number): Promise<UsageStatsBucket[]> {
@@ -479,60 +479,27 @@ export class StatsService {
 
   /** 连续 N 天的每日总时长（含 0 值），chronological（旧→新，末位为今天） */
   static async getDailyTotals(days: number): Promise<HeatPoint[]> {
-    const count = Math.max(1, days);
-    const stats = await StatsService.getAllDailyStats();
-    const map = StatsService.toMap(stats);
-    const out: HeatPoint[] = [];
-    for (let i = count - 1; i >= 0; i--) {
-      const date = StatsService.addDays(new Date(), -i);
-      const day = StatsService.formatDay(date);
-      const item = map.get(day);
-      out.push({ day, seconds: item?.listenSeconds ?? 0 });
-    }
-    return out;
+    const totals = StatsService.aggregate(await StatsService.getBookStats());
+    return StatsService.heatDays(totals, days);
   }
 
   /** 截至今天的连续打卡天数（当天时长>0 才计入今天） */
   static async getStreakDays(): Promise<number> {
-    const stats = await StatsService.getAllDailyStats();
-    const map = StatsService.toMap(stats);
-    let streak = 0;
-    for (let i = 0; i < 730; i++) {
-      const day = StatsService.formatDay(StatsService.addDays(new Date(), -i));
-      const item = map.get(day);
-      const seconds = item?.listenSeconds ?? 0;
-      if (seconds > 0) {
-        streak++;
-      } else if (i === 0) {
-        // 今天还没收听，从昨天继续算
-        continue;
-      } else {
-        break;
-      }
-    }
-    return streak;
+    return StatsService.aggregate(await StatsService.getBookStats())[4];
   }
 
   static async getYearMonths(year: number): Promise<UsageStatsBucket[]> {
-    const stats = await StatsService.getAllDailyStats();
+    const totals = StatsService.aggregate(await StatsService.getBookStats(), year);
     const out: UsageStatsBucket[] = [];
     for (let month = 0; month < 12; month++) {
       out.push({ label: new Intl.DateTimeFormat(i18n.System.getAppPreferredLanguage(), { month: 'short' })
-        .format(new Date(year, month, 1)), listenSeconds: 0 });
-    }
-    for (const item of stats) {
-      const date = StatsService.parseDay(item.day);
-      if (!date || date.getFullYear() !== year) continue;
-      const idx = date.getMonth();
-      out[idx].listenSeconds += item.listenSeconds;
+        .format(new Date(year, month, 1)), listenSeconds: totals[5 + month] });
     }
     return out;
   }
 
   static async getSummary(): Promise<UsageStatsSummary> {
-    const records = await StatsService.getBookStats();
-    return StatsService.computeSummary(StatsService.toMap(StatsService.aggregateDaily(records)),
-      records.reduce((total: number, record: BookUsageStats): number => total + record.listenSeconds, 0));
+    return StatsService.summary(StatsService.aggregate(await StatsService.getBookStats()));
   }
 
   /**
@@ -559,17 +526,18 @@ export class StatsService {
 
   private static buildStatsBundle(records: BookUsageStats[], heatmapDays: number, excludedBookIds: Set<string>,
     contentTypes: Map<string, UsageContentType>): StatsBundle {
-    // 仅为页面派生展示快照；原始累计、归档时长和备份保持原值。
+    // 累计时长和连续天数覆盖全部历史；图表和足迹沿用可见范围。
     const visibleRecords = records.filter((item: BookUsageStats): boolean => !excludedBookIds.has(item.bookId));
-    const daily = StatsService.aggregateDaily(visibleRecords);
-    const map = StatsService.toMap(daily);
+    const totals = StatsService.aggregate(visibleRecords, 0, contentTypes);
+    const history = visibleRecords.length === records.length ? totals : StatsService.aggregate(records);
+    const summary = StatsService.summary(totals);
+    summary.totalSeconds = history[3];
     return {
       records: visibleRecords.filter((item: BookUsageStats): boolean => !item.archived),
-      summary: StatsService.computeSummary(map,
-        visibleRecords.reduce((total: number, record: BookUsageStats): number => total + record.listenSeconds, 0)),
-      streak: StatsService.computeStreak(map),
-      heatDays: StatsService.computeHeatDays(map, heatmapDays),
-      activityDays: StatsService.computeActivityDays(visibleRecords, contentTypes)
+      summary: summary,
+      streak: history[4],
+      heatDays: StatsService.heatDays(totals, heatmapDays),
+      activityDays: StatsService.activityDays(totals)
     };
   }
 
@@ -586,97 +554,73 @@ export class StatsService {
     return undefined;
   }
 
-  private static computeActivityDays(records: BookUsageStats[], contentTypes: Map<string, UsageContentType>): ActivityDay[] {
-    const days: ActivityDay[] = [];
-    const map = new Map<string, ActivityDay>();
-    const today = new Date();
-    for (let offset = 6; offset >= 0; offset--) {
-      const item = new ActivityDay();
-      item.day = StatsService.formatDay(StatsService.addDays(today, -offset));
-      days.push(item);
-      map.set(item.day, item);
-    }
-    for (const record of records) {
+  private static calendarKey(date: Date): number {
+    return date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
+  }
+
+  // 前 5 项为今日、近七日、本月、累计、连续天数，随后是 12 个月和按日期升序的六列明细。
+  private static aggregate(records: BookUsageStats[], year: number = 0,
+    contentTypes: Map<string, UsageContentType> = new Map<string, UsageContentType>()): Float64Array {
+    const lifetimeSeconds = new Float64Array(records.length);
+    const count = records.reduce((total: number, record: BookUsageStats): number => total + record.days.length, 0);
+    const rows = new Float64Array(count * 3);
+    let at = 0;
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i];
+      lifetimeSeconds[i] = record.listenSeconds;
       const type = StatsService.activityType(record, contentTypes);
+      const kind = type === 'comic' ? 0 : type === 'text' ? 1 : type === 'audio' ? 2 : 3;
       for (const day of record.days) {
-        const item = map.get(day.day);
-        if (item === undefined) continue;
-        const seconds = StatsService.safeSeconds(day.listenSeconds);
-        if (type === 'comic') item.comicSeconds += seconds;
-        else if (type === 'text') item.readingSeconds += seconds;
-        else if (type === 'audio') item.audioSeconds += seconds;
-        else item.unclassifiedSeconds += seconds;
+        rows[at] = Number(day.day.replace(/-/g, ''));
+        rows[at + 1] = day.listenSeconds;
+        rows[at + 2] = kind;
+        at += 3;
       }
+    }
+    return new Float64Array(usageTotals(rows, lifetimeSeconds, StatsService.calendarKey(new Date()), year));
+  }
+
+  private static summary(totals: Float64Array): UsageStatsSummary {
+    return { todaySeconds: totals[0], weekSeconds: totals[1], monthSeconds: totals[2], totalSeconds: totals[3] };
+  }
+
+  private static activityDays(totals: Float64Array): ActivityDay[] {
+    const days: ActivityDay[] = [];
+    const today = new Date();
+    let at = 17;
+    for (let offset = 6; offset >= 0; offset--) {
+      const date = StatsService.addDays(today, -offset);
+      const key = StatsService.calendarKey(date);
+      while (at < totals.length && totals[at] < key) at += 6;
+      const item = new ActivityDay();
+      item.day = StatsService.formatDay(date);
+      if (at < totals.length && totals[at] === key) {
+        item.comicSeconds = totals[at + 2];
+        item.readingSeconds = totals[at + 3];
+        item.audioSeconds = totals[at + 4];
+        item.unclassifiedSeconds = totals[at + 5];
+      }
+      days.push(item);
     }
     return days;
   }
 
-  private static computeSummary(map: Map<string, DailyUsageStats>, totalSeconds: number): UsageStatsSummary {
-    const now = new Date();
-    const today = StatsService.formatDay(now);
-    const weekStart = StatsService.formatDay(StatsService.addDays(now, -6));
-    const monthStart = StatsService.formatDay(new Date(now.getFullYear(), now.getMonth(), 1));
-    let todaySeconds = 0;
-    let weekSeconds = 0;
-    let monthSeconds = 0;
-    for (const item of map.values()) {
-      if (item.day > today) continue;
-      const secs = item.listenSeconds;
-      if (item.day === today) todaySeconds += secs;
-      if (item.day >= weekStart) weekSeconds += secs;
-      if (item.day >= monthStart) monthSeconds += secs;
-    }
-    return { todaySeconds, weekSeconds, monthSeconds, totalSeconds };
-  }
-
-  private static computeStreak(map: Map<string, DailyUsageStats>): number {
-    let streak = 0;
-    for (let i = 0; i < 730; i++) {
-      const day = StatsService.formatDay(StatsService.addDays(new Date(), -i));
-      const item = map.get(day);
-      const seconds = item?.listenSeconds ?? 0;
-      if (seconds > 0) {
-        streak++;
-      } else if (i === 0) {
-        continue;
-      } else {
-        break;
-      }
-    }
-    return streak;
-  }
-
-  private static computeHeatDays(map: Map<string, DailyUsageStats>, days: number): HeatPoint[] {
-    const count = Math.max(1, days);
+  private static heatDays(totals: Float64Array, days: number): HeatPoint[] {
     const out: HeatPoint[] = [];
-    for (let i = count - 1; i >= 0; i--) {
-      const date = StatsService.addDays(new Date(), -i);
-      const day = StatsService.formatDay(date);
-      const item = map.get(day);
-      out.push({ day, seconds: item?.listenSeconds ?? 0 });
+    const today = new Date();
+    let at = 17;
+    for (let i = Math.max(1, days) - 1; i >= 0; i--) {
+      const date = StatsService.addDays(today, -i);
+      const key = StatsService.calendarKey(date);
+      while (at < totals.length && totals[at] < key) at += 6;
+      out.push({ day: StatsService.formatDay(date), seconds: at < totals.length && totals[at] === key ? totals[at + 1] : 0 });
     }
     return out;
   }
 
-  private static aggregateDaily(records: BookUsageStats[]): DailyUsageStats[] {
-    const map = new Map<string, DailyUsageStats>();
-    for (const record of records) {
-      for (const day of record.days) {
-        let item = map.get(day.day);
-        if (!item) {
-          item = { day: day.day, listenSeconds: 0 };
-          map.set(day.day, item);
-        }
-        item.listenSeconds += Math.max(0, Math.floor(day.listenSeconds || 0));
-      }
-    }
-    return Array.from(map.values()).sort((a, b) => a.day.localeCompare(b.day));
-  }
-
-  private static trimDays(days: BookUsageDay[]): BookUsageDay[] {
-    const start = StatsService.formatDay(StatsService.addDays(new Date(), -730));
+  private static normalizeDays(days: BookUsageDay[]): BookUsageDay[] {
     return days
-      .filter((item) => item && typeof item.day === 'string' && item.day >= start)
+      .filter((item) => item && typeof item.day === 'string')
       .map((item): BookUsageDay => ({
         day: item.day,
         listenSeconds: StatsService.safeSeconds(item.listenSeconds)
@@ -692,24 +636,10 @@ export class StatsService {
     return map;
   }
 
-  private static sum(stats: DailyUsageStats[]): number {
-    return stats.reduce((acc, item) => acc + item.listenSeconds, 0);
-  }
-
   private static addDays(date: Date, days: number): Date {
     const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
     d.setDate(d.getDate() + days);
     return d;
-  }
-
-  private static parseDay(day: string): Date | null {
-    const parts = day.split('-');
-    if (parts.length !== 3) return null;
-    const y = Number(parts[0]);
-    const m = Number(parts[1]);
-    const d = Number(parts[2]);
-    if (!y || !m || !d) return null;
-    return new Date(y, m - 1, d);
   }
 
   private static formatDay(date: Date): string {

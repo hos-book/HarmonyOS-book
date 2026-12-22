@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "id": "source-rankings",
+  "name": "书源聚合榜单",
+  "version": 1,
+  "abi": "source-rankings-v1",
+  "channels": ["text", "audio", "comic"]
+}

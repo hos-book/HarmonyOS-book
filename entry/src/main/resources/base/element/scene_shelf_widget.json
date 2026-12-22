@@ -1,0 +1,8 @@
+{
+  "string": [
+    { "name": "scene_shelf_card_label", "value": "阅听书架" },
+    { "name": "scene_shelf_card_desc", "value": "透明立体书架，唱片封面与展开书页，轻点继续阅听" },
+    { "name": "scene_shelf_card_empty", "value": "把喜欢的书放上书架" },
+    { "name": "scene_shelf_card_read", "value": "翻开下一页" }
+  ]
+}

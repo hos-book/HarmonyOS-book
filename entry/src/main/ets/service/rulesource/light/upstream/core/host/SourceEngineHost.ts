@@ -66,7 +66,7 @@ export interface SourceScriptExecutor {
 
 /** 网页会话租约：WebView 抓取和音频嗅探在租约内执行。 */
 export interface SourceWebSession {
-  run<T>(sourceUrl: string, action: () => Promise<T>): Promise<T>;
+  run<T>(sourceUrl: string, action: () => Promise<T>, audio?: boolean): Promise<T>;
 }
 
 /** 按书源记录最近一次失败原因，替代全局的 AppStorage 键。 */
@@ -162,9 +162,9 @@ export class SourceEngineHost {
     return executor.evaluate(script, sourceUrl, timingId);
   }
 
-  static async withWeb<T>(sourceUrl: string, action: () => Promise<T>): Promise<T> {
+  static async withWeb<T>(sourceUrl: string, action: () => Promise<T>, audio?: boolean): Promise<T> {
     const session = SourceEngineHost.adapter.web;
-    return session ? session.run(sourceUrl, action) : action();
+    return session ? session.run(sourceUrl, action, audio) : action();
   }
 
   static bindSource(source: BookSource, target: BookSource): void {
