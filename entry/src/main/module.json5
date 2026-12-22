@@ -80,6 +80,10 @@
             // 系统文件打开入口涵盖字体、主题包、书源和本地书籍。
             "actions": ["ohos.want.action.viewData"],
             "uris": [
+              { "scheme": "file", "type": "com.huan.listenbook.jtcontinue", "linkFeature": "FileOpen" },
+              { "scheme": "file", "type": "application/x-jianting-continuation", "linkFeature": "FileOpen" },
+              { "scheme": "content", "type": "com.huan.listenbook.jtcontinue", "linkFeature": "FileOpen" },
+              { "scheme": "content", "type": "application/x-jianting-continuation", "linkFeature": "FileOpen" },
               { "scheme": "file", "type": "general.truetype-font", "linkFeature": "FileOpen" },
               { "scheme": "file", "type": "general.opentype-font", "linkFeature": "FileOpen" },
               { "scheme": "file", "type": "font/ttf", "linkFeature": "FileOpen" },

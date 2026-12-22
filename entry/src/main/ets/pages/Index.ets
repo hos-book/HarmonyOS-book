@@ -451,6 +451,15 @@ struct Index {
   }
 
   private handleWidgetRoute(target: string, bookId: string, fileType: string = ''): void {
+    if (target === 'continuationPlayer') {
+      const paths = this.navStack.getAllPathName();
+      if (paths[paths.length - 1] === 'player') {
+        this.navStack.replacePath({ name: 'player', param: bookId }, false);
+      } else {
+        this.navStack.pushPathByName('player', bookId, false);
+      }
+      return;
+    }
     if (target === 'themeImport') {
       this.openThemePackage(bookId);
       return;

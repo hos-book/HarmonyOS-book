@@ -30,6 +30,8 @@ export class FileOpenRouting {
     const dot = name.lastIndexOf('.');
     if (dot >= 0 && dot < name.length - 1) return name.substring(dot).toLowerCase();
     switch (fileType.split(';')[0].trim().toLowerCase()) {
+      case 'com.huan.listenbook.jtcontinue':
+      case 'application/x-jianting-continuation': return '.jtcontinue';
       case 'general.truetype-font':
       case 'font/ttf': return '.ttf';
       case 'general.opentype-font':
@@ -70,6 +72,7 @@ export class FileOpenRouting {
     const uri = want.uri ?? '';
     if (!uri.startsWith('file://') && !uri.startsWith('content://')) return '';
     const ext = FileOpenRouting.extension(uri, want.type ?? '');
+    if (ext === '.jtcontinue') return 'gestureContinuation';
     if (ext === '.ttf' || ext === '.otf') return 'fontImport';
     if (ext === '.jttheme') return 'themeImport';
     if (ext === '.jtplugin' || ext === '.jtmodel') return 'pluginImport';

@@ -1220,7 +1220,7 @@ static JSValue CallBoundedScriptHost(JSContext* ctx, JSValueConst, int argc, JSV
     } else if (BoundedInterruptHandler(JS_GetRuntime(ctx), host->execution)) {
         result = JS_ThrowInternalError(ctx, "Script execution stopped");
     } else if (napi_get_value_string_utf8(host->env, output, nullptr, 0, &length) != napi_ok ||
-        length > 8 * 1024 * 1024 || host->totalBytes + length > 64 * 1024 * 1024) {
+        length > 16 * 1024 * 1024 || host->totalBytes + length > 64 * 1024 * 1024) {
         host->exhausted = true;
         result = JS_ThrowRangeError(ctx, "Script host output budget exceeded");
     } else {

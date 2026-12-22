@@ -11,6 +11,15 @@ mod scheduling;
 mod source;
 mod usage;
 mod operations;
+mod continuation;
+
+#[no_mangle]
+pub unsafe extern "C" fn hsda_continuation_transfer(input: *const u16, len: usize) -> Buffer<u16> {
+    match continuation::transfer(borrowed(input, len)) {
+        Ok(value) => Buffer::from_text(value.encode_utf16().collect()),
+        Err(_) => Buffer::error(9),
+    }
+}
 
 #[repr(C)]
 pub struct Buffer<T> { pub data: *mut T, pub len: usize, pub status: u32 }

@@ -43,6 +43,7 @@ import { StatsService } from '../service/StatsService';
 import { PlayerState, PLAYER_STATE_KEY } from '../model/PlayerState';
 import { configureArkWebSecurity } from '../service/builtin/ArkWebSecurityConfig';
 import lazy { CONTINUATION_PAYLOAD_KEY, ContinuationService } from '../service/ContinuationService';
+import lazy { GestureContinuationService } from '../share/GestureContinuationService';
 import { LocalRuleSourceRepository } from '../service/rulesource/LocalRuleSourceRepository';
 import { CloudDriveStore } from '../service/clouddrive/CloudDriveStore';
 import { LocalRuleTlsTrustStore } from '../service/rulesource/LocalRuleTlsTrustStore';
@@ -459,10 +460,32 @@ export default class EntryAbility extends UIAbility {
     return root;
   }
 
+  private async receiveGestureContinuation(uri: string): Promise<void> {
+    await PreferenceService.init(this.context);
+    await LocalRuleSourceRepository.init(this.context);
+    await AudioService.getInstance().whenReady();
+    const state = AppStorageV2.connect(PlayerState, PLAYER_STATE_KEY, () => new PlayerState())!;
+    const destination = await GestureContinuationService.receive(this.context, uri, state);
+    const route: WidgetRoute = { target: destination.target === 'player' ? 'continuationPlayer' : destination.target,
+      bookId: destination.bookId, ts: Date.now() };
+    AppStorage.setOrCreate<WidgetRoute>(KEY_WIDGET_ROUTE, route);
+    emitter.emit(EVT_WIDGET_ROUTE, { data: { target: route.target, bookId: route.bookId, ts: route.ts } });
+  }
+
   private consumeRouteWant(want: Want): void {
     const action = want.action ?? '';
     const uri = want.uri ?? '';
     const fileTarget = FileOpenRouting.target(want);
+    if (fileTarget === 'gestureContinuation') {
+      this.startupPlaybackPending = false;
+      this.receiveGestureContinuation(uri).catch((): void => {
+        hilog.error(DOMAIN, TAG, 'Gesture continuation restore failed');
+        window.getLastWindow(this.context).then((win: window.Window): void => {
+          win.getUIContext().getPromptAction().showToast({ message: $r('app.string.continuation_receive_failed') });
+        }).catch((): void => {});
+      });
+      return;
+    }
     if (fileTarget.length > 0) {
       // Opening a file must not also resume unrelated audio during cold startup.
       this.startupPlaybackPending = false;

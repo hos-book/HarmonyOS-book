@@ -1,6 +1,13 @@
 {
   "UniformDataTypeDeclarations": [
     {
+      "TypeId": "com.huan.listenbook.jtcontinue",
+      "BelongingToTypes": ["general.file"],
+      "FilenameExtensions": [".jtcontinue"],
+      "MIMETypes": ["application/x-jianting-continuation"],
+      "Description": "简听跨设备接续包"
+    },
+    {
       "TypeId": "com.huan.listenbook.jttheme",
       "BelongingToTypes": ["general.zip-archive"],
       "FilenameExtensions": [".jttheme"],

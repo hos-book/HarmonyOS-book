@@ -1,5 +1,9 @@
 {
   "string": [
+    {
+      "name": "continuation_receive_failed",
+      "value": "接续内容接收失败，请重新传送"
+    },
     { "name": "reader_category_theme", "value": "主题" },
     { "name": "reader_category_font", "value": "字体" },
     { "name": "reader_category_layout", "value": "排版" },

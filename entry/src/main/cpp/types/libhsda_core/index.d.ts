@@ -1,5 +1,7 @@
 /** 0: local HTML, 1: local entities, 2: HTML encode, 3: HTML decode, 4: EPUB XML, 5: reader text, 6: speech text. */
 export const transformText: (input: string, operation: number) => string;
+/** Prepare and restore the current book's cross-device content package. */
+export const continuationTransfer: (request: string) => string;
 export const zipFooter: (data: Uint8Array, part: number) => ArrayBuffer;
 export const mobiHeader: (data: Uint8Array, count: number, maximum: number) => ArrayBuffer;
 export const mobiCount: (data: Uint8Array, size: number) => number;

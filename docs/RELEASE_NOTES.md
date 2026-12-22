@@ -1,3 +1,47 @@
+# 1.1.58 更新日志（2026-12-22）
+
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+
+1. 新增隔空抓取接续，支持在具备系统能力的设备间传送当前小说、漫画或有声书，覆盖在线与本地内容。
+2. 接收后恢复小说章节与文字位置、漫画图片页与长图进度，以及有声书播放时间、倍速和播放状态。本地书籍随包携带正文、图片或音频资源。
+3. 小说与漫画接入系统智慧手势的向前翻页意图，按设备能力启用，沿用当前阅读器的翻页方式。
+4. 修复部分漫画详情与目录加载失败，提升书源大页面处理容量。《武炼巅峰》手机实测显示 3946 章目录。
+
+版本代码为 1068001，构建号为 1。邀测沿用简听外部体验与内测组，测试期为 7 天，开启平台发布通知。双机传送与实际隔空动作待支持设备确认。
+
+## 构建与发布记录
+
+- 发布产物、混淆映射、更新说明与邀测回执归档目录：`artifacts/releases/1.1.58-1068001/`。
+- 本次将宿主通道与原生 QuickJS 单次输出上限统一为 16 MiB，并更新双架构 QuickJS HAR。
+- Release SDK 26.0.0.105 市场签名混淆构建通过，使用 `product=release`、`buildMode=release`，耗时 1 分 18.290 秒。签名 APP 内版本为 1.1.58 / 1068001，`apiReleaseType=Release`、`debug=false`，最低 API 20，目标 API 26。
+- 软件包解析完成，`successStatus=0`；邀测提交返回 `ret.code=0`，已提交审核。版本 ID：`2111129074112929472`，软件包 ID：`2111141063992342656`，提交后回读版本为 1.1.58 / 1068001，平台状态码为 7。
+- 测试期为北京时间 2026-12-22 19:40:38 至 2026-12-29 19:40:38。简听外部体验 482 人、内测组 2 人，均绑定当前版本，平台发布通知已开启，沿用即刻生效设置。
+- [打开本版邀测](https://appgallery.huawei.com/apptest/join/2278cf987b518a040a86ec3c32961b15)。
+- 流程参考：[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)。执行复用现有服务账号 CLI。
+
+---
+
+# 1.1.57 开发记录（2026-12-22）
+
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+
+1. 新增隔空抓取接续，支持在具备系统能力的设备间传送当前小说、漫画或有声书，覆盖在线与本地内容。
+2. 接收后恢复小说章节与文字位置、漫画图片页与长图进度，以及有声书播放时间、倍速和播放状态。本地书籍随包携带正文、图片或音频资源。
+3. 小说与漫画接入系统智慧手势的向前翻页意图，按设备能力启用，沿用当前阅读器的翻页方式。
+
+版本代码为 1067001，构建号为 1。本版保留为开发构建，接续功能与漫画目录修复合并至 1.1.58 邀测发布。双机传送与实际隔空动作待支持设备确认。
+
+## 构建与发布记录
+
+- 使用 Release SDK 26.0.0.105、市场签名、`product=release` 与 `buildMode=release` 构建。签名 APP、混淆映射与更新说明存放于 `artifacts/releases/1.1.57-1067001/`。
+- 流程参考：[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)。提交复用现有服务账号 CLI。
+
+---
+
 # 1.1.56 更新日志（2026-12-22）
 
 有任何疑问得可以直接进群沟通,能解决100%得问题 602330717

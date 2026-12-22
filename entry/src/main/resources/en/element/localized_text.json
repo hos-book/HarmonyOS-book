@@ -1598,7 +1598,7 @@
     },
     {
       "name": "localized_local_rule_quick_js_host_channel_004",
-      "value": "Script host returns more than 8 MiB limit"
+      "value": "Script host returns more than 16 MiB limit"
     },
     {
       "name": "localized_local_rule_quick_js_runtime_001",

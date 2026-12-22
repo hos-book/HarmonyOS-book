@@ -114,6 +114,7 @@ HsdaBuffer<uint8_t> hsda_comic_translate(const void *model, const uint8_t *input
 HsdaRankingResult hsda_ranking(const HsdaInputText *input, bool cached, double now);
 void hsda_ranking_free(HsdaRankingResult result);
 HsdaBuffer<uint16_t> hsda_text(const uint16_t *input, size_t length, uint32_t operation);
+HsdaBuffer<uint16_t> hsda_continuation_transfer(const uint16_t *input, size_t length);
 void hsda_text_free(HsdaBuffer<uint16_t> buffer);
 HsdaBuffer<uint16_t> hsda_html_bounded(const uint16_t *input, size_t length, bool encode, uint32_t timeoutMs);
 HsdaBuffer<uint32_t> hsda_dialogue_offsets(const uint16_t *input, size_t length,

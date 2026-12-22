@@ -1,5 +1,17 @@
 # 简听
 
+## 书源大响应桥接（2026-12-22）
+
+脚本宿主通道与原生 QuickJS 单次宿主输出容量统一为 16 MiB，中英文容量提示同步更新，QuickJS HAR 覆盖 arm64-v8a 与 x86_64。《武炼巅峰》的外接评分页面经 JSON 桥接封装约 9.36 MiB；Release 构建覆盖安装后，手机详情与目录正常显示 3946 章。此调整沿用现有脚本运行预算与书源定义。
+
+## 隔空传送与阅读手势（2026-12-22）
+
+阅读器、漫画阅读器和播放页在可见时注册 Share Kit 隔空传送，按设备的 HarmonyShare 系统能力启用。Rust 提前生成 `.jtcontinue` 接续包，抓取时更新实时进度；在线内容携带书籍、目录及导入书源定义，本地内容携带当前书籍的正文、图片、EPUB 原版资源或音频。接收端通过系统文件打开入口恢复资源、书籍与进度，再进入对应页面。小说恢复章节和字符位置，漫画恢复章节、图片页与长图比例，有声书恢复时间、倍速和播放状态。已有书源定义沿用接收端设置。
+
+API 26 智慧手势的向前翻页与滚动意图接入小说、漫画的既有翻页操作，使用 PlatformCompat 与 lazy import 接入。系统传统隔空滑动沿用页面原有手势。双机传送和实际隔空动作仍待支持设备交互确认。
+
+依据：已读取在线 [Share Kit 隔空传送技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/share-kit/hmos-share-kit-gestures-share/SKILL.md)与[应用接续技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/06-solutions/feature-integration/hmos-app-continuity-skill/SKILL.md)，接口签名以本机 Release SDK 26.0.0.105 为准。
+
 ## 应用内墨水模式（2026-12-21）
 
 “我的 → 设置 → 外观”提供“墨水模式”开关，默认关闭，使用本机外观偏好保存选择。通过 API 12 起提供的 `Window.setWindowGrayScale()` 将简听主窗口转为黑白，覆盖界面、封面与阅读内容；关闭后恢复原配色。主窗口加载完成后恢复已保存的墨水模式，沿用原有主题和阅读设置。

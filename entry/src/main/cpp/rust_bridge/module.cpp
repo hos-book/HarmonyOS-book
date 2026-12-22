@@ -28,6 +28,7 @@ void Status(uint32_t status) {
     if (status == 6) throw std::runtime_error("EPUB XML 结构过大");
     if (status == 7) throw std::runtime_error("HTML 编解码超时");
     if (status == 8) throw std::runtime_error("TXT_CHAPTER_TOO_LARGE");
+    if (status == 9) throw std::runtime_error("continuation_package_failed");
     Check(status == 0);
 }
 
@@ -131,6 +132,16 @@ napi_value NotifyRuleHostReply(napi_env env, napi_callback_info) {
         napi_value result;
         napi_get_undefined(env, &result);
         return result;
+    });
+}
+
+napi_value ContinuationTransfer(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 1);
+        auto input = Text(env, args[0]);
+        auto output = hsda_continuation_transfer(reinterpret_cast<const uint16_t *>(input.data()), input.size());
+        Status(output.status);
+        return TextResult(env, output);
     });
 }
 
@@ -1458,6 +1469,7 @@ napi_value Init(napi_env env, napi_value exports) {
     RegisterSpeechStream(env, exports);
     RegisterComicTranslation(env, exports);
     const napi_property_descriptor properties[] = {
+        {"continuationTransfer", nullptr, ContinuationTransfer, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"zipFooter", nullptr, ZipFooter, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"mobiHeader", nullptr, MobiHeader, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"mobiCount", nullptr, MobiCount, nullptr, nullptr, nullptr, napi_default, nullptr},

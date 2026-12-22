@@ -1,4 +1,6 @@
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
+import { GestureContinuationService, ContinuationContent } from '../share/GestureContinuationService';
+import { ReaderAirGestureService } from '../service/text/ReaderAirGestureService';
 import { ComicReaderAppearance } from '../model/ComicReaderAppearance';
 import { ComicAppearanceSettings } from '../components/ComicAppearanceSettings';
 import { ReaderChapterJumpHint } from '../components/ReaderChapterJumpHint';
@@ -287,6 +289,7 @@ export struct ComicReaderPage {
     ComicColorizationService.release();
     this.imagePreloadGeneration++;
     this.savePosition(); this.foreground = false; this.volumeKeys.dispose(); this.smartKeys.dispose(); ReadingSessionService.end('reading');
+    this.syncReaderGestures();
   };
   private foregroundHandler = (): void => {
     this.sessionOpenedAt = Date.now();
@@ -295,6 +298,8 @@ export struct ComicReaderPage {
   private saveTimer: number = -1;
   private restoreTimer: number = -1;
   private saveChain: Promise<void> = Promise.resolve();
+  private gestureContinuation: GestureContinuationService = new GestureContinuationService();
+  private airGestures: ReaderAirGestureService = new ReaderAirGestureService();
   private safeAreaListener = (top: number, bottom: number): void => {
     this.topSafe = top;
     this.bottomSafe = bottom;
@@ -366,6 +371,8 @@ export struct ComicReaderPage {
   }
 
   aboutToDisappear(): void {
+    this.gestureContinuation.dispose();
+    this.airGestures.dispose();
     this.resetChapterSlider();
     this.stopAutoPage();
     this.screenOn.dispose();
@@ -1041,6 +1048,7 @@ export struct ComicReaderPage {
   @Monitor('volumeKeyPageTurn', 'smartKeyPageTurn', 'smartKeySupported', 'readerVisible', 'chrome', 'busy', 'failed', 'pageCount', 'showChapters',
     'showSettings', 'showSourceSwitch', 'zoomActive', 'sheetPresented', 'chapterSliderDragging', 'chapterSliderCommitting')
   private syncVolumeKeys(): void {
+    this.syncReaderGestures();
     this.volumeKeys.setEnabled(this.canUseVolumeKeys(), (forward: boolean): void => this.handleVolumePageTurn(forward));
     this.smartKeys.setEnabled(this.smartKeySupported && this.smartKeyPageTurn && this.canTurnWithHardwareKeys(), (forward: boolean): void => {
       if (this.smartKeyPageTurn) this.handleHardwarePageTurn(forward);
@@ -1049,6 +1057,26 @@ export struct ComicReaderPage {
 
   private handleVolumePageTurn(forward: boolean): void {
     if (this.canUseVolumeKeys()) this.handleHardwarePageTurn(forward);
+  }
+
+  private syncReaderGestures(): void {
+    const context = this.getUIContext().getHostContext();
+    const book = this.book;
+    if (!context || !book || !this.alive) return;
+    const visible = this.readerVisible && this.foreground;
+    if (visible && !this.busy) this.gestureContinuation.setContent(context, book, (): ContinuationContent => {
+      const data = new ContinuationContent(book, 'comicReader');
+      data.position = TextReadingPosition.of(book.id, this.chapterIndex, `${this.positionMode()}@${this.pageFraction}`,
+        this.pages.getData(this.pageIndex)?.index ?? this.pageIndex, book.chapters[this.chapterIndex].title);
+      data.comicMode = this.mode;
+      return data;
+    });
+    this.gestureContinuation.setVisible(context, visible && !this.busy && !this.failed);
+    this.airGestures.setEnabled(this.getUIContext(), visible, (): boolean => {
+      if (!this.canTurnWithHardwareKeys() || this.chrome || this.turning || this.restoreTimer >= 0) return false;
+      this.handleHardwarePageTurn(true);
+      return true;
+    });
   }
 
   private handleHardwarePageTurn(forward: boolean): void {

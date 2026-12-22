@@ -1,4 +1,5 @@
 import { AppLocale } from '../utils/AppLocale';
+import { GestureContinuationService, ContinuationContent } from '../share/GestureContinuationService';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
 import { PlayerProgressSlider } from '../components/PlayerProgressSlider';
@@ -237,6 +238,12 @@ export struct PlayerPage {
   @Local bottomBarGlobalBottom: number = -1;
 
   private context: common.UIAbilityContext | null = null;
+  private gestureContinuation: GestureContinuationService = new GestureContinuationService();
+  @Local gestureSurfaceVisible: boolean = true;
+  private gestureBackground = (): void => {
+    if (this.context) this.gestureContinuation.setVisible(this.context, false);
+  };
+  private gestureForeground = (): void => { this.syncGestureContinuation(); };
   private safeAreaChangeHandler = (topVp: number, bottomVp: number): void => {
     if (this.isLeaving) return;
     this.topSafeVp = topVp;
@@ -316,6 +323,8 @@ export struct PlayerPage {
   }
 
   private activatePlayer(): void {
+    emitter.on('app.reader.background', this.gestureBackground);
+    emitter.on('app.reader.foreground', this.gestureForeground);
     LibrarySyncActivity.playing.add(this.bookId);
     this.preparingPlayback = this.startFromDetail;
     this.isLeaving = false;
@@ -336,6 +345,34 @@ export struct PlayerPage {
         this.finishEntering();
       }, AppMotion.Page + 80);
     }
+  }
+
+  @Monitor('book', 'previewOnly', 'gestureSurfaceVisible')
+  private syncGestureContinuation(): void {
+    const book = this.book;
+    const context = this.context;
+    if (!context || !book || this.previewOnly || this.isLeaving) return;
+    if (this.gestureSurfaceVisible && book.chapters.length > 0) {
+      this.gestureContinuation.setContent(context, book, (): ContinuationContent => {
+        const data = new ContinuationContent(book, 'player');
+        data.speed = this.playbackSpeed();
+        const chapter = this.playbackChapter() ?? book.chapters[0];
+        if (book.contentType === 'text') {
+          data.position = TextReadingPosition.atChar(book.id, this.speechState.chapterIndex, '',
+            TextToSpeechService.getInstance().currentRawOffset(), 0, chapter.title);
+          data.wasPlaying = this.speechState.playing;
+        } else {
+          data.playback = {
+            bookId: book.id, chapterId: chapter.id, chapterTitle: chapter.title, chapterIndex: chapter.index,
+            positionMs: this.progressValueMs(), durationMs: this.displayDurationMs(), updatedAt: Date.now(),
+            speed: this.playbackSpeed(), sourceUrl: book.sourceUrl, bookUrl: book.bookUrl
+          };
+          data.wasPlaying = this.playerState.currentBook?.id === book.id && this.playerState.isPlaying;
+        }
+        return data;
+      });
+    }
+    this.gestureContinuation.setVisible(context, this.gestureSurfaceVisible);
   }
 
   private loadPlayerPreferences(): void {
@@ -386,6 +423,9 @@ export struct PlayerPage {
   }
 
   aboutToDisappear(): void {
+    this.gestureContinuation.dispose();
+    emitter.off('app.reader.background', this.gestureBackground);
+    emitter.off('app.reader.foreground', this.gestureForeground);
     this.clearSpeechFollowTimer();
     this.ambientMap?.release();
     if (this.previewOnly) {
@@ -1825,6 +1865,10 @@ export struct PlayerPage {
     .height('100%')
     .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
       [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
+    .onVisibleAreaChange([0, 1], (visible: boolean): void => {
+      this.gestureSurfaceVisible = visible;
+      this.syncGestureContinuation();
+    })
     .onSizeChange((_oldValue: SizeOptions, newValue: SizeOptions) => {
       this.handleViewportSizeChange(newValue);
     })

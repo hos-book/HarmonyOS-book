@@ -1,4 +1,6 @@
 import { AppLocale } from '../utils/AppLocale';
+import { GestureContinuationService, ContinuationContent } from '../share/GestureContinuationService';
+import { ReaderAirGestureService } from '../service/text/ReaderAirGestureService';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { ReaderRegionStyle } from '../model/ReaderRegionStyle';
 import { ReaderChapterJumpHint } from '../components/ReaderChapterJumpHint';
@@ -381,6 +383,8 @@ export struct ReaderPage {
   private onlineTextTurnConfirmed: boolean = false;
   @Local currentPosition: TextReadingPosition | null = null;
   private context: common.UIAbilityContext | null = null;
+  private gestureContinuation: GestureContinuationService = new GestureContinuationService();
+  private airGestures: ReaderAirGestureService = new ReaderAirGestureService();
   private leaving: boolean = false;
   private chapterDataSource: ChapterDataSource = new ChapterDataSource();
   @Local chapterTopRequest: number = 0;
@@ -428,6 +432,7 @@ export struct ReaderPage {
     this.showCommentSheet = false;
     this.stopAutoPage();
     this.readingForeground = false;
+    this.syncReaderGestures();
     this.syncSessionTimer();
     this.volumeKeys.dispose();
     this.smartKeys.dispose();
@@ -539,6 +544,8 @@ export struct ReaderPage {
   }
 
   aboutToDisappear(): void {
+    this.gestureContinuation.dispose();
+    this.airGestures.dispose();
     this.searchSession.stop();
     TextReadingSettingsService.removeListener(this.speechDisplayChanged);
     this.textPreloader.cancel();
@@ -2843,6 +2850,7 @@ export struct ReaderPage {
   @Monitor('volumeKeyPageTurn', 'smartKeyPageTurn', 'smartKeySupported', 'readerVisible', 'readerBarVisible', 'loading', 'readerError', 'showChapterSheet',
     'showSettingsSheet', 'showSpeechSheet', 'showSourceSwitch', 'showBookmarkSheet', 'showCommentSheet', 'showAiSheet', 'showReplaceSheet', 'showReaderMenu', 'pickingFont', 'pickingBackgroundImage')
   syncVolumeKeys(): void {
+    this.syncReaderGestures();
     this.volumeKeys.setEnabled(this.canUseVolumeKeys(), (forward: boolean): void => this.handleVolumePageTurn(forward));
     this.smartKeys.setEnabled(this.smartKeySupported && this.smartKeyPageTurn && this.canTurnWithKeyboard(), (forward: boolean): void => {
       if (this.smartKeyPageTurn && this.canTurnWithKeyboard()) this.turnPageFromKey(forward);
@@ -2852,6 +2860,24 @@ export struct ReaderPage {
   private handleVolumePageTurn(forward: boolean): void {
     if (!this.canUseVolumeKeys()) return;
     this.turnPageFromKey(forward);
+  }
+
+  private syncReaderGestures(): void {
+    const context = this.context;
+    const book = this.book;
+    if (!context || !book || this.leaving) return;
+    const visible = this.readerVisible && this.readingForeground && !this.loading;
+    if (visible) this.gestureContinuation.setContent(context, book, (): ContinuationContent => {
+      const data = new ContinuationContent(book, 'reader');
+      data.position = this.persistedPosition();
+      return data;
+    });
+    this.gestureContinuation.setVisible(context, visible);
+    this.airGestures.setEnabled(this.getUIContext(), visible, (): boolean => {
+      if (!this.canTurnWithKeyboard() || this.readerBarVisible || this.selectingText || this.readerTurnActive) return false;
+      this.turnPageFromKey(true);
+      return true;
+    });
   }
 
   private handleReaderKey(event: KeyEvent): void {

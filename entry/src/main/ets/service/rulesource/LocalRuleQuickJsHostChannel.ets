@@ -10,7 +10,7 @@ export class LocalRuleQuickJsHostReply {
 
 export class LocalRuleQuickJsHostChannel {
   readonly control: Int32Array = new Int32Array(new SharedArrayBuffer(16));
-  readonly response: Uint8Array = new Uint8Array(new SharedArrayBuffer(8 * 1024 * 1024));
+  readonly response: Uint8Array = new Uint8Array(new SharedArrayBuffer(16 * 1024 * 1024));
   error: string = '';
   private closed: boolean = false;
   private busy: boolean = false;

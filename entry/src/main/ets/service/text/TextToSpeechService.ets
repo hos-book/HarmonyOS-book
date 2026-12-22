@@ -202,9 +202,9 @@ export class TextToSpeechService {
   }
 
   /** 从既有播放记录恢复书籍归属，发声由播放操作启动。 */
-  restoreSelection(book: Book, chapterIndex: number, offset: number): void {
+  restoreSelection(book: Book, chapterIndex: number, offset: number, restoreSaved: boolean = true): void {
     if (!ReadingPluginService.instance.speech.active) return;
-    const saved = this.savedPosition(book);
+    const saved = restoreSaved ? this.savedPosition(book) : null;
     if (saved !== null) {
       const index = book.chapters.findIndex((chapter): boolean =>
         (chapter.originSourceValue || chapter.source.value) === saved.chapterUrl);
