@@ -17,7 +17,8 @@ import { ChapterSegmentGrid } from '../components/ChapterSegmentGrid';
 import { ReaderTapPolicy, ReaderTouchTracker } from '../utils/ReaderTapPolicy';
 import { TextReadingSettingsService } from '../service/text/TextReadingSettingsService';
 import { ImmersiveOptionTabs } from '../components/ImmersiveOptionTabs';
-import { ReaderSettingCard, ReaderSettingsSectionHeader } from '../components/ReaderSettingCard';
+import { ReaderSettingCard } from '../components/ReaderSettingCard';
+import { ReaderSettingsColumns, ReaderSettingsSize } from '../components/ReaderSettingsColumns';
 import { SettingsHintButton } from '../components/SettingsHintButton';
 import { ReaderAutoPageSettings } from '../components/ReaderAutoPageSettings';
 import { ReaderAutoPageService } from '../service/text/ReaderAutoPageService';
@@ -87,6 +88,10 @@ class ComicCurlSheet {
     this.chapter = chapter;
     this.count = pages.length;
   }
+}
+
+enum ComicSettingsCategory {
+  Reading, Image, Crop, Look, Turn, Display, Smart
 }
 
 @ComponentV2
@@ -222,6 +227,14 @@ export struct ComicReaderPage {
   private chapterListScroller: Scroller = new Scroller();
   private chapterPositionGeneration: number = 0;
   @Local showSettings: boolean = false;
+  @Local settingsPanelSize: ReaderSettingsSize = new ReaderSettingsSize();
+  @Local settingsCategory: ComicSettingsCategory = ComicSettingsCategory.Reading;
+  private readonly settingsCategories: Resource[] = [
+    $r('app.string.reader_category_reading'), $r('app.string.reader_category_image'),
+    $r('app.string.reader_category_crop'), $r('app.string.reader_category_look'),
+    $r('app.string.reader_category_turn'), $r('app.string.reader_category_display'),
+    $r('app.string.reader_category_smart')
+  ];
   @Local showSourceSwitch: boolean = false;
   @Local sheetPresented: boolean = false;
   @Local loadingSeconds: number = 0;
@@ -1392,7 +1405,8 @@ export struct ComicReaderPage {
         viewportWidth: this.widthVp, viewportHeight: this.heightVp,
         topInset: this.topSafe, leftInset: this.leftSafe, rightInset: this.rightSafe,
         anchorBottom: this.settingsAnchorBottom(),
-        preferredHeight: this.showChapters ? 760 : 520, maxHeightRatio: this.showChapters ? 0.84 : 0.64,
+        preferredHeight: this.showChapters ? 760 : this.settingsPanelSize.preferredHeight(this.heightVp),
+        maxHeightRatio: this.showChapters ? 0.84 : 0.64,
         onVisibilityChange: (visible: boolean): void => this.onReaderPanelVisibilityChange(visible) }) {
         if (this.showChapters) {
           this.chapterSheet()
@@ -1547,6 +1561,7 @@ export struct ComicReaderPage {
     else if (index === 2) {
       this.showChapters = false;
       this.chapterPositionGeneration++;
+      this.settingsCategory = ComicSettingsCategory.Reading;
       this.showSettings = true;
     }
     else if (index === 3 && this.canChange(1)) this.loadChapter(this.adjacent(1));
@@ -2215,7 +2230,7 @@ export struct ComicReaderPage {
   settingsSheet() {
     Column() {
       Row() {
-        Text($r('app.string.reader_settings')).fontSize(18).fontWeight(FontWeight.Bold)
+        Text($r('app.string.reader_panel_settings')).fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor($r('sys.color.font_primary')).layoutWeight(1)
         SettingsHintButton({ title: $r('app.string.comic_settings_gesture_title'), message: $r('app.string.comic_gesture_hint') })
         Button({ type: ButtonType.Circle }) {
@@ -2223,22 +2238,23 @@ export struct ComicReaderPage {
         }.width(36).height(36).backgroundColor(Color.Transparent)
           .accessibilityText($r('app.string.common_close')).id('comic-settings-close')
           .onClick((): void => { this.showSettings = false; })
-      }.width('100%').padding({ left: 16, right: 8, top: 4, bottom: 4 })
-    Scroll() {
-    Column({ space: 6 }) {
-      ReaderSettingsSectionHeader({ title: $r('app.string.comic_settings_reading_group') })
+      }.width('100%').padding({ left: 18, right: 10, top: 8, bottom: 8 })
+        .onAreaChange((_old, area) => { this.settingsPanelSize.titleHeight = Number(area.height); })
+      ReaderSettingsColumns({ panelSize: this.settingsPanelSize, labels: this.settingsCategories, selected: this.settingsCategory,
+        onSelect: (index: number): void => { this.settingsCategory = index; },
+        content: (): void => { this.categoryContent(); }
+      }).layoutWeight(1)
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  categoryContent() {
+    if (this.settingsCategory === ComicSettingsCategory.Reading) {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_title'), inline: true }) {
         ImmersiveOptionTabs({ labels: [$r('app.string.comic_scroll'), $r('app.string.comic_paged'),
           $r('app.string.comic_rtl'), $r('app.string.comic_dissolve'), $r('app.string.reader_turn_simulation')],
           selected: this.mode,
           onSelect: (index: number): void => { this.changeMode(index); } }).enabled(!this.settingsSaving)
-      }
-      ReaderSettingCard({ compact: true, title: $r('app.string.comic_display_title'), inline: true,
-        description: this.displayModeHint() }) {
-        ImmersiveOptionTabs({ labels: [$r('app.string.comic_display_default'), $r('app.string.comic_display_width'),
-          $r('app.string.comic_display_screen'), $r('app.string.comic_display_original')], selected: this.displayMode,
-          onSelect: (index: number): void => { this.changeDisplayMode(index); } })
-          .id('comic-display-mode').enabled(!this.settingsSaving)
       }
       if (this.mode !== 0 && this.displayMode === 0) {
         ReaderSettingCard({ compact: true, title: $r('app.string.comic_page_layout'), inline: true,
@@ -2265,7 +2281,26 @@ export struct ComicReaderPage {
             onSelect: (index: number): void => { this.changePageOverlap(index * 10); } }).enabled(!this.settingsSaving)
         }
       }
-      ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_turn_group') })
+    } else if (this.settingsCategory === ComicSettingsCategory.Image) {
+      ReaderSettingCard({ compact: true, title: $r('app.string.comic_display_title'), inline: true,
+        description: this.displayModeHint() }) {
+        ImmersiveOptionTabs({ labels: [$r('app.string.comic_display_default'), $r('app.string.comic_display_width'),
+          $r('app.string.comic_display_screen'), $r('app.string.comic_display_original')], selected: this.displayMode,
+          onSelect: (index: number): void => { this.changeDisplayMode(index); } })
+          .id('comic-display-mode').enabled(!this.settingsSaving)
+      }
+      this.appearanceSection('split')
+    } else if (this.settingsCategory === ComicSettingsCategory.Crop) {
+      ReaderSettingCard({ compact: true, title: $r('app.string.comic_trim_white_border'), inline: true,
+        description: $r('app.string.comic_trim_white_border_hint') }) {
+        Toggle({ type: ToggleType.Switch, isOn: this.trimWhiteBorder }).selectedColor(AppColor.Brand)
+          .id('comic-trim-white-border').enabled(!this.settingsSaving)
+          .onChange((enabled: boolean): void => { this.setTrimWhiteBorder(enabled); })
+      }
+      this.appearanceSection('crop')
+    } else if (this.settingsCategory === ComicSettingsCategory.Look) {
+      this.appearanceSection('background')
+    } else if (this.settingsCategory === ComicSettingsCategory.Turn) {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_haptic'), inline: true }) {
         ImmersiveOptionTabs({ labels: [$r('app.string.reader_turn_none'), $r('app.string.reader_haptic_strong'),
           $r('app.string.reader_haptic_medium'), $r('app.string.reader_haptic_weak')],
@@ -2294,7 +2329,7 @@ export struct ComicReaderPage {
         available: !this.busy && !this.failed && this.pageCount > 0 && !this.zoomActive,
         onInterval: (seconds: number): void => this.setAutoPageInterval(seconds),
         onToggle: (): void => this.toggleAutoPage() })
-      ReaderSettingsSectionHeader({ title: $r('app.string.comic_settings_display_group') })
+    } else if (this.settingsCategory === ComicSettingsCategory.Display) {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_show_chapter_bar'), inline: true }) {
         Toggle({ type: ToggleType.Switch, isOn: this.showChapterBar }).selectedColor(AppColor.Brand)
           .enabled(!this.settingsSaving)
@@ -2303,15 +2338,6 @@ export struct ComicReaderPage {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_show_brightness_bar'), inline: true }) {
         Toggle({ type: ToggleType.Switch, isOn: this.showBrightnessBar }).selectedColor(AppColor.Brand)
           .onChange((enabled: boolean): void => { this.setBrightnessBar(enabled); })
-      }
-      ComicAppearanceSettings({ value: this.appearance,
-        onChange: (value: ComicReaderAppearance): void => { this.changeAppearance(value); } }).enabled(!this.settingsSaving)
-      ReaderSettingsSectionHeader({ title: $r('app.string.comic_settings_image_group') })
-      ReaderSettingCard({ compact: true, title: $r('app.string.comic_trim_white_border'), inline: true,
-        description: $r('app.string.comic_trim_white_border_hint') }) {
-        Toggle({ type: ToggleType.Switch, isOn: this.trimWhiteBorder }).selectedColor(AppColor.Brand)
-          .id('comic-trim-white-border').enabled(!this.settingsSaving)
-          .onChange((enabled: boolean): void => { this.setTrimWhiteBorder(enabled); })
       }
       ReaderSettingCard({ compact: true, title: $r('app.string.comic_image_preload_title'), inline: true,
         description: $r('app.string.comic_image_preload_hint') }) {
@@ -2322,6 +2348,7 @@ export struct ComicReaderPage {
           onSelect: (index: number): void => { this.setImagePreloadCount([0, 2, 5, 10, 20][index]); }
         }).enabled(!this.settingsSaving)
       }
+    } else {
       ReaderSettingCard({ compact: true, title: $r('app.string.comic_ai_sr'), inline: true, showVip: MembershipState.featureEnabled,
         description: $r('app.string.comic_ai_sr_hint') }) {
         Toggle({ type: ToggleType.Switch, isOn: this.superResolution && this.membership.hasAccess })
@@ -2347,7 +2374,7 @@ export struct ComicReaderPage {
           Button($r('app.string.common_cancel')).onClick((): void => { this.translationIntent++; })
         }.width('100%')
       }
-      ReaderSettingCard({ compact: true, title: $r('app.string.comic_translation_engine'), inline: true }) {
+      ReaderSettingCard({ compact: true, title: $r('app.string.comic_translation_engine') }) {
         ImmersiveOptionTabs({ labels: [$r('app.string.comic_translation_ja_zh'), $r('app.string.comic_translation_ko_zh'),
           $r('app.string.comic_translation_en_zh'), $r('app.string.comic_translation_zh_en')],
           selected: ['ja-zh', 'ko-zh', 'en-zh', 'zh-en'].indexOf(this.translationDirection),
@@ -2356,9 +2383,13 @@ export struct ComicReaderPage {
             if (direction) this.setTranslationDirection(direction);
           } }).id('comic-translation-direction').enabled(!this.settingsSaving && this.membership.hasAccess)
       }
-    }.width('100%').padding({ left: 10, right: 10, bottom: 10 })
-    }.width('100%').layoutWeight(1).scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
-    }.width('100%').height('100%')
+    }
+  }
+
+  @Builder
+  appearanceSection(section: string) {
+    ComicAppearanceSettings({ section: section, value: this.appearance,
+      onChange: (value: ComicReaderAppearance): void => { this.changeAppearance(value); } }).enabled(!this.settingsSaving)
   }
 
 }

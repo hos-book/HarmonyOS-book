@@ -877,6 +877,7 @@ export struct RuleSourcePage {
       await LocalRuleSourceRepository.deleteBatch(urls);
       LocalRuleHttpClient.clearCookieCacheBatch(urls);
       SourceDataService.invalidateLocalSources();
+      await LocalRuleSourceImportService.invalidateCatalogs(new Set<string>(urls));
       await this.loadSources(false);
       this.finishBatchEdit();
       this.showToast($r('app.string.rule_source_batch_delete_success'));
@@ -1223,6 +1224,7 @@ export struct RuleSourcePage {
       if (deleted) {
         await LocalRuleHttpClient.clearCookies(source.bookSourceUrl);
         SourceDataService.invalidateLocalSources(source.bookSourceUrl);
+        await LocalRuleSourceImportService.invalidateCatalogs(new Set<string>([source.bookSourceUrl]));
         await this.loadSources(false);
         this.showToast($r('app.string.rule_source_delete_success'));
       } else {
@@ -1285,6 +1287,7 @@ export struct RuleSourcePage {
         await LocalRuleSourceRepository.setEnabledBatch(urls, false);
       if (remove) {
         LocalRuleHttpClient.clearCookieCacheBatch(urls);
+        await LocalRuleSourceImportService.invalidateCatalogs(new Set<string>(urls));
         this.testFailures = this.testFailures.filter((source: LocalRuleSource) => !urls.includes(source.bookSourceUrl));
         this.failureDataSource.setSources(this.testFailures);
       }

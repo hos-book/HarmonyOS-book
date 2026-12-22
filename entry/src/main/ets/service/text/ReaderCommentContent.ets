@@ -29,6 +29,7 @@ export class ReaderCommentContent {
     let token = '\uE100JT_COMMENT';
     while (rich.includes(token)) token += '_';
     const comments: ReaderParagraphComment[] = [];
+    let chapter: ReaderParagraphComment | undefined = undefined;
     const pieces: string[] = [];
     let cursor = 0;
     while (cursor < rich.length) {
@@ -36,7 +37,15 @@ export class ReaderCommentContent {
       if (bounds.length < 2) { pieces.push(rich.substring(cursor)); break; }
       pieces.push(rich.substring(cursor, bounds[0]));
       const action = ReaderActionMarker.parse(rich.substring(bounds[0], bounds[1]));
-      if (action && ReaderCommentContent.isParagraph(action.label, action.title)) {
+      if (action && /本章说|章评/.test(action.title + ' ' + action.label)) {
+        chapter = new ReaderParagraphComment();
+        chapter.offset = result.content.length;
+        chapter.label = action.label;
+        chapter.title = action.title;
+        chapter.url = action.url;
+        chapter.chapterCount = action.count;
+        chapter.preview = action.hots[0]?.text || (action.preview === action.count ? '' : action.preview);
+      } else if (action && ReaderCommentContent.isParagraph(action.label, action.title)) {
         const comment = new ReaderParagraphComment();
         comment.label = action.label;
         comment.title = action.title;
@@ -80,6 +89,7 @@ export class ReaderCommentContent {
         result.comments.push(comment);
       }
     }
+    if (chapter) result.comments.unshift(chapter);
     return result;
   }
 
@@ -103,6 +113,7 @@ export class ReaderCommentContent {
       comment.label = item.label;
       comment.title = item.title;
       comment.url = item.url;
+      comment.messages = item.messages;
       output.push(comment);
     }
     return output;

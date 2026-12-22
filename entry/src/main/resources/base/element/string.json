@@ -1,5 +1,24 @@
 {
   "string": [
+    { "name": "reader_category_theme", "value": "主题" },
+    { "name": "reader_category_font", "value": "字体" },
+    { "name": "reader_category_layout", "value": "排版" },
+    { "name": "reader_panel_settings", "value": "阅读设置" },
+    { "name": "reader_category_margin", "value": "边距" },
+    { "name": "reader_category_heading", "value": "标题" },
+    { "name": "reader_category_header", "value": "页眉" },
+    { "name": "reader_category_footer", "value": "页脚" },
+    { "name": "reader_category_controls", "value": "操控" },
+    { "name": "reader_category_auto", "value": "自动" },
+    { "name": "reader_category_info", "value": "信息" },
+    { "name": "reader_category_assist", "value": "辅助" },
+    { "name": "reader_category_turn", "value": "翻页" },
+    { "name": "reader_category_display", "value": "显示" },
+    { "name": "reader_category_reading", "value": "阅读" },
+    { "name": "reader_category_image", "value": "画面" },
+    { "name": "reader_category_crop", "value": "裁剪" },
+    { "name": "reader_category_look", "value": "外观" },
+    { "name": "reader_category_smart", "value": "智能" },
     {
       "name": "common_ok",
       "value": "确定"
@@ -815,6 +834,10 @@
     {
       "name": "session_retention",
       "value": "每次阅听汇成一条足迹，跨章连续记录。历史根据最近保留的 2000 条章节明细整理；意外退出以最后记录为准。"
+    },
+    {
+      "name": "reader_align_text_bottom",
+      "value": "文字底部对齐"
     },
     {
       "name": "reader_paragraph_spacing",
@@ -9925,8 +9948,124 @@
       "value": "请完成词元配置后启用角色识别"
     },
     {
+      "name": "jtp_host",
+      "value": "启用后可向 %1$s 发送查询与阅读上下文"
+    },
+    {
+      "name": "jtp_storage",
+      "value": "使用插件私有存储"
+    },
+    {
+      "name": "jtp_play",
+      "value": "播放"
+    },
+    {
+      "name": "jtp_pause",
+      "value": "暂停"
+    },
+    {
+      "name": "jtp_discussion",
+      "value": "本章讨论 · %1$d"
+    },
+    {
+      "name": "jtp_expand",
+      "value": "全屏"
+    },
+    {
+      "name": "jtp_shrink",
+      "value": "退出全屏"
+    },
+    {
+      "name": "jtp_rotate",
+      "value": "旋转"
+    },
+    {
+      "name": "jtp_default_line",
+      "value": "默认线路"
+    },
+    {
+      "name": "jtp_lyrics",
+      "value": "歌词"
+    },
+    {
+      "name": "jtp_subtitles",
+      "value": "字幕"
+    },
+    {
+      "name": "jtp_import_source",
+      "value": "导入书源"
+    },
+    {
+      "name": "jtp_recent",
+      "value": "播放历史"
+    },
+    {
+      "name": "jtp_episodes",
+      "value": "返回片单"
+    },
+    {
+      "name": "jtp_version",
+      "value": "版本 %1$s"
+    },
+    {
+      "name": "jtp_info",
+      "value": "插件说明"
+    },
+    {
+      "name": "jtp_features",
+      "value": "插件功能"
+    },
+    {
+      "name": "jtp_account",
+      "value": "账号"
+    },
+    {
+      "name": "jtp_remove_batch",
+      "value": "确认删除所选的 %1$d 个插件及其已安装组件？"
+    },
+    {
+      "name": "jtp_title",
+      "value": "开放插件"
+    },
+    {
+      "name": "jtp_ranking",
+      "value": "榜单"
+    },
+    {
+      "name": "jtp_paragraph",
+      "value": "段评"
+    },
+    {
+      "name": "jtp_chapter",
+      "value": "章评"
+    },
+    {
+      "name": "jtp_books",
+      "value": "书源"
+    },
+    {
+      "name": "jtp_music",
+      "value": "音乐"
+    },
+    {
+      "name": "jtp_video",
+      "value": "视频"
+    },
+    {
+      "name": "jtp_search",
+      "value": "搜索插件内容"
+    },
+    {
+      "name": "jtp_empty",
+      "value": "暂无内容"
+    },
+    {
+      "name": "jtp_remove",
+      "value": "删除插件"
+    },
+    {
       "name": "plugin_management",
-      "value": "模型管理"
+      "value": "插件中心"
     },
     {
       "name": "comic_plugin_description",

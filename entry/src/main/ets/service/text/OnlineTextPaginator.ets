@@ -5,7 +5,7 @@ import { ReaderDialogueRules } from '../../model/ReaderDialogueRules';
 import { LocalTextImage } from './LocalTextImage';
 import { DiagnosticLogService } from '../DiagnosticLogService';
 import { transformText, indentReaderText, readerPageEnds, readerScrollOffsets, readerFlow,
-  readerHeadingEnd, readerPageLayout } from 'libhsda_core.so';
+  readerHeadingEnd, readerPageLayout, readerBottomAlignment } from 'libhsda_core.so';
 
 export class OnlineTextPaintState {
   color: string = '';
@@ -13,6 +13,7 @@ export class OnlineTextPaintState {
 }
 
 export class OnlineTextPage {
+  hasDiscussion: boolean = false;
   isHeading: boolean = false;
   headingTop: number = 0;
   headingColor: string = '';
@@ -37,7 +38,7 @@ export class OnlineTextPage {
   imageUrl: string = '';
   imageWidth: number = 0;
   firstLine: number = 0;
-  // Each native line keeps its geometry; only paragraph boundaries add a vertical translation.
+  // 绘制、选区和段评共用段距及底部对齐产生的行偏移。
   lineShifts: number[] = [];
   commentLineExtra: number[] = [];
   trailingSpacing: number = 0;
@@ -227,6 +228,37 @@ export class OnlineTextPaginator {
 
   static invalidateLayouts(): void { OnlineTextPaginator.layouts = []; }
 
+  /** 分栏组合前按单栏实测高度对齐，章末与图片收尾的页面保留自然排版。 */
+  static alignBottom(pages: OnlineTextPage[], heightPx: number): void {
+    const rows: number[] = [];
+    const blocks: OnlineTextPage[] = [];
+    for (let index = 0; index < pages.length - 1; index++) {
+      const page = pages[index];
+      const parts = page.parts.length > 0 ? page.parts : [page];
+      if (parts[parts.length - 1].imageUrl.length > 0) continue;
+      for (const part of parts) {
+        if (part.isHeading || part.lineShifts.length === 0) continue;
+        rows.push(index, page.layoutHeight, part.lineShifts.length);
+        blocks.push(part);
+      }
+    }
+    if (blocks.length === 0) return;
+    const plan = new Float64Array(readerBottomAlignment(new Float64Array(rows), heightPx));
+    for (let i = 0; i < blocks.length; i++) {
+      const part = blocks[i];
+      const page = pages[rows[i * 3]];
+      const before = plan[i * 3];
+      const growth = plan[i * 3 + 1];
+      const step = plan[i * 3 + 2];
+      part.flowSpacing += before;
+      part.layoutHeight += growth;
+      if (part !== page) page.layoutHeight += before + growth;
+      for (let line = 1; line < part.lineShifts.length; line++) {
+        part.lineShifts[line] += line * step;
+      }
+    }
+  }
+
   private static layoutSerial: number = 0;
   private static measuredLines(paragraph: graphicsText.Paragraph): graphicsText.LineMetrics[] {
     const metrics: graphicsText.LineMetrics[] = [];
@@ -248,7 +280,7 @@ export class OnlineTextPaginator {
     headingTitle: string = '', headingSizePx: number = fontSizePx, headingStyle: string = 'plain',
     commentOffsets: number[] = [], commentSizePx: number = 0,
     dialogueQuotePairs: string = ReaderDialogueRules.DEFAULT, headingLayout: ReaderRegionStyle = new ReaderRegionStyle(),
-    continuous: boolean = false): OnlineTextPage[] {
+    continuous: boolean = false, cardHeight: number = 0): OnlineTextPage[] {
     const heading = headingTitle.trim();
     const hiddenPrefix = OnlineTextPaginator.repeatedHeadingEnd(content, heading);
     const images = LocalTextImage.pattern();
@@ -282,13 +314,20 @@ export class OnlineTextPaginator {
       }
       OnlineTextPaginator.appendImageText(pages, content, start, content.length, widthPx, 1,
         fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous);
-      const result = OnlineTextPaginator.composeHeading(content, pages, widthPx, heightPx, heading, headingSizePx, fontFamily, headingStyle, headingLayout);
+      const last = pages[pages.length - 1];
+      if (last?.imageUrl && cardHeight > 0 && last.layoutHeight + cardHeight > heightPx) {
+        const available = Math.max(1, heightPx - cardHeight);
+        last.imageWidth *= available / last.layoutHeight;
+        last.layoutHeight = available;
+      }
+      const result = OnlineTextPaginator.composeHeading(content, pages, widthPx, heightPx, heading, headingSizePx, fontFamily, headingStyle, headingLayout, cardHeight);
       // 纯图片页在阅读视口内居中，图文混排仍按原顺序自然流动。
       if (heightPx > 1) {
         for (const item of result) {
           const images = item.parts.filter((part: OnlineTextPage): boolean => part.imageUrl.length > 0);
           if (images.length === 1 && item.parts.every((part: OnlineTextPage): boolean => part.isHeading || part.imageUrl.length > 0)) {
-            const extra = Math.max(0, (heightPx - item.layoutHeight) / 2);
+            const reserve = item === result[result.length - 1] ? cardHeight : 0;
+            const extra = Math.max(0, (heightPx - reserve - item.layoutHeight) / 2);
             images[0].flowSpacing += extra;
             item.layoutHeight += extra;
           }
@@ -312,7 +351,7 @@ export class OnlineTextPaginator {
     const nativeStart = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const sourceOffsets = continuous ? displayed.scrollOffsets(layout.lines) : undefined;
     const pages = continuous ? displayed.scrollParagraphs() :
-      OnlineTextPaginator.paginateMeasuredLines(displayed.text, layout.lines, heightPx, occupied);
+      OnlineTextPaginator.paginateMeasuredLines(displayed.text, layout.lines, heightPx, occupied, cardHeight);
     const splitMs = nativeStart ? Date.now() - nativeStart : 0;
     if (layout.dialogueQuotePairs !== dialogueQuotePairs) {
       layout.dialogueRanges = ReaderDialogueHighlighter.ranges(displayed.text, dialogueQuotePairs);
@@ -348,7 +387,7 @@ export class OnlineTextPaginator {
     }
     if (!heading) return pages;
     const parts = headings.concat(pages);
-    return heightPx <= 1 ? parts : OnlineTextPaginator.flowParts(content, parts, widthPx, heightPx);
+    return heightPx <= 1 ? parts : OnlineTextPaginator.flowParts(content, parts, widthPx, heightPx, cardHeight);
   }
 
   /** 只隐藏章首完整匹配的标题；空白、全半角冒号和拆行不影响匹配，原文坐标保持不变。 */
@@ -358,7 +397,7 @@ export class OnlineTextPaginator {
 
   /** 标题只占布局空间，不进入正文、朗读或书签的字符坐标。 */
   private static composeHeading(content: string, parts: OnlineTextPage[], width: number, height: number,
-    title: string, size: number, family: string, style: string, layout: ReaderRegionStyle): OnlineTextPage[] {
+    title: string, size: number, family: string, style: string, layout: ReaderRegionStyle, cardHeight: number = 0): OnlineTextPage[] {
     const headings: OnlineTextPage[] = [];
     if (title.length > 0) {
       const fontSize = Number.isFinite(size) ? Math.max(1, size) : 26;
@@ -404,7 +443,7 @@ export class OnlineTextPaginator {
       }
     }
     const all = headings.concat(parts);
-    return height <= 1 ? all : OnlineTextPaginator.flowParts(content, all, width, height);
+    return height <= 1 ? all : OnlineTextPaginator.flowParts(content, all, width, height, cardHeight);
   }
 
   private static appendImageText(pages: OnlineTextPage[], content: string, start: number, end: number,
@@ -431,7 +470,7 @@ export class OnlineTextPaginator {
   }
 
   /** 以正文行和完整插图为单位装页；剩余空间不足才换页，不放大小图。 */
-  private static flowParts(content: string, parts: OnlineTextPage[], width: number, height: number): OnlineTextPage[] {
+  private static flowParts(content: string, parts: OnlineTextPage[], width: number, height: number, cardHeight: number): OnlineTextPage[] {
     const pages: OnlineTextPage[] = [];
     let page = OnlineTextPage.of(content, 0, 0);
     const geometry = new Float64Array(parts.length * 3);
@@ -440,7 +479,13 @@ export class OnlineTextPaginator {
       geometry[i * 3 + 1] = parts[i].layoutHeight;
       geometry[i * 3 + 2] = parts[i].trailingSpacing;
     }
-    const plan = new Float64Array(readerFlow(geometry, height));
+    let tailStart = parts.length - 1;
+    if (cardHeight > 0 && tailStart > 0 && parts[tailStart].paragraph !== null) {
+      const start = content.lastIndexOf('\n', parts[tailStart].startOffset - 1) + 1;
+      while (tailStart > 0 && parts[tailStart - 1].paragraph === parts[tailStart].paragraph &&
+        parts[tailStart - 1].startOffset >= start) tailStart--;
+    }
+    const plan = new Float64Array(readerFlow(geometry, height, Math.max(0, tailStart), cardHeight));
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       if (plan[i * 3] === 1) {
@@ -582,8 +627,9 @@ export class OnlineTextPaginator {
   }
 
   private static paginateMeasuredLines(content: string, lines: Float64Array,
-    heightPx: number, headingHeight: number): OnlineTextPage[] {
-    const ends = new Uint32Array(readerPageEnds(lines, content.length, heightPx, headingHeight));
+    heightPx: number, headingHeight: number, cardHeight: number): OnlineTextPage[] {
+    const tailOffset = cardHeight > 0 ? content.lastIndexOf('\n') + 1 : content.length;
+    const ends = new Uint32Array(readerPageEnds(lines, content.length, heightPx, headingHeight, tailOffset, cardHeight));
     const pages: OnlineTextPage[] = [];
     let start = 0;
     for (let i = 0; i < ends.length; i++) {

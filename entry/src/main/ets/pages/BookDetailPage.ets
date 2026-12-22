@@ -531,6 +531,10 @@ export struct BookDetailPage {
         await this.loadTextBook(b);
         return;
       }
+      if (!this.needsAudioTocLoad(b) && !(await BookSourceService.isAudioTocCurrent(b))) {
+        b.tocComplete = false;
+        b.variables = {};
+      }
       // 独立 KV 为权威:贴回跳过头尾,详情页起播也带上正确 skip(否则会用无 skip 对象喂 AudioService)
       await PreferenceService.applySkipConfig(b);
       if (!this.detailActive) return;
@@ -633,10 +637,8 @@ export struct BookDetailPage {
         result = this.copyBookForRender(stored);
         result.chapters = await DataService.getChaptersForBook(fallback.id);
         result.tocComplete = true;
-      } else if (fallback.contentType === 'text' || fallback.contentType === 'comic') {
-        result = await BookSourceService.loadTextBook(this.copyBookForRender(fallback));
       } else {
-        result = await BookSourceService.loadAudioBook(this.copyBookForRender(fallback), (_partial: Book): void => {});
+        result = await BookSourceService.refreshCatalog(this.copyBookForRender(fallback));
       }
       if (result.chapters.length === 0 || result.tocComplete === false) {
         throw new Error('Refreshed catalog is empty or incomplete');
@@ -780,7 +782,9 @@ export struct BookDetailPage {
       await BookSourceService.loadAudioBook(book, (loaded: Book): void => {
         if (!this.detailActive || generation !== this.tocGeneration) return;
         const display = this.copyBookForRender(loaded);
-        if (fallback.chapters.length > display.chapters.length) display.chapters = fallback.chapters.slice();
+        if (loaded.tocComplete === false && fallback.chapters.length > display.chapters.length) {
+          display.chapters = fallback.chapters.slice();
+        }
         this.book = display;
         this.loadingToc = loaded.tocComplete === false;
         if (!firstShown && loaded.chapters.length > 0) {

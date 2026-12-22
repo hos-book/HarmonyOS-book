@@ -1,5 +1,22 @@
 {
   "string": [
+    { "name": "jt_collapse", "value": "Collapse replies" },
+    { "name": "jt_replies", "value": "Show replies" },
+    { "name": "jt_more", "value": "Load more" },
+    { "name": "jt_settings", "value": "Plugin settings" },
+    { "name": "jt_discover", "value": "Discover" },
+    { "name": "jt_shelf", "value": "Choose from shelf" },
+    { "name": "jt_online", "value": "WeRead · Signed in" },
+    { "name": "jt_offline", "value": "WeRead · Signed out" },
+    { "name": "jt_logout", "value": "Sign out" },
+    { "name": "jt_renew", "value": "Refresh QR code" },
+    { "name": "jt_scan", "value": "Scan to sign in" },
+    { "name": "jt_expired", "value": "QR code expired. Refresh to continue." },
+    { "name": "jt_code", "value": "Enter the code and press Return" },
+    { "name": "jt_confirm", "value": "Scan and confirm sign-in on your phone" },
+    { "name": "reader_comment_all", "value": "View all" },
+    { "name": "reader_comment_source", "value": "Book source" },
+    { "name": "reader_comment_plugin", "value": "Plugin" },
     {
       "name": "reader_comment_title",
       "value": "Paragraph comments"

@@ -112,12 +112,19 @@ pub unsafe extern "C" fn hsda_reader_heading_end(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn hsda_reader_bottom_alignment(
+    parts: *const f64, parts_len: usize, height: f64,
+) -> Buffer<f64> {
+    Buffer::from_vec(reader::bottom_alignment(borrowed(parts, parts_len), height))
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn hsda_reader_flow(
     parts: *const f64, parts_len: usize,
-    height: f64,
+    height: f64, tail_start: u32, card: f64,
 ) -> Buffer<f64> {
     let parts = borrowed(parts, parts_len);
-    Buffer::from_vec(reader::flow(parts, height))
+    Buffer::from_vec(reader::flow(parts, height, tail_start as usize, card))
 }
 
 #[no_mangle]

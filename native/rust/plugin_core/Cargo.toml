@@ -1,0 +1,8 @@
+[package]
+name = "hsda_plugin_core"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+json = "=0.12.4"

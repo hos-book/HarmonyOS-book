@@ -8,6 +8,7 @@ license = "GPL-3.0-only"
 crate-type = ["staticlib"]
 
 [dependencies]
+hsda_plugin_core = { path = "../plugin_core" }
 hsda_text_core = { path = "../text_core" }
 hsda_ebook_core = { path = "../ebook_core" }
 hsda_ranking_core = { path = "../ranking_core" }

@@ -8,9 +8,10 @@ export const CLEANUP_PLUGIN: string = 'comic-cleanup';
 export const SUBTITLE_PLUGIN: string = 'audio-subtitle-v1';
 export const COLOR_PLUGIN: string = 'comic-color-v1';
 
-export type PluginKind = 'reading' | 'ranking' | 'bridge' | 'voices' | 'cleanup' | 'model';
+export type PluginKind = 'reading' | 'ranking' | 'bridge' | 'voices' | 'cleanup' | 'model' | 'open';
 
 export class PluginManifest {
+  script: string = '';
   format: number = 0;
   id: string = '';
   name: string = '';

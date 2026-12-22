@@ -8,6 +8,7 @@ export struct ReaderRegionStyleEditor {
   @Param title: ResourceStr = '';
   @Param groupId: string = '';
   @Param framed: boolean = true;
+  @Param footer: boolean = false;
   @Param showTitle: boolean = true;
   @Param value: ReaderRegionStyle = new ReaderRegionStyle();
   @Event onChange: (value: ReaderRegionStyle) => void = () => {};
@@ -17,10 +18,10 @@ export struct ReaderRegionStyleEditor {
   aboutToAppear(): void { this.syncValue(); }
 
   @Monitor('value')
-  syncValue(): void { this.draft = ReaderRegionStyle.normalize(this.value); }
+  syncValue(): void { this.draft = ReaderRegionStyle.normalize(this.value, this.footer); }
 
   private change(amount: number, commit: boolean): void {
-    const next = ReaderRegionStyle.normalize(this.draft);
+    const next = ReaderRegionStyle.normalize(this.draft, this.footer);
     if (this.edge === 0) next.top = amount;
     if (this.edge === 1) next.bottom = amount;
     if (this.edge === 2) next.left = amount;
@@ -56,11 +57,13 @@ export struct ReaderRegionStyleEditor {
           onSelect: (index: number): void => { this.edge = index; } }).layoutWeight(1)
       }.width('100%')
       ReaderMarginSlider({ label: this.edgeLabel, value: this.edgeValue, idPrefix: this.groupId,
+        min: this.footer && this.edge === 1 ? -ReaderRegionStyle.FOOTER_LIMIT : 0,
+        max: this.footer && this.edge === 1 ? ReaderRegionStyle.FOOTER_LIMIT : 64,
         onChange: (value: number, commit: boolean): void => this.change(value, commit) })
       TextInput({ text: this.value.color, placeholder: $r('app.string.reader_region_color_hint') })
         .maxLength(7).onChange((color: string): void => {
           if (color === '' || /^#[0-9a-fA-F]{6}$/.test(color)) {
-            const next = ReaderRegionStyle.normalize(this.value);
+            const next = ReaderRegionStyle.normalize(this.value, this.footer);
             next.color = color;
             this.onChange(next);
           }

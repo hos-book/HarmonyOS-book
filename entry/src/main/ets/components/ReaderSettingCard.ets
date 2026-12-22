@@ -1,4 +1,4 @@
-import { AppFont, AppRadius, AppSpace } from '../theme/Theme';
+import { AppFont, AppColor, AppSpace } from '../theme/Theme';
 import { VipFeatureBadge } from './VipFeatureBadge';
 import { SettingsHintButton } from './SettingsHintButton';
 
@@ -51,11 +51,9 @@ export struct ReaderSettingCard {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
-    .padding({ left: AppSpace.Md, right: AppSpace.Md,
-      top: this.compact ? 8 : AppSpace.Md, bottom: this.compact ? 8 : AppSpace.Md })
-    .borderRadius(AppRadius.Lg)
-    .backgroundColor($r('app.color.reader_setting_card_background'))
-    .border({ width: 1, color: $r('app.color.reader_setting_card_border') })
+    .padding({ left: 4, right: 4, top: 10, bottom: 10 })
+    .borderWidth({ bottom: 0.5 })
+    .borderColor(AppColor.GlassSheetStroke)
   }
 }
 

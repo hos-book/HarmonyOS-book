@@ -45,6 +45,13 @@ export struct ReaderAutoPageSettings {
         SettingsHintButton({
           title: this.scrolling ? $r('app.string.reader_auto_scroll_title') : $r('app.string.reader_auto_page_title'),
           message: this.scrolling ? $r('app.string.reader_auto_scroll_hint') : $r('app.string.reader_auto_page_hint') })
+        Blank()
+        Button(this.toggleLabel()).height(36).padding({ left: 10, right: 10 }).fontSize(AppFont.Body)
+          .fontColor(AppColor.OnBrand).backgroundColor(AppColor.Brand)
+          .enabled(this.available || this.running).id('reader-auto-page-start')
+          .onClick((): void => this.onToggle())
+      }.width('100%').alignItems(VerticalAlign.Center)
+      Row({ space: 4 }) {
         Slider({ value: this.draft, min: this.scrolling ? 6 : 3, max: this.scrolling && !this.comic ? 100 : 120,
           step: this.scrolling ? 2 : 1 })
           .attributeModifier(new SliderGestureModifier(this.scrolling ? 6 : 3, this.scrolling && !this.comic ? 100 : 120))
@@ -61,10 +68,6 @@ export struct ReaderAutoPageSettings {
           })
         Text(this.scrolling ? `${this.draft}` : $r('app.string.reader_auto_page_seconds_short', this.draft))
           .fontSize(AppFont.Caption).fontColor($r('sys.color.font_primary')).width(38).textAlign(TextAlign.End)
-        Button(this.toggleLabel()).height(36).padding({ left: 10, right: 10 }).fontSize(AppFont.Body)
-          .fontColor(AppColor.OnBrand).backgroundColor(AppColor.Brand)
-          .enabled(this.available || this.running).id('reader-auto-page-start')
-          .onClick((): void => this.onToggle())
       }.width('100%').alignItems(VerticalAlign.Center)
     }
   }

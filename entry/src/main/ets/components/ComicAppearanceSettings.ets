@@ -7,6 +7,7 @@ import { SettingsHintButton } from './SettingsHintButton';
 
 @ComponentV2
 export struct ComicAppearanceSettings {
+  @Require @Param section: string;
   @Param value: ComicReaderAppearance = new ComicReaderAppearance();
   @Event onChange: (value: ComicReaderAppearance) => void = () => {};
   @Local cropEdge: number = 0;
@@ -54,41 +55,43 @@ export struct ComicAppearanceSettings {
 
   build() {
     Column({ space: 6 }) {
-      ReaderSettingCard({ compact: true, inline: true, title: $r('app.string.comic_split_title'),
-        description: $r('app.string.comic_split_hint') }) {
-        ImmersiveOptionTabs({ labels: [$r('app.string.comic_split_off'), $r('app.string.comic_split_ltr'),
-          $r('app.string.comic_split_rtl')], selected: this.draft.split,
-          onSelect: (index: number): void => this.update('split', index) })
-          .id('comic-split-mode')
-      }
-      ReaderSettingCard({ compact: true, showTitle: false }) {
-        Column({ space: 4 }) {
-          Row({ space: 8 }) {
+      if (this.section === 'split') {
+        ReaderSettingCard({ compact: true, inline: true, title: $r('app.string.comic_split_title'),
+          description: $r('app.string.comic_split_hint') }) {
+          ImmersiveOptionTabs({ labels: [$r('app.string.comic_split_off'), $r('app.string.comic_split_ltr'),
+            $r('app.string.comic_split_rtl')], selected: this.draft.split,
+            onSelect: (index: number): void => this.update('split', index) })
+            .id('comic-split-mode')
+        }
+      } else if (this.section === 'crop') {
+        ReaderSettingCard({ compact: true, showTitle: false }) {
+          Column({ space: 4 }) {
             Row({ space: 2 }) {
               Text($r('app.string.comic_custom_crop')).fontSize(AppFont.Body)
                 .fontColor($r('sys.color.font_primary'))
               SettingsHintButton({ title: $r('app.string.comic_custom_crop'),
                 message: $r('app.string.comic_custom_crop_hint') })
-            }
+            }.width('100%')
             ReaderEdgeTabs({ selected: this.cropEdge, groupId: 'comic-crop-edge',
-              onSelect: (index: number): void => { this.cropEdge = index; } }).layoutWeight(1)
+              onSelect: (index: number): void => { this.cropEdge = index; } }).width('100%')
+            ReaderMarginSlider({ label: this.cropLabel, value: this.cropValue, max: 25, unit: '%',
+              idPrefix: 'comic-crop-percent',
+              onChange: (amount: number, commit: boolean): void => this.changeCrop(amount, commit) })
           }.width('100%')
-          ReaderMarginSlider({ label: this.cropLabel, value: this.cropValue, max: 25, unit: '%',
-            idPrefix: 'comic-crop-percent',
-            onChange: (amount: number, commit: boolean): void => this.changeCrop(amount, commit) })
-        }.width('100%')
-      }
-      ReaderSettingCard({ compact: true, inline: true, title: $r('app.string.comic_background_light') }) {
-        ImmersiveOptionTabs({ labels: [$r('app.string.comic_background_black'), $r('app.string.comic_background_plain'),
-          $r('app.string.comic_background_kraft'), $r('app.string.comic_background_green')], selected: this.draft.lightBackground,
-          onSelect: (index: number): void => this.update('light', index) })
-          .id('comic-background-light')
-      }
-      ReaderSettingCard({ compact: true, inline: true, title: $r('app.string.comic_background_dark') }) {
-        ImmersiveOptionTabs({ labels: [$r('app.string.comic_background_black'), $r('app.string.comic_background_plain'),
-          $r('app.string.comic_background_kraft'), $r('app.string.comic_background_green')], selected: this.draft.darkBackground,
-          onSelect: (index: number): void => this.update('dark', index) })
-          .id('comic-background-dark')
+        }
+      } else {
+        ReaderSettingCard({ compact: true, inline: true, title: $r('app.string.comic_background_light') }) {
+          ImmersiveOptionTabs({ labels: [$r('app.string.comic_background_black'), $r('app.string.comic_background_plain'),
+            $r('app.string.comic_background_kraft'), $r('app.string.comic_background_green')], selected: this.draft.lightBackground,
+            onSelect: (index: number): void => this.update('light', index) })
+            .id('comic-background-light')
+        }
+        ReaderSettingCard({ compact: true, inline: true, title: $r('app.string.comic_background_dark') }) {
+          ImmersiveOptionTabs({ labels: [$r('app.string.comic_background_black'), $r('app.string.comic_background_plain'),
+            $r('app.string.comic_background_kraft'), $r('app.string.comic_background_green')], selected: this.draft.darkBackground,
+            onSelect: (index: number): void => this.update('dark', index) })
+            .id('comic-background-dark')
+        }
       }
     }.width('100%')
   }

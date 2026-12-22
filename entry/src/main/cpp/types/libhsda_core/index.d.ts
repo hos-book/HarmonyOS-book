@@ -16,7 +16,8 @@ export const downloadPayload: (data: Uint8Array) => number;
 export const downloadBatchSize: (pending: number, running: number, limit: number) => number;
 export const mobiFilePositions: (html: string, positions: Float64Array, utf8: boolean) => ArrayBuffer;
 export const readerHeadingEnd: (prefix: string, title: string, length: number) => number;
-export const readerFlow: (parts: Float64Array, height: number) => ArrayBuffer;
+export const readerBottomAlignment: (parts: Float64Array, height: number) => ArrayBuffer;
+export const readerFlow: (parts: Float64Array, height: number, tailStart: number, card: number) => ArrayBuffer;
 export const readerPageLayout: (pages: Uint32Array, ranges: Uint32Array, lines: Float64Array, geometry: Float64Array, indents: Uint32Array, displayLen: number, sourceLen: number, stacked: boolean) => ArrayBuffer;
 export const usageTotals: (rows: Float64Array, lifetimeSeconds: Float64Array, today: number, year: number) => ArrayBuffer;
 export const cacheEvictionOrder: (times: Float64Array) => ArrayBuffer;
@@ -49,7 +50,7 @@ export const searchOffsets: (text: string, keyword: string, limit: number) => Ui
 /** Packed Uint32 pairs: batch chapter index, UTF-16 match offset. */
 export const searchBatchOffsets: (texts: string[], keyword: string, limit: number) => ArrayBuffer;
 /** Packed UTF-16 end offsets from system line metrics and the chapter heading height. */
-export const readerPageEnds: (lines: Float64Array, length: number, height: number, heading: number) => ArrayBuffer;
+export const readerPageEnds: (lines: Float64Array, length: number, height: number, heading: number, tailOffset: number, card: number) => ArrayBuffer;
 export const readerScrollOffsets: (lines: Float64Array, indents: Uint32Array) => ArrayBuffer;
 /** Five values per opening tag: start, tag end, name end, element end, generic match. */
 export const sourceDocumentIndex: (html: string) => ArrayBuffer;

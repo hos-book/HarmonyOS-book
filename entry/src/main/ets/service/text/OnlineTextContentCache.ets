@@ -11,7 +11,7 @@ import { ReaderCacheService, ReaderCacheKind, ReaderCacheCleanup } from '../Read
 
 class CachedTextChapter {
   comments: ReaderParagraphComment[] = [];
-  commentsLoaded: boolean = false;
+  readerActionsLoaded: boolean = false;
   version: number = 1;
   key: string = '';
   content: string = '';
@@ -94,7 +94,7 @@ export class OnlineTextContentCache {
         await ReaderCacheService.record([path]);
         const chapter = new ReaderCommentChapter();
         chapter.content = record.content;
-        chapter.commentsLoaded = record.commentsLoaded === true;
+        chapter.commentsLoaded = record.readerActionsLoaded === true;
         chapter.comments = Array.isArray(record.comments) ? record.comments.slice(0, 320).filter(
           (item: ReaderParagraphComment): boolean => item !== null && Number.isInteger(item.offset) &&
             item.offset > 0 && item.offset <= record.content.length && typeof item.url === 'string' &&
@@ -159,7 +159,7 @@ export class OnlineTextContentCache {
     record.key = key;
     record.content = content;
     record.comments = comments;
-    record.commentsLoaded = commentsLoaded;
+    record.readerActionsLoaded = commentsLoaded;
     const bytes = buffer.from(JSON.stringify(record), 'utf-8').buffer;
     if (bytes.byteLength > OnlineTextContentCache.MAX_FILE_BYTES) return Promise.resolve();
     const task = OnlineTextContentCache.writeChain.then(async (): Promise<void> => {

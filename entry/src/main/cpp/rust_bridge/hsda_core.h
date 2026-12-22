@@ -77,8 +77,9 @@ HsdaBuffer<uint32_t> hsda_mobi_file_positions(const uint16_t *html, size_t htmlL
 double hsda_reader_heading_end(const uint16_t *prefix, size_t prefixLen,
     const uint16_t *title, size_t titleLen,
     uint32_t length);
+HsdaBuffer<double> hsda_reader_bottom_alignment(const double *parts, size_t partsLen, double height);
 HsdaBuffer<double> hsda_reader_flow(const double *parts, size_t partsLen,
-    double height);
+    double height, uint32_t tailStart, double card);
 HsdaBuffer<double> hsda_reader_page_layout(const uint32_t *pages, size_t pagesLen,
     const uint32_t *ranges, size_t rangesLen,
     const double *lines, size_t linesLen,
@@ -145,7 +146,7 @@ void hsda_txt_release(void *parser);
 void hsda_txt_sections_free(HsdaBuffer<HsdaTxtSection> sections);
 HsdaReaderDisplay hsda_reader_replace(const uint16_t *raw, size_t len, const HsdaInputText *rules, size_t count);
 HsdaBuffer<uint32_t> hsda_reader_page_ends(const double *lines, size_t count, uint32_t length,
-    double height, double heading);
+    double height, double heading, uint32_t tailOffset, double card);
 HsdaBuffer<uint32_t> hsda_reader_scroll_offsets(const double *lines, size_t count,
     const uint32_t *indents, size_t indentLen);
 HsdaReaderDisplay hsda_reader_indent(const uint16_t *input, size_t length, size_t hiddenPrefix);

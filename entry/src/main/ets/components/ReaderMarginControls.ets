@@ -26,6 +26,7 @@ struct ReaderMarginStepButton {
 export struct ReaderMarginSlider {
   @Param label: Resource = $r('app.string.reader_margin_top');
   @Param value: number = 16;
+  @Param min: number = 0;
   @Param max: number = 64;
   @Param unit: string = '';
   @Param idPrefix: string = 'reader-margin';
@@ -34,11 +35,11 @@ export struct ReaderMarginSlider {
 
   aboutToAppear(): void { this.syncValue(); }
 
-  @Monitor('value', 'max')
+  @Monitor('value', 'min', 'max')
   syncValue(): void { this.current = this.clamp(this.value); }
 
   private clamp(value: number): number {
-    return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(this.max, value))) : 0;
+    return Number.isFinite(value) ? Math.round(Math.max(this.min, Math.min(this.max, value))) : 0;
   }
 
   private update(value: number, commit: boolean): void {
@@ -47,21 +48,25 @@ export struct ReaderMarginSlider {
   }
 
   build() {
-    Row({ space: AppSpace.Sm }) {
-      Text(this.label).fontSize(AppFont.Caption).width(36).fontColor($r('sys.color.font_primary'))
-      ReaderMarginStepButton({ decrease: true, canStep: this.current > 0, idPrefix: this.idPrefix,
-        onStep: (): void => this.update(this.current - 1, true) })
-      Slider({ value: this.current, min: 0, max: this.max, step: 1 })
-        .attributeModifier(new SliderGestureModifier(0, this.max))
-        .layoutWeight(1).selectedColor(AppColor.Brand)
-        .accessibilityText(this.label).id(this.idPrefix)
-        .onChange((next: number, mode: SliderChangeMode): void => {
-          this.update(next, mode === SliderChangeMode.End || mode === SliderChangeMode.Click);
-        })
-      ReaderMarginStepButton({ canStep: this.current < this.max, idPrefix: this.idPrefix,
-        onStep: (): void => this.update(this.current + 1, true) })
-      Text(`${this.current}${this.unit}`).width(40).fontColor($r('sys.color.font_primary')).fontSize(AppFont.Caption)
-        .textAlign(TextAlign.End).id(`${this.idPrefix}-value`)
+    Column({ space: 4 }) {
+      Row() {
+        Text(this.label).fontSize(AppFont.Body).layoutWeight(1).fontColor($r('sys.color.font_primary'))
+        Text(`${this.current}${this.unit}`).fontColor(AppColor.Brand).fontSize(AppFont.Body)
+          .fontWeight(FontWeight.Medium).id(`${this.idPrefix}-value`)
+      }.width('100%')
+      Row({ space: AppSpace.Sm }) {
+        ReaderMarginStepButton({ decrease: true, canStep: this.current > this.min, idPrefix: this.idPrefix,
+          onStep: (): void => this.update(this.current - 1, true) })
+        Slider({ value: this.current, min: this.min, max: this.max, step: 1 })
+          .attributeModifier(new SliderGestureModifier(this.min, this.max))
+          .layoutWeight(1).selectedColor(AppColor.Brand)
+          .accessibilityText(this.label).id(this.idPrefix)
+          .onChange((next: number, mode: SliderChangeMode): void => {
+            this.update(next, mode === SliderChangeMode.End || mode === SliderChangeMode.Click);
+          })
+        ReaderMarginStepButton({ canStep: this.current < this.max, idPrefix: this.idPrefix,
+          onStep: (): void => this.update(this.current + 1, true) })
+      }.width('100%')
     }.width('100%')
   }
 }

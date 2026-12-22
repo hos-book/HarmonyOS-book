@@ -78,6 +78,25 @@ export class BookSourceService {
     return JSON.stringify(['light-source-toc-v1', source.rawSourceJson, source.variable]);
   }
 
+  static async isAudioTocCurrent(book: Book): Promise<boolean> {
+    if (book.id.startsWith('import_') || book.sourceUrl.startsWith(CloudDriveService.scheme) ||
+      !book.bookUrl || !book.sourceUrl) return true;
+    const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    return source === undefined || book.variables?.['__audioTocDefinition'] === BookSourceService.audioTocDefinition(source);
+  }
+
+  static async refreshCatalog(book: Book): Promise<Book> {
+    const text = book.contentType === 'text' || book.contentType === 'comic';
+    const loads = text ? BookSourceService.textLoads : BookSourceService.audioLoads;
+    const active = loads.get(book.id);
+    if (active) {
+      active.invalidated = true;
+      loads.delete(book.id);
+    }
+    if (text) return BookSourceService.loadTextBook(book);
+    return BookSourceService.loadAudioBook(book, (_partial: Book): void => {});
+  }
+
   /** Reimported rules must use fresh chapter requests while retaining saved chapter identities. */
   static async prepareAudioChapter(source: BookSource, book: Book, chapter: Chapter,
     request?: LightSourceRequest): Promise<void> {
@@ -288,6 +307,7 @@ export class BookSourceService {
     await BookSourceService.getBookToc(source, tocUrl, book.variables, book.title, append);
     if (task.invalidated) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_010')));
     if (book.chapters.length === 0) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_014')));
+    book.chapterCount = book.chapters.length;
     book.tocComplete = true;
     book.variables = BookSourceService.copyVariables(book.variables);
     book.variables['__audioTocDefinition'] = BookSourceService.audioTocDefinition(source);

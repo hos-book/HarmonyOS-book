@@ -1,6 +1,9 @@
 import { common, sendableContextManager } from '@kit.AbilityKit';
 import { PluginDefinition, PluginGroup, PluginRegistry } from '../service/PluginRegistry';
+import { RuleSourceImportQueue } from '../service/rulesource/RuleSourceImportQueue';
 import { PluginManager } from '../service/PluginManager';
+import { OpenPack, OpenPluginService } from '../service/OpenPluginService';
+import { AppLocale } from '../utils/AppLocale';
 import { PluginFilePicker, PluginImportItem, PluginPackage } from '../service/PluginFilePicker';
 import { AiModelPackService } from '../service/AiModelPackService';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
@@ -15,9 +18,12 @@ import { WindowUtils } from '../utils/WindowUtils';
 export struct PluginManagementPage {
   @Param navStack: NavPathStack = new NavPathStack();
   @Param profileRoot: boolean = false;
-  @Param importFileUri: string = '';
+  @Local externalImports: RuleSourceImportQueue = RuleSourceImportQueue.plugins;
+  @Local editing: boolean = false;
+  @Local checked: string[] = [];
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local manager: PluginManager = new PluginManager();
+  @Local openPlugins: OpenPluginService = OpenPluginService.instance;
   @Local loading: boolean = true;
   @Local failed: boolean = false;
   @Local operation: 'idle' | 'files' | 'toggle' = 'idle';
@@ -27,9 +33,7 @@ export struct PluginManagementPage {
   @Local current: number = 0;
 
   aboutToAppear(): void {
-    this.load().then((): void => {
-      if (this.importFileUri.length > 0) this.importExternalFile(this.importFileUri);
-    });
+    this.load();
   }
 
   aboutToDisappear(): void { this.manager.close(); }
@@ -83,13 +87,31 @@ export struct PluginManagementPage {
     } finally { this.operation = 'idle'; }
   }
 
+  @Monitor('externalImports.revision', 'operation', 'loading', 'showBundle')
+  private async processImports(): Promise<void> {
+    if (this.loading || this.failed || this.operation !== 'idle' || this.showBundle ||
+      !this.externalImports.hasPending() || !this.externalImports.tryBegin()) return;
+    this.finishEditing();
+    try {
+      while (this.externalImports.hasPending() && !this.showBundle) {
+        const uri = this.externalImports.take();
+        if (uri) await this.importExternalFile(uri);
+      }
+    } finally { this.externalImports.finish(); }
+  }
+
   private async importExternalFile(uri: string): Promise<void> {
     if (this.operation !== 'idle') return;
     this.operation = 'files';
     try {
       const ui = this.ability();
-      const pack = await PluginFilePicker.identify(uri);
-      if (pack) {
+      const items: PluginImportItem[] = [];
+      const pack = await PluginFilePicker.identify(uri, items);
+      if (items.length) {
+        this.items = items;
+        this.selected = items.slice();
+        this.showBundle = true;
+      } else if (pack) {
         await this.manager.install(ui, [pack]);
         this.toast($r('app.string.comic_plugin_imported'));
       }
@@ -129,6 +151,104 @@ export struct PluginManagementPage {
     } catch (_error) {
       this.toast($r('app.string.comic_plugin_operation_error'));
     } finally { this.operation = 'idle'; }
+  }
+
+  private async editOpen(id: string, active: boolean): Promise<void> {
+    if (this.operation !== 'idle') return;
+    this.operation = 'toggle';
+    try {
+      await this.openPlugins.activate(id, active);
+    } catch (_error) { this.toast($r('app.string.comic_plugin_operation_error')); }
+    finally { this.operation = 'idle'; }
+  }
+
+  @Computed
+  get removableIds(): string[] {
+    const ids = this.openPlugins.packs.map((pack: OpenPack): string => 'open:' + pack.id);
+    for (const group of PluginRegistry.groups) {
+      for (const entry of group.entries) {
+        if (this.manager.removable(entry)) ids.push(entry.id);
+      }
+    }
+    return ids;
+  }
+
+  private finishEditing(): void {
+    this.editing = false;
+    this.checked = [];
+  }
+
+  private selectPlugin(id: string): void {
+    this.checked = this.checked.includes(id) ? this.checked.filter((key: string): boolean => key !== id) :
+      this.checked.concat(id);
+  }
+
+  private async removeChecked(ids: string[]): Promise<void> {
+    this.operation = 'files';
+    try {
+      const openIds = ids.filter((id: string): boolean => id.startsWith('open:'))
+        .map((id: string): string => id.slice(5));
+      if (openIds.length) await this.openPlugins.removeMany(openIds);
+      const context = this.ability();
+      for (const id of ids) {
+        if (!id.startsWith('open:')) await this.manager.remove(context, PluginRegistry.resolve(id));
+      }
+    } catch (_error) {
+      this.toast($r('app.string.comic_plugin_operation_error'));
+    } finally {
+      this.finishEditing();
+      this.operation = 'idle';
+    }
+  }
+
+  private confirmRemoval(): void {
+    const ids = this.removableIds.filter((id: string): boolean => this.checked.includes(id));
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.jtp_remove'), message: $r('app.string.jtp_remove_batch', ids.length),
+      primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
+      secondaryButton: { value: $r('app.string.common_delete'), action: (): void => { this.removeChecked(ids); } }
+    });
+  }
+
+  @Builder
+  private selectionRow(id: string, name: ResourceStr): void {
+    Row({ space: AppSpace.Sm }) {
+      Checkbox().select(this.checked.includes(id)).selectedColor(AppColor.Brand)
+        .hitTestBehavior(HitTestMode.None)
+      Text(name).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).layoutWeight(1)
+        .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Md })
+      .enabled(this.removableIds.includes(id)).opacity(this.removableIds.includes(id) ? 1 : 0.4)
+      .onClick((): void => this.selectPlugin(id))
+  }
+
+  private explain(pack: OpenPack): void {
+    const lines = [AppLocale.text($r('app.string.jtp_version'), pack.version)];
+    const hosts = pack.host ? [pack.host] : [];
+    hosts.push(...(pack.commentHosts ?? []));
+    if (hosts.length) lines.push(AppLocale.text($r('app.string.jtp_host'), hosts.join(', ')));
+    if (pack.storage) lines.push(AppLocale.text($r('app.string.jtp_storage')));
+    this.getUIContext().showAlertDialog({
+      title: pack.name, message: lines.join('\n\n'),
+      confirm: { value: $r('app.string.common_ok'), action: (): void => {} }
+    });
+  }
+
+  @Builder
+  private openRow(pack: OpenPack): void {
+    Row({ space: AppSpace.Sm }) {
+      Text(pack.name).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
+        .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+      Button({ type: ButtonType.Circle }) {
+        SymbolGlyph($r('sys.symbol.exclamationmark_circle')).fontSize(18).fontColor([AppTheme.TextSecondary])
+      }.width(36).height(36).backgroundColor(Color.Transparent)
+        .accessibilityText($r('app.string.jtp_info')).onClick((): void => this.explain(pack))
+      Toggle({ type: ToggleType.Switch, isOn: pack.active }).selectedColor(AppColor.Brand)
+        .width(36).height(22).enabled(this.operation === 'idle').accessibilityText(pack.name)
+        .onChange((active: boolean): void => { this.editOpen(pack.id, active); })
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary]).width(28)
+    }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
+      .onClick((): void => { this.navStack.pushPathByName('openPluginDetail', pack.id); })
   }
 
   private sizeLabel(size: number): string {
@@ -188,11 +308,25 @@ export struct PluginManagementPage {
             Button($r('app.string.common_retry')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
               .onClick((): void => { this.load(); })
           } else {
+            if (this.openPlugins.packs.length > 0) {
+              ModelGroup({ title: $r('app.string.jtp_title') }) {
+                ForEach(this.openPlugins.packs, (pack: OpenPack) => {
+                  if (this.editing) {
+                    this.selectionRow('open:' + pack.id, pack.name)
+                  } else {
+                    this.openRow(pack)
+                  }
+                }, (pack: OpenPack): string => JSON.stringify([pack.id, pack.version, String(pack.active), pack.name,
+                  pack.host, pack.commentHosts?.join(','), String(pack.storage), pack.capabilities.join(',')]))
+              }
+            }
             ForEach(PluginRegistry.groups, (group: PluginGroup): void => {
               if (this.manager.hasEntries(group)) {
                 ModelGroup({ title: group.title }) {
                   ForEach(group.entries, (entry: PluginDefinition): void => {
-                    if (this.manager.visible(entry)) {
+                    if (this.editing && this.manager.visible(entry)) {
+                      this.selectionRow(entry.id, entry.title)
+                    } else if (this.manager.visible(entry)) {
                       PluginManagementItem({ entry, manager: this.manager, navStack: this.navStack,
                         blocked: this.operation === 'files', switching: this.operation === 'toggle',
                         onImport: (part: string): void => { this.importFiles(entry, part); },
@@ -204,7 +338,7 @@ export struct PluginManagementPage {
               }
             }, (group: PluginGroup): string => group.id)
           }
-        }.width('100%').constraintSize({ maxWidth: 760 }).enabled(this.operation !== 'toggle')
+        }.width('100%').constraintSize({ maxWidth: 760 }).enabled(this.operation === 'idle')
           .padding({ left: AppSpace.Md, right: AppSpace.Md,
           top: this.headerHeight + AppSpace.Xs, bottom: WindowUtils.getBottomSafeVp() + AppSpace.Md })
       }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
@@ -217,16 +351,35 @@ export struct PluginManagementPage {
             .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
           Text($r('app.string.plugin_management')).fontSize(AppFont.Title).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
             .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.editing) {
+            Button(this.checked.length === this.removableIds.length ? $r('app.string.rule_source_deselect_all') :
+              $r('app.string.rule_source_select_all')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+              .padding({ left: 4, right: 4 })
+              .onClick((): void => { this.checked = this.checked.length === this.removableIds.length ? [] : this.removableIds.slice(); })
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.trash')).fontSize(22).fontColor([$r('sys.color.ohos_id_color_warning')])
+            }.width(40).height(40).backgroundColor(Color.Transparent).accessibilityText($r('app.string.common_delete'))
+              .enabled(this.checked.length > 0).onClick((): void => this.confirmRemoval())
+            Button($r('app.string.common_done')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+              .padding({ left: 4, right: 4 }).onClick((): void => this.finishEditing())
+          } else {
+            Button({ type: ButtonType.Circle }) {
+              SymbolGlyph($r('sys.symbol.square_and_pencil')).fontSize(24).fontColor([AppColor.Brand])
+            }.width(40).height(40).backgroundColor(Color.Transparent).accessibilityText($r('app.string.common_edit'))
+              .enabled(!this.loading && !this.failed && this.removableIds.length > 0)
+              .onClick((): void => { this.editing = true; })
+          }
           Button({ type: ButtonType.Circle }) {
             SymbolGlyph($r('sys.symbol.doc_text_badge_arrow_up')).fontSize(24).fontColor([AppColor.Brand])
           }.width(40).height(40).backgroundColor(Color.Transparent)
+            .visibility(this.editing ? Visibility.None : Visibility.Visible)
             .accessibilityText($r('app.string.reading_plugin_import'))
             .enabled(this.operation !== 'files' && !this.loading && !this.failed)
             .onClick((): void => { this.importFiles(); }).id('model-management-import')
             .bindSheet($$this.showBundle, this.bundleSheet(), {
               height: SheetSize.LARGE, preferType: SheetType.BOTTOM, dragBar: true, showClose: false
             })
-        }.width('100%').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md,
+        }.width('100%').enabled(this.operation === 'idle').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md,
           top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm, bottom: AppSpace.Sm })
       }
       if (this.current > 0) {

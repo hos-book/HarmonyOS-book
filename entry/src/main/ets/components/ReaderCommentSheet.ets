@@ -3,8 +3,9 @@ import { webview } from '@kit.ArkWeb';
 import { util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { Book } from '../model/Book';
-import { ReaderParagraphComment, ReaderCommentMessage, ReaderCommentMessages } from '../model/ReaderComment';
+import { CommentCursor, ReaderParagraphComment, ReaderCommentMessage, ReaderCommentMessages } from '../model/ReaderComment';
 import { BookSourceService } from '../service/BookSourceService';
+import { OpenPluginService } from '../service/OpenPluginService';
 import { LocalRuleReaderActionResult } from '../service/rulesource/LocalRuleRuntimeTypes';
 import { LightSourceRequest } from '../service/rulesource/light/LightSourceRequestPolicy';
 import { LightPersistedCookieRecord, LightSourceCookies } from '../service/rulesource/light/LightSourceCookies';
@@ -13,6 +14,63 @@ import { ReaderCommentWebPolicy } from '../service/text/ReaderCommentWebPolicy';
 import { LightReaderCommentDocument } from '../service/rulesource/light/LightReaderCommentDocument';
 import { ListDataSource } from '../utils/ListDataSource';
 import { AppColor } from '../theme/Theme';
+
+@ComponentV2
+struct CommentThread {
+  @Require @Param root: ReaderCommentMessage;
+  @Local expanded: boolean = false;
+  @Local busy: boolean = false;
+  @Local failed: boolean = false;
+  @Local page: ReaderCommentMessages = new ReaderCommentMessages();
+  @Local limit: number = 0;
+
+  aboutToAppear(): void {
+    this.page.cursors = [new CommentCursor(this.root.plugin ?? '', this.root.thread ?? '')];
+  }
+
+  private async load(): Promise<void> {
+    this.busy = true;
+    this.failed = false;
+    try {
+      if (this.limit >= this.page.items.length && this.page.cursors.length) {
+        this.page = await OpenPluginService.instance.more(this.page);
+      }
+      this.limit = Math.min(this.page.items.length, this.limit + 10);
+    } catch (_error) { this.failed = true; }
+    finally { this.busy = false; }
+  }
+
+  build() {
+    Column({ space: 8 }) {
+      Button(this.expanded ? $r('app.string.jt_collapse') : $r('app.string.jt_replies'))
+        .fontColor(AppColor.Brand).fontSize(13).backgroundColor(Color.Transparent).height(30)
+        .onClick((): void => {
+          this.expanded = !this.expanded;
+          if (this.expanded && !this.busy && !this.limit) this.load();
+        })
+      if (this.expanded) {
+        ForEach(this.page.items.slice(0, this.limit), (item: ReaderCommentMessage) => {
+          Column({ space: 4 }) {
+            Text(item.author || $r('app.string.reader_comment_guest')).fontSize(12).fontColor(AppColor.Brand)
+            if (item.replyTo) {
+              Text($r('app.string.reader_comment_reply_to', item.replyTo)).fontSize(12).fontColor($r('sys.color.font_secondary'))
+            }
+            Text(item.text).fontSize(14).fontColor($r('sys.color.font_primary')).copyOption(CopyOptions.LocalDevice)
+          }.alignItems(HorizontalAlign.Start).width('100%').padding(10).borderRadius(10)
+            .backgroundColor($r('app.color.reader_comment_bubble_background'))
+        }, (item: ReaderCommentMessage): string => item.id)
+        if (this.busy) {
+          InfinityLoadingIndicator({ indicatorSize: 18 })
+        } else if (this.failed || this.limit < this.page.items.length || this.page.cursors.length) {
+          Button(this.failed ? $r('app.string.common_retry') : $r('app.string.jt_more'))
+            .fontColor(AppColor.Brand).backgroundColor(Color.Transparent).onClick((): void => { this.load(); })
+        } else if (!this.limit) {
+          Text($r('app.string.reader_comment_empty')).fontSize(12).fontColor($r('sys.color.font_secondary'))
+        }
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+}
 
 class ReaderCommentCookie {
   url: string = '';
@@ -23,6 +81,7 @@ class ReaderCommentCookie {
 export struct ReaderCommentSheet {
   @Param book: Book | null = null;
   @Param chapterIndex: number = -1;
+  @Param chapterDiscussion: boolean = false;
   @Param comment: ReaderParagraphComment = new ReaderParagraphComment();
   @Param dark: boolean = false;
   @Param offlineComments: ReaderCommentMessages | null = null;
@@ -32,6 +91,12 @@ export struct ReaderCommentSheet {
   @Local ready: boolean = false;
   @Local message: string = '';
   @Local itemCount: number = 0;
+  @Local pluginSelected: boolean = false;
+  @Local page: ReaderCommentMessages = new ReaderCommentMessages();
+  @Local paging: boolean = false;
+  @Local pageFailed: boolean = false;
+  @Local visibleCount: number = 0;
+  private pluginItems: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
   private items: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
   private controller: webview.WebviewController = new webview.WebviewController();
   private request: LightSourceRequest = new LightSourceRequest(2);
@@ -51,13 +116,41 @@ export struct ReaderCommentSheet {
   private closing: Promise<void> = Promise.resolve();
   private sourceUrl: string = '';
 
-  aboutToAppear(): void { this.alive = true; this.prepare(); }
+  aboutToAppear(): void {
+    this.alive = true;
+    if (this.comment.messages) {
+      this.page = this.comment.messages;
+      this.pluginSelected = !this.comment.url;
+      this.showPage();
+    }
+    this.prepare();
+  }
   aboutToDisappear(): void {
     this.alive = false;
     this.serial++;
     this.request.cancel();
     this.clearTimer();
     this.releaseWeb();
+  }
+
+  private showPage(): void {
+    this.visibleCount = Math.min(this.page.items.length, this.visibleCount + 20);
+    this.pluginItems.setItems(this.page.items.slice(0, this.visibleCount));
+  }
+
+  private async loadMore(): Promise<void> {
+    if (this.paging || !this.pluginSelected) return;
+    this.pageFailed = false;
+    this.paging = true;
+    try {
+      if (this.visibleCount < this.page.items.length) {
+        this.showPage();
+      } else if (this.page.cursors?.length) {
+        this.page = await OpenPluginService.instance.more(this.page);
+        this.showPage();
+      }
+    } catch (_error) { this.pageFailed = true; }
+    finally { this.paging = false; }
   }
 
   private clearTimer(): void {
@@ -70,11 +163,19 @@ export struct ReaderCommentSheet {
   private accept(raw: string): boolean {
     const data: ReaderCommentMessages = JSON.parse(LightReaderCommentDocument.parse(raw));
     if (data.items.length === 0 && !data.empty) return false;
-    this.items.setItems(data.items);
-    this.itemCount = data.items.length;
-    this.loading = false;
     this.releaseWeb();
+    this.showSource(data, this.serial);
     return true;
+  }
+
+  private async showSource(data: ReaderCommentMessages, ticket: number): Promise<void> {
+    const result = this.book && data.items.length > 0 ?
+      await OpenPluginService.instance.sourceComments(this.book, this.chapterIndex,
+        this.chapterDiscussion, this.comment.offset, data) : data;
+    if (!this.alive || ticket !== this.serial) return;
+    this.items.setItems(result.items);
+    this.itemCount = result.items.length;
+    this.loading = false;
   }
 
   private collect(): void {
@@ -220,6 +321,7 @@ export struct ReaderCommentSheet {
           .backgroundColor($r('app.color.reader_comment_bubble_background'))
           .border({ width: 1, color: $r('app.color.reader_comment_bubble_border') })
           .borderRadius({ topLeft: 4, topRight: 16, bottomLeft: 16, bottomRight: 16 }).width('100%')
+        if (item.thread) { CommentThread({ root: item }) }
         if (item.time || item.likes) {
           Row({ space: 10 }) {
             if (item.time) { Text(item.time).fontSize(10).fontColor($r('sys.color.font_tertiary')) }
@@ -293,17 +395,54 @@ export struct ReaderCommentSheet {
     return this.closing;
   }
 
+  @Builder
+  private messageList(messages: ListDataSource<ReaderCommentMessage>) {
+    List({ space: 18 }) {
+      LazyForEach(messages, (item: ReaderCommentMessage) => {
+        ListItem() { this.commentRow(item) }
+      }, (item: ReaderCommentMessage): string => item.id)
+      if (this.pluginSelected && (this.visibleCount < this.page.items.length || this.page.cursors?.length || this.paging)) {
+        ListItem() {
+          Button(this.paging ? $r('app.string.reader_comment_loading') :
+            (this.pageFailed ? $r('app.string.common_retry') : $r('app.string.jt_more')))
+            .enabled(!this.paging).width('100%').fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+            .onClick((): void => { this.loadMore(); })
+        }
+      }
+    }.onReachEnd((): void => { this.loadMore(); })
+      .width('100%').height('100%').contentStartOffset(4).contentEndOffset(28).scrollBar(BarState.Off)
+      .id('reader-comment-messages')
+  }
+
+  @Builder
+  private originTab(label: Resource, plugin: boolean) {
+    Button(label).fontSize(14).height(34).layoutWeight(1)
+      .fontColor(this.pluginSelected === plugin ? AppColor.Brand : $r('sys.color.font_secondary'))
+      .backgroundColor(this.pluginSelected === plugin ? AppColor.BrandSoft : Color.Transparent)
+      .onClick((): void => { this.pluginSelected = plugin; })
+  }
+
   build() {
     Column() {
       Row() {
-        Text($r('app.string.reader_comment_title')).fontSize(18).fontWeight(FontWeight.Medium)
+        Text(this.chapterDiscussion ? $r('app.string.jtp_chapter') : $r('app.string.reader_comment_title'))
+          .fontSize(18).fontWeight(FontWeight.Medium)
           .fontColor($r('sys.color.font_primary'))
-        if (this.itemCount > 0) { Text(this.itemCount.toString()).fontSize(12).fontColor(AppColor.Brand).margin({ left: 8 }) }
+        if (this.pluginSelected || this.itemCount > 0) {
+          Text(String(this.pluginSelected ? this.page.items.length : this.itemCount))
+            .fontSize(12).fontColor(AppColor.Brand).margin({ left: 8 })
+        }
         Blank()
         Button($r('app.string.common_close')).fontSize(14).fontColor(AppColor.Brand)
           .height(40)
           .backgroundColor(Color.Transparent).onClick((): void => this.onClose())
       }.width('100%').height(40).padding({ left: 20, right: 12 })
+      if (this.comment.url && this.comment.messages) {
+        Row({ space: 8 }) {
+          this.originTab($r('app.string.reader_comment_source'), false)
+          this.originTab($r('app.string.reader_comment_plugin'), true)
+        }.width('100%').padding({ left: 20, right: 20, bottom: 10 })
+      }
       Stack() {
         if (this.ready) {
           Web({ src: 'about:blank', controller: this.controller, incognitoMode: true })
@@ -340,13 +479,10 @@ export struct ReaderCommentSheet {
               }
             })
         }
-        if (this.itemCount > 0) {
-          List({ space: 18 }) {
-            LazyForEach(this.items, (item: ReaderCommentMessage) => {
-              ListItem() { this.commentRow(item) }
-            }, (item: ReaderCommentMessage): string => item.id)
-          }.width('100%').height('100%').contentStartOffset(4).contentEndOffset(28).scrollBar(BarState.Off)
-            .id('reader-comment-messages')
+        if (this.pluginSelected) {
+          this.messageList(this.pluginItems)
+        } else if (this.itemCount > 0) {
+          this.messageList(this.items)
         } else {
           Column({ space: 14 }) {
             if (this.loading) { InfinityLoadingIndicator({ indicatorSize: 30 }) }

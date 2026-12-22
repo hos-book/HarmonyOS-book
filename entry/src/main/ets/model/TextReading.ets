@@ -224,6 +224,7 @@ export class TextReadingSettings {
     return value === 'highlight' || value === 'underline' ? value : 'color';
   }
   paragraphSpacing: number = TextReadingSettings.PARAGRAPH_SPACING_DEFAULT;
+  alignTextBottom: boolean = true;
   /** 预设主题或 Custom；Image 仅用于旧偏好迁移。 */
   themeId: string = TextReadingSettings.THEME_DEFAULT;
   /** 自定义主题底色 */

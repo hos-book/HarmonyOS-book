@@ -1,3 +1,5 @@
+import { PluginMusic } from './PluginMedia';
+
 /**
  * 音频来源抽象
  * rawfile: 资源文件名（已不再使用，保留以便未来内置音频）
@@ -10,6 +12,7 @@ export interface AudioSource {
 }
 
 export interface Chapter {
+  music?: PluginMusic;
   id: string;
   index: number;
   title: string;

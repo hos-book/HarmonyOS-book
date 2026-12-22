@@ -7,6 +7,7 @@ import { LocalRuleSourceRepository } from '../service/rulesource/LocalRuleSource
 import { LocalRuleSourceCodec } from '../service/rulesource/LocalRuleSourceCodec';
 import { LocalRuleSourceImportParser } from '../service/rulesource/LocalRuleSourceImportParser';
 import { SourceDataService } from '../service/SourceDataService';
+import { LocalRuleSourceImportService } from '../service/rulesource/LocalRuleSourceImportService';
 import { AppTheme, AppColor, AppFont, AppRadius, AppSpace } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
 import { promptAction } from '@kit.ArkUI';
@@ -181,6 +182,7 @@ export struct RuleSourceEditPage {
         await LocalRuleSourceRepository.update(this.source);
       }
       SourceDataService.invalidateLocalSources(this.source.bookSourceUrl);
+      await LocalRuleSourceImportService.invalidateCatalogs(new Set<string>([this.source.bookSourceUrl.trim()]));
       this.markSaved();
       promptAction.showToast({ message: $r('app.string.rule_source_save_success') });
       this.navStack.pop();

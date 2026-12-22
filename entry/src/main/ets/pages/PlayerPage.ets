@@ -13,6 +13,8 @@ import { PlaybackLoadingIndicator } from '../components/PlaybackLoadingIndicator
 import { LocalTextImage } from '../service/text/LocalTextImage';
 import { PlayerCoverImage } from '../components/PlayerCoverImage';
 import { AudioSubtitlePanel } from '../components/AudioSubtitlePanel';
+import { PluginCaptions } from '../components/PluginCaptions';
+import { MediaVersion } from '../model/PluginMedia';
 import { MembershipState } from '../model/MembershipState';
 import { MembershipService } from '../service/MembershipService';
 import { DesktopLyricButton } from '../components/DesktopLyricButton';
@@ -282,6 +284,7 @@ export struct PlayerPage {
   private entryFinished: boolean = false;
   @Local highQualityCover: boolean = false;
   @Local audioSubtitlesEnabled: boolean = false;
+  @Local showLyrics: boolean = false;
   @Local speechTextVisible: boolean = false;
   @Local membership: MembershipState = MembershipState.current;
   @Local savingSubtitleMode: boolean = false;
@@ -1693,11 +1696,16 @@ export struct PlayerPage {
   }
 
   private showPlayerText(): boolean {
+    if (this.playbackChapter()?.music) return this.showLyrics;
     return this.isSpeechBook() ? this.speechTextVisible : this.showAudioSubtitles();
   }
 
   private onPlayerCoverClick(): void {
     if (this.dragState.active && !this.dragState.settling) return;
+    if (this.playbackChapter()?.music) {
+      this.showLyrics = !this.showLyrics;
+      return;
+    }
     if (this.isLiveBook()) {
       this.openBookDetail();
     } else if (this.isSpeechBook()) {
@@ -1872,7 +1880,10 @@ export struct PlayerPage {
     this.buildTopBar()
     if (this.showPlayerText()) {
       this.buildSpeechBookHeader()
-      if (this.isSpeechBook()) {
+      if (this.playbackChapter()?.music) {
+        PluginCaptions({ lyrics: true, cues: this.playbackChapter()?.music?.cues ?? [], elapsedMs: this.progressValueMs() })
+          .height(scrollable ? 240 : undefined).layoutWeight(scrollable ? 0 : 1)
+      } else if (this.isSpeechBook()) {
         this.buildSpeechParagraphs(!scrollable)
       } else {
         AudioSubtitlePanel({ book: this.book, playerState: this.playerState, navStack: this.navStack })
@@ -1887,6 +1898,21 @@ export struct PlayerPage {
       } else {
         Blank()
       }
+    }
+    if (this.playbackChapter()?.music?.versions.length) {
+      Scroll() {
+        Row({ space: 12 }) {
+          ForEach(this.playbackChapter()?.music?.versions ?? [], (version: MediaVersion) => {
+            Button(version.label).fontSize(13).backgroundColor('#33FFFFFF').onClick((): void => {
+              const chapter = this.playbackChapter();
+              if (chapter && this.book) {
+                chapter.source.value = version.url;
+                AudioService.getInstance().playChapterAndSeek(this.book, chapter, this.progressValueMs(), false, true);
+              }
+            })
+          }, (version: MediaVersion): string => version.url)
+        }
+      }.scrollable(ScrollDirection.Horizontal).scrollBar(BarState.Off)
     }
     this.buildProgress()
     this.buildControls()
@@ -2177,7 +2203,7 @@ export struct PlayerPage {
   @Builder
   buildSpeechBookHeader() {
     Row({ space: AppSpace.Md }) {
-      PlayerCoverImage({ title: this.book!.title, url: this.book!.cover,
+      PlayerCoverImage({ title: this.book!.title, url: this.playbackChapter()?.music?.cover ?? this.book!.cover,
         author: this.book!.author, localPlaceholder: this.book!.id.startsWith('import_'),
         fallback: this.book!.coverFallback ?? '', highQuality: this.highQualityCover, radius: 12,
         onImageReady: (source: string, size: number): void =>
@@ -2191,7 +2217,7 @@ export struct PlayerPage {
         Text(this.playbackChapter()?.title ?? this.book!.title)
           .fontSize(20).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
           .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).id('player-chapter-title')
-        Text(this.speechHeaderSubtitle()).fontSize(AppFont.Caption).fontColor('#CCFFFFFF')
+        Text(this.playbackChapter()?.music?.artist ?? this.speechHeaderSubtitle()).fontSize(AppFont.Caption).fontColor('#CCFFFFFF')
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       this.buildFavoriteButton()
@@ -2214,7 +2240,7 @@ export struct PlayerPage {
       Stack({ alignContent: Alignment.TopStart }) {
         PlayerCoverImage({
           author: this.book!.author, localPlaceholder: this.book!.id.startsWith('import_'),
-          title: this.book!.title, url: this.book!.cover, fallback: this.book!.coverFallback ?? '',
+          title: this.book!.title, url: this.playbackChapter()?.music?.cover ?? this.book!.cover, fallback: this.book!.coverFallback ?? '',
           highQuality: this.highQualityCover,
           onImageReady: (source: string, size: number): void =>
             this.onPlayerCoverReady(source, size)
@@ -2445,7 +2471,7 @@ export struct PlayerPage {
           .fontWeight(FontWeight.Bold)
           .maxLines(2)
           .textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.isSpeechBook() ? this.speechHeaderSubtitle() : this.book!.author)
+        Text(this.playbackChapter()?.music?.artist ?? (this.isSpeechBook() ? this.speechHeaderSubtitle() : this.book!.author))
           .fontSize(AppFont.Body)
           .fontColor('#FFFFFF')
           .maxLines(1)

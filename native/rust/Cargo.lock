@@ -16,6 +16,7 @@ name = "hsda_core"
 version = "0.1.0"
 dependencies = [
  "hsda_ebook_core",
+ "hsda_plugin_core",
  "hsda_ranking_core",
  "hsda_text_core",
  "json",
@@ -25,6 +26,13 @@ dependencies = [
 [[package]]
 name = "hsda_ebook_core"
 version = "0.1.0"
+
+[[package]]
+name = "hsda_plugin_core"
+version = "0.1.0"
+dependencies = [
+ "json",
+]
 
 [[package]]
 name = "hsda_ranking_core"

@@ -1,5 +1,24 @@
 {
   "string": [
+    { "name": "reader_category_theme", "value": "Theme" },
+    { "name": "reader_category_font", "value": "Font" },
+    { "name": "reader_category_layout", "value": "Layout" },
+    { "name": "reader_panel_settings", "value": "Reading settings" },
+    { "name": "reader_category_margin", "value": "Margins" },
+    { "name": "reader_category_heading", "value": "Title" },
+    { "name": "reader_category_header", "value": "Header" },
+    { "name": "reader_category_footer", "value": "Footer" },
+    { "name": "reader_category_controls", "value": "Input" },
+    { "name": "reader_category_auto", "value": "Auto" },
+    { "name": "reader_category_info", "value": "Info" },
+    { "name": "reader_category_assist", "value": "Assist" },
+    { "name": "reader_category_turn", "value": "Turns" },
+    { "name": "reader_category_display", "value": "Display" },
+    { "name": "reader_category_reading", "value": "Read" },
+    { "name": "reader_category_image", "value": "Image" },
+    { "name": "reader_category_crop", "value": "Crop" },
+    { "name": "reader_category_look", "value": "Colors" },
+    { "name": "reader_category_smart", "value": "AI" },
     {
       "name": "common_ok",
       "value": "OK"
@@ -815,6 +834,10 @@
     {
       "name": "session_retention",
       "value": "Each visit joins continuous chapters into one entry. History uses the latest 2000 retained chapter segments; an unexpected exit uses the last recorded time and position."
+    },
+    {
+      "name": "reader_align_text_bottom",
+      "value": "Align text to bottom"
     },
     {
       "name": "reader_paragraph_spacing",
@@ -9925,8 +9948,124 @@
       "value": "Please enable role recognition after completing the token configuration"
     },
     {
+      "name": "jtp_host",
+      "value": "Enable to send queries and reading context to %1$s"
+    },
+    {
+      "name": "jtp_storage",
+      "value": "Uses private plugin storage"
+    },
+    {
+      "name": "jtp_play",
+      "value": "Play"
+    },
+    {
+      "name": "jtp_pause",
+      "value": "Pause"
+    },
+    {
+      "name": "jtp_discussion",
+      "value": "Chapter comments · %1$d"
+    },
+    {
+      "name": "jtp_expand",
+      "value": "Full screen"
+    },
+    {
+      "name": "jtp_shrink",
+      "value": "Exit full screen"
+    },
+    {
+      "name": "jtp_rotate",
+      "value": "Rotate"
+    },
+    {
+      "name": "jtp_default_line",
+      "value": "Default"
+    },
+    {
+      "name": "jtp_lyrics",
+      "value": "Lyrics"
+    },
+    {
+      "name": "jtp_subtitles",
+      "value": "Captions"
+    },
+    {
+      "name": "jtp_import_source",
+      "value": "Import source"
+    },
+    {
+      "name": "jtp_recent",
+      "value": "History"
+    },
+    {
+      "name": "jtp_episodes",
+      "value": "Browse"
+    },
+    {
+      "name": "jtp_version",
+      "value": "Version %1$s"
+    },
+    {
+      "name": "jtp_info",
+      "value": "Plugin information"
+    },
+    {
+      "name": "jtp_features",
+      "value": "Features"
+    },
+    {
+      "name": "jtp_account",
+      "value": "Account"
+    },
+    {
+      "name": "jtp_remove_batch",
+      "value": "Delete %1$d selected plugins and their installed components?"
+    },
+    {
+      "name": "jtp_title",
+      "value": "Open plugins"
+    },
+    {
+      "name": "jtp_ranking",
+      "value": "Rankings"
+    },
+    {
+      "name": "jtp_paragraph",
+      "value": "Paragraph comments"
+    },
+    {
+      "name": "jtp_chapter",
+      "value": "Chapter comments"
+    },
+    {
+      "name": "jtp_books",
+      "value": "Book sources"
+    },
+    {
+      "name": "jtp_music",
+      "value": "Music"
+    },
+    {
+      "name": "jtp_video",
+      "value": "Video"
+    },
+    {
+      "name": "jtp_search",
+      "value": "Search plugin content"
+    },
+    {
+      "name": "jtp_empty",
+      "value": "No content yet"
+    },
+    {
+      "name": "jtp_remove",
+      "value": "Remove plugin"
+    },
+    {
       "name": "plugin_management",
-      "value": "Model Management"
+      "value": "Plugin Center"
     },
     {
       "name": "comic_plugin_description",

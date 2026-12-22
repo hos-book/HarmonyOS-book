@@ -74,8 +74,17 @@ export class PluginFilePicker {
     return util.TextDecoder.create('utf-8', { fatal: true }).decodeToString(new Uint8Array(await archive.read(path)));
   }
 
+  private static openPack(uri: string, manifest: PluginManifest): PluginPackage {
+    const title = $r('app.string.jtp_title');
+    return new PluginPackage(new PluginDefinition(manifest.id, 'open', title, title), uri, [JSON.stringify(manifest)]);
+  }
+
   private static async fromManifest(uri: string, archive: EpubArchive): Promise<PluginPackage> {
     const manifest: PluginManifest = JSON.parse(await PluginFilePicker.readText(archive, 'manifest.json'));
+    if (manifest.format === 3) {
+      manifest.script = await PluginFilePicker.readText(archive, 'main.js');
+      return PluginFilePicker.openPack(uri, manifest);
+    }
     const entry = PluginRegistry.resolve(manifest.id);
     if (manifest.format !== 2 || entry.id !== manifest.id) throw new Error('plugin_package');
     // 模型与音色直接复用包内原始目录，交给对应的业务服务读取。
@@ -99,6 +108,7 @@ export class PluginFilePicker {
     if (name.endsWith('.jtplugin') && await PluginFilePicker.legacyDocument(uri)) {
       const raw = await PluginFilePicker.readPlugin(uri);
       const header: PluginManifest = JSON.parse(raw);
+      if (header.format === 3) return PluginFilePicker.openPack(uri, header);
       const entry = PluginRegistry.resolve(header.id);
       if (entry.archiveResource) throw new Error('plugin_package');
       return new PluginPackage(entry, uri, [raw]);

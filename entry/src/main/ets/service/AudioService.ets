@@ -1230,6 +1230,12 @@ export class AudioService {
       }
 
       // 1) 翻 UI 状态
+      if (chapter.music) {
+        book.title = chapter.title;
+        book.author = chapter.music.artist;
+        book.cover = chapter.music.cover;
+        book.intro = chapter.music.album;
+      }
       this.state.currentBook = book;
       this.state.currentChapter = chapter;
       this.state.progressMs = seekMs;
@@ -1343,6 +1349,9 @@ export class AudioService {
   }
 
   private async resolveAudioUrl(book: Book, chapter: Chapter, forceReload: boolean = false): Promise<AudioResolveResult> {
+    if (book.id.startsWith('music:') && chapter.music && chapter.source.value.startsWith('https://')) {
+      return { headers: {}, success: true };
+    }
     const generation = this.playGen;
     const resolveStartedAt = Date.now();
     const cache = ChapterCacheService.getInstance();

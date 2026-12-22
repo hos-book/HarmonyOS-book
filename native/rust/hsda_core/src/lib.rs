@@ -67,6 +67,9 @@ pub unsafe extern "C" fn hsda_text(input: *const u16, len: usize, operation: u32
         },
         5 => hsda_text_core::reader::normalize(input),
         6 => hsda_text_core::speech::spoken(input, true),
+        7..=9 | 11..=14 => match hsda_plugin_core::transform(input, operation) {
+            Some(text) => text, None => return Buffer::error(4),
+        },
         _ => return Buffer::error(4),
     };
     Buffer::from_text(output)
@@ -300,8 +303,8 @@ pub unsafe extern "C" fn hsda_reader_replace(raw: *const u16, len: usize,
 
 #[no_mangle]
 pub unsafe extern "C" fn hsda_reader_page_ends(lines: *const f64, count: usize,
-    length: u32, height: f64, heading: f64) -> Buffer<u32> {
-    Buffer::from_vec(hsda_text_core::reader::page_ends(borrowed(lines, count), length, height, heading))
+    length: u32, height: f64, heading: f64, tail_offset: u32, card: f64) -> Buffer<u32> {
+    Buffer::from_vec(hsda_text_core::reader::page_ends(borrowed(lines, count), length, height, heading, tail_offset, card))
 }
 
 #[no_mangle]

@@ -4,7 +4,8 @@ import { ReaderMarginSlider, ReaderEdgeTabs } from './ReaderMarginControls';
 import { ReaderRegionStyle } from '../model/ReaderRegionStyle';
 import { ReaderRegionStyleEditor } from './ReaderRegionStyleEditor';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
-import { ReaderSettingCard, ReaderSettingsSectionHeader } from './ReaderSettingCard';
+import { ReaderSettingCard } from './ReaderSettingCard';
+import { ReaderSettingsColumns, ReaderSettingsSize } from './ReaderSettingsColumns';
 import { SettingsHintButton } from './SettingsHintButton';
 import { ReaderAutoPageSettings } from './ReaderAutoPageSettings';
 import { ReaderSelectionSettingsDialog } from './ReaderSelectionSettingsPanel';
@@ -57,7 +58,7 @@ struct ReaderSpacingStepButton {
   }
 }
 
-/** 数值设置统一一行：名称、步进、滑条和当前值。 */
+/** 名称与数值在上，步进按钮与滑杆在下。 */
 @ComponentV2
 struct ReaderTypographySetting {
   @Param label: Resource = $r('app.string.reader_font_size');
@@ -72,9 +73,13 @@ struct ReaderTypographySetting {
 
   build() {
     ReaderSettingCard({ showTitle: false, compact: true }) {
-      Row({ space: 4 }) {
+      Row() {
         Text(this.label).fontSize(AppFont.Body).fontColor($r('sys.color.font_primary'))
-          .maxLines(1).constraintSize({ minWidth: 28 })
+          .layoutWeight(1)
+        Text(this.settingValue.toFixed(this.fractionDigits)).fontSize(AppFont.Body)
+          .fontColor(AppColor.Brand).fontWeight(FontWeight.Medium).id(`${this.idPrefix}-value`)
+      }.width('100%')
+      Row({ space: 4 }) {
         ReaderSpacingStepButton({ decrease: true, canStep: this.settingValue > this.min,
           idPrefix: this.idPrefix, onStep: (): void =>
             this.onChange(Math.max(this.min, this.settingValue - this.buttonStep), true) })
@@ -89,9 +94,6 @@ struct ReaderTypographySetting {
         ReaderSpacingStepButton({ canStep: this.settingValue < this.max,
           idPrefix: this.idPrefix, onStep: (): void =>
             this.onChange(Math.min(this.max, this.settingValue + this.buttonStep), true) })
-        Text(this.settingValue.toFixed(this.fractionDigits)).fontSize(AppFont.Body)
-          .fontColor($r('sys.color.font_primary')).fontWeight(FontWeight.Medium)
-          .width(30).textAlign(TextAlign.End)
       }.width('100%').alignItems(VerticalAlign.Center)
     }
   }
@@ -165,23 +167,29 @@ struct ReaderCustomThemeSwatch {
     Column({ space: 4 }) {
       Button({ type: ButtonType.Normal }) {
         Column({ space: 4 }) {
-          Stack() {
+          Stack({ alignContent: Alignment.TopEnd }) {
             ReaderBackground({ palette: resolvePalette(ReaderThemeId.Custom, this.theme.background, this.theme.fontColor),
               pattern: this.theme.backgroundImage.length > 0 ? ReaderPattern.Image : ReaderPattern.None,
               bgImagePath: this.theme.backgroundImage, imageMode: this.theme.imageMode, overlayAlpha: this.theme.overlayAlpha })
-            Text($r('app.string.reader_theme_sample_glyph')).fontSize(24).fontColor(this.theme.fontColor)
-          }.width('100%').height(56).borderRadius(AppRadius.Sm).clip(true)
-            .border({ width: 0.5, color: AppColor.GlassSheetStroke })
-          Column({ space: 4 }) {
-            Text(this.theme.name || $r('app.string.reader_custom_theme_slot', this.theme.slot + 1))
-              .fontSize(AppFont.Caption).fontWeight(FontWeight.Medium).fontColor($r('sys.color.font_primary'))
-              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').textAlign(TextAlign.Center)
-            Text(this.selected ? $r('app.string.reader_theme_in_use') : $r('app.string.reader_theme_tap_to_use'))
-              .fontSize(11).fontColor(this.selected ? AppColor.Brand : $r('sys.color.font_secondary'))
-              .maxLines(1).width('100%').textAlign(TextAlign.Center)
-          }.width('100%').alignItems(HorizontalAlign.Center)
+            Stack() {
+              Text($r('app.string.reader_theme_sample_glyph')).fontSize(24).fontColor(this.theme.fontColor)
+            }.width('100%').height('100%')
+            Stack() {
+              SymbolGlyph($r('sys.symbol.checkmark'))
+                .fontSize(10).fontColor([AppColor.OnBrand])
+            }.width(18).height(18).borderRadius(9).backgroundColor(AppColor.Brand)
+              .margin({ top: 4, right: 4 })
+              .opacity(this.selected ? 1 : 0)
+              .scale({ x: this.selected ? 1 : 0.6, y: this.selected ? 1 : 0.6 })
+              .animation({ curve: AppCurve.Spring })
+              .hitTestBehavior(HitTestMode.None)
+          }.width('100%').height(62).borderRadius(AppRadius.Md).clip(true)
+            .border({ width: this.selected ? 2 : 0.5, color: this.selected ? AppColor.Brand : AppColor.GlassSheetStroke })
+          Text(this.theme.name || $r('app.string.reader_custom_theme_slot', this.theme.slot + 1))
+            .fontSize(AppFont.Caption).fontWeight(FontWeight.Medium).fontColor(this.selected ? AppColor.Brand : $r('sys.color.font_secondary'))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%').textAlign(TextAlign.Center)
         }.width('100%').alignItems(HorizontalAlign.Center)
-      }.width('100%').height(104).padding(0).borderRadius(AppRadius.Sm).backgroundColor(Color.Transparent)
+      }.width('100%').height(88).padding(0).backgroundColor(Color.Transparent)
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
       .accessibilityText(this.theme.name || this.getUIContext().getHostContext()?.resourceManager.getStringSync(
         $r('app.string.reader_custom_theme_slot').id, this.theme.slot + 1) || '')
@@ -198,10 +206,7 @@ struct ReaderCustomThemeSwatch {
         .accessibilityText($r('app.string.reader_custom_theme_edit_slot', this.theme.slot + 1))
         .id(`reader-theme-edit-${this.theme.slot}`)
         .onClick((): void => this.onEdit())
-    }.width('100%').padding(6).borderRadius(AppRadius.Md).alignItems(HorizontalAlign.Center)
-      .backgroundColor(AppColor.GlassSheetControlTint)
-      .border({ width: 1, color: this.selected ? AppColor.Brand : AppColor.GlassSheetStroke })
-      .animation({ duration: AppMotion.Fast, curve: AppCurve.Standard })
+    }.width('100%').alignItems(HorizontalAlign.Center)
   }
 }
 
@@ -257,8 +262,17 @@ struct ReaderTapSizeSlider {
   }
 }
 
+enum ThemeCategory {
+  Theme, Font, Layout, Margin, Heading, Header, Footer
+}
+
+enum ReadingCategory {
+  Turn, Controls, Auto, Display, Info, Assist
+}
+
 @ComponentV2
 export struct ReaderSettingsSheet {
+  @Require @Param panelSize: ReaderSettingsSize;
   @Param epubOriginalAvailable: boolean = false;
   @Param epubOriginalEnabled: boolean = false;
   @Param epubOriginalSwitching: boolean = false;
@@ -277,7 +291,19 @@ export struct ReaderSettingsSheet {
   @Local tapSizeEdge: number = 0;
   @Local tapRegionsExpanded: boolean = false;
   @Param fontPanel: boolean = false;
-  private settingsScroller: Scroller = new Scroller();
+  @Local themeCategory: ThemeCategory = ThemeCategory.Theme;
+  @Local readingCategory: ReadingCategory = ReadingCategory.Turn;
+  private readonly themeLabels: Resource[] = [
+    $r('app.string.reader_category_theme'), $r('app.string.reader_category_font'),
+    $r('app.string.reader_category_layout'), $r('app.string.reader_category_margin'),
+    $r('app.string.reader_category_heading'), $r('app.string.reader_category_header'),
+    $r('app.string.reader_category_footer')
+  ];
+  private readonly readingLabels: Resource[] = [
+    $r('app.string.reader_category_turn'), $r('app.string.reader_category_controls'),
+    $r('app.string.reader_category_auto'), $r('app.string.reader_category_display'),
+    $r('app.string.reader_category_info'), $r('app.string.reader_category_assist')
+  ];
   @Param supportsSpeech: boolean = false;
   @Event onSpeechSettings: () => void = () => {};
   @Param fontWeight: number = 400;
@@ -323,6 +349,7 @@ export struct ReaderSettingsSheet {
   @Param letterSpacing: number = 0;
   @Event onLetterSpacingChange: (value: number, commit: boolean) => void = () => {};
   @Param paragraphSpacingEnabled: boolean = true;
+  @Param alignTextBottom: boolean = true;
   @Param chapterHeadingVisible: boolean = true;
   @Param chapterHeadingSize: number = 26;
   @Event onChapterHeadingVisibleChange: (visible: boolean) => void = () => {};
@@ -427,9 +454,13 @@ export struct ReaderSettingsSheet {
             .id('reader-heading-visible')
         }.width('100%')
         if (this.chapterHeadingVisible) {
-          Row({ space: AppSpace.Sm }) {
+          Row() {
             Text($r('app.string.reader_chapter_heading_size')).fontSize(AppFont.Caption)
-              .fontColor($r('sys.color.font_primary')).width(56)
+              .fontColor($r('sys.color.font_primary')).layoutWeight(1)
+            Text(`${this.chapterHeadingSize}`).fontSize(AppFont.Body).fontColor(AppColor.Brand)
+              .fontWeight(FontWeight.Medium).width(28).textAlign(TextAlign.End).id('reader-heading-size-value')
+          }.width('100%')
+          Row({ space: AppSpace.Sm }) {
             ReaderSpacingStepButton({ decrease: true, canStep: this.chapterHeadingSize > TextReadingSettings.CHAPTER_HEADING_MIN,
               idPrefix: 'reader-heading-size',
               onStep: (): void => this.onChapterHeadingSizeChange(this.chapterHeadingSize - 1, true) })
@@ -446,8 +477,6 @@ export struct ReaderSettingsSheet {
             ReaderSpacingStepButton({ canStep: this.chapterHeadingSize < TextReadingSettings.CHAPTER_HEADING_MAX,
               idPrefix: 'reader-heading-size',
               onStep: (): void => this.onChapterHeadingSizeChange(this.chapterHeadingSize + 1, true) })
-            Text(`${this.chapterHeadingSize}`).fontSize(AppFont.Body).fontColor($r('sys.color.font_primary'))
-              .fontWeight(FontWeight.Medium).width(28).textAlign(TextAlign.End).id('reader-heading-size-value')
           }.width('100%')
           ReaderRegionStyleEditor({ title: $r('app.string.reader_region_heading'),
             groupId: 'reader-heading-edge', framed: false, showTitle: false, value: this.headingLayout,
@@ -460,7 +489,7 @@ export struct ReaderSettingsSheet {
   /** 图片属于自定义主题；可用数量随已核验的权益变化。 */
   @Builder
   buildThemeSection() {
-    ReaderSettingCard({ compact: true, title: $r('app.string.reader_theme_title') }) {
+    ReaderSettingCard({ compact: true, showTitle: false }) {
       Column({ space: AppSpace.Sm }) {
         Text($r('app.string.reader_preset_themes')).fontSize(AppFont.Caption)
           .fontColor($r('sys.color.font_secondary')).width('100%')
@@ -527,7 +556,7 @@ export struct ReaderSettingsSheet {
                 } })
             }.width('calc((100% - 16vp) / 3)')
           }, (theme: ReaderCustomTheme): string => theme.id)
-        }.width('100%').height(152).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
+        }.width('100%').height(126).listDirection(Axis.Horizontal).scrollBar(BarState.Off)
           .edgeEffect(EdgeEffect.Spring).id('reader-custom-theme-list')
         Divider().strokeWidth(0.5).color(AppColor.GlassSheetStroke)
         Row({ space: AppSpace.Sm }) {
@@ -674,7 +703,7 @@ export struct ReaderSettingsSheet {
   }
 
   @Builder
-  buildHeaderSection() {
+  buildDisplaySection() {
     ReaderSettingCard({ compact: true, title: $r('app.string.reader_paragraph_comment_icons'), inline: true }) {
       Toggle({ type: ToggleType.Switch, isOn: this.showParagraphComments }).selectedColor(AppColor.Brand)
         .accessibilityText($r('app.string.reader_paragraph_comment_icons'))
@@ -689,6 +718,16 @@ export struct ReaderSettingsSheet {
       Toggle({ type: ToggleType.Switch, isOn: this.showChapterBar }).selectedColor(AppColor.Brand)
         .onChange((enabled: boolean): void => this.onChromeChange('showChapterBar', enabled))
     }
+    ReaderSettingCard({ compact: true, title: $r('app.string.reader_show_page_rules'), inline: true }) {
+      Toggle({ type: ToggleType.Switch, isOn: this.showPageRules }).selectedColor(AppColor.Brand)
+        .id('reader-show-page-rules')
+        .accessibilityText($r('app.string.reader_show_page_rules'))
+        .onChange((enabled: boolean): void => this.onChromeChange('showPageRules', enabled))
+    }
+  }
+
+  @Builder
+  buildHeaderSection() {
     ReaderSettingCard({ compact: true, showTitle: false }) {
       Column({ space: 8 }) {
         this.chromeToggle($r('app.string.reader_show_header'), 'showHeader', this.showHeader)
@@ -697,12 +736,6 @@ export struct ReaderSettingsSheet {
           this.cornerSelector(1)
         }
       }.width('100%')
-    }
-    ReaderSettingCard({ compact: true, title: $r('app.string.reader_show_page_rules'), inline: true }) {
-      Toggle({ type: ToggleType.Switch, isOn: this.showPageRules }).selectedColor(AppColor.Brand)
-        .id('reader-show-page-rules')
-        .accessibilityText($r('app.string.reader_show_page_rules'))
-        .onChange((enabled: boolean): void => this.onChromeChange('showPageRules', enabled))
     }
   }
 
@@ -768,13 +801,10 @@ export struct ReaderSettingsSheet {
   buildMarginSection() {
     ReaderSettingCard({ compact: true, showTitle: false }) {
       Column({ space: 4 }) {
-        Row({ space: 8 }) {
-          Text($r('app.string.reader_margins')).fontSize(AppFont.Body)
-            .fontColor($r('sys.color.font_primary'))
+        Text($r('app.string.reader_margins')).fontSize(AppFont.Body)
+          .fontColor($r('sys.color.font_primary')).width('100%')
         ReaderEdgeTabs({ selected: this.marginEdge, groupId: 'reader-margin-edge',
           onSelect: (index: number): void => { this.marginEdge = index; } })
-          .layoutWeight(1)
-        }.width('100%')
         if (this.linkedHorizontalMargins) {
           Text($r('app.string.reader_margin_columns_linked'))
             .fontSize(AppFont.Caption).fontColor($r('sys.color.font_secondary')).width('100%')
@@ -850,11 +880,11 @@ export struct ReaderSettingsSheet {
 
   @Builder
   buildFontAppearance() {
-    ReaderSettingCard({ compact: true, title: $r('app.string.reader_custom_font_title'), inline: true }) {
+    ReaderSettingCard({ compact: true, title: $r('app.string.reader_custom_font_title') }) {
       ReaderFontTabs({ fonts: this.fonts, selectedPath: this.fontPath,
         onSelect: (font: ReaderImportedFont): void => this.onSelectFont(font),
         onDelete: (font: ReaderImportedFont): void => this.onDeleteFont(font) })
-        .width('76%')
+        .width('100%')
     }
   }
 
@@ -879,7 +909,8 @@ export struct ReaderSettingsSheet {
   @Monitor('fontPanel')
   private onPanelTabChanged(): void {
     this.editingThemeIndex = -1;
-    try { this.settingsScroller.scrollTo({ xOffset: 0, yOffset: 0 }); } catch (_error) { }
+    this.themeCategory = ThemeCategory.Theme;
+    this.readingCategory = ReadingCategory.Turn;
   }
 
   build() {
@@ -893,128 +924,143 @@ export struct ReaderSettingsSheet {
           onSave: (theme: ReaderCustomTheme): Promise<boolean> => this.onCustomThemeSave(theme),
           onCancel: (): void => { this.editingThemeIndex = -1; } })
       } else {
-
-      Row() {
-        Text(this.fontPanel ? $r('app.string.reader_font_theme_title') : $r('app.string.reader_settings'))
-          .fontSize(18)
-          .fontColor($r('sys.color.font_primary'))
-          .fontWeight(FontWeight.Bold)
-        Blank()
-        Text(AppLocale.text($r('app.string.reader_theme_reset')))
-          .fontSize(AppFont.Caption)
-          .fontColor($r('sys.color.font_secondary'))
-          .padding({ left: AppSpace.Sm, right: AppSpace.Sm, top: 6, bottom: 6 })
-          .borderRadius(AppRadius.Pill)
-          .backgroundColor(AppColor.GlassSheetControlTint)
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
-          .onClick(() => this.onResetDefaults())
-        Stack({ alignContent: Alignment.Center }) {
-          SymbolGlyph($r('sys.symbol.xmark'))
+        Row() {
+          Text(this.fontPanel ? $r('app.string.reader_font_theme_title') : $r('app.string.reader_panel_settings'))
             .fontSize(18)
-            .fontColor([$r('sys.color.font_secondary')])
-        }
-        .width(36)
-        .height(36)
-        .borderRadius(18)
-        .margin({ left: AppSpace.Xs })
-        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-        .accessibilityText($r('app.string.common_close')).id('reader-settings-close')
-        .onClick(() => this.onClose())
-      }
-      .width('100%')
-      .alignItems(VerticalAlign.Center)
-      .padding({ left: 16, right: 8, top: 4, bottom: 4 })
-
-      Scroll(this.settingsScroller) {
-        Column({ space: 6 }) {
-          if (this.fontPanel) {
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_theme_group') })
-            this.buildThemeSection()
-            if (this.epubOriginalEnabled) {
-              Text($r('app.string.reader_epub_original_custom_hint'))
-                .fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
-            }
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_font_group') })
-            this.buildFontAppearance()
-            this.buildFontSizeSection()
-            this.buildFontWeightSection()
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_paragraph_group') })
-            this.buildTextAlignmentSection()
-            this.buildLineHeightSection()
-            if (this.paragraphSpacingEnabled) {
-              this.buildParagraphSpacingSection()
-              this.buildLetterSpacingSection()
-            }
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_display_group') })
-            this.buildMarginSection()
-            ReaderSettingCard({ compact: true, title: $r('app.string.reader_region_body_color') }) {
-              TextInput({ text: this.bodyColor, placeholder: $r('app.string.reader_region_color_hint') }).maxLength(7)
-                .onChange((color: string): void => {
-                  if (color === '' || /^#[0-9a-fA-F]{6}$/.test(color)) this.onBodyColor(color);
-                })
-            }
-            this.buildChapterHeadingSection()
-            ReaderRegionStyleEditor({ title: $r('app.string.reader_region_header'), groupId: 'reader-header-edge', value: this.headerStyle,
-              onChange: (style: ReaderRegionStyle): void => this.onRegionStyle('header', style) })
-            ReaderRegionStyleEditor({ title: $r('app.string.reader_region_footer'), groupId: 'reader-footer-edge', value: this.footerStyle,
-              onChange: (style: ReaderRegionStyle): void => this.onRegionStyle('footer', style) })
-          } else {
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_turn_group') })
-            this.buildPageTurnModeSection()
-            this.buildPageTurnHapticSection()
-            ReaderSettingCard({ compact: true, title: $r('app.string.reader_volume_key_turn'), inline: true,
-              description: $r('app.string.reader_volume_key_hint') }) {
-              Toggle({ type: ToggleType.Switch, isOn: this.volumeKeyPageTurn })
-                .selectedColor(AppColor.Brand)
-                .onChange((enabled: boolean): void => this.onVolumeKeyPageTurnChange(enabled))
-            }
-            if (this.smartKeySupported) {
-              ReaderSettingCard({ compact: true, title: $r('app.string.reader_smart_key_turn'), inline: true,
-                description: $r('app.string.reader_smart_key_hint') }) {
-                Toggle({ type: ToggleType.Switch, isOn: this.smartKeyPageTurn })
-                  .selectedColor(AppColor.Brand)
-                  .onChange((enabled: boolean): void => this.onSmartKeyPageTurnChange(enabled))
-                  .id('reader-smart-key-toggle')
-              }
-            }
-            this.buildTapRegionsSection()
-            ReaderAutoPageSettings({ compact: true, seconds: this.autoPageSeconds, running: this.autoPageRunning, paused: this.autoPagePaused,
-              scrolling: this.autoScrolling, speed: this.autoScrollSpeed, onSpeed: this.onAutoScrollSpeed,
-              available: this.autoPageAvailable, onInterval: this.onAutoPageInterval, onToggle: this.onAutoPageToggle })
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_display_group') })
-            this.buildStatusBarSection()
-            this.buildHeaderSection()
-            this.buildReadingStatusSection()
-            ReaderSettingsSectionHeader({ title: $r('app.string.reader_settings_assistance_group') })
-            this.buildScreenOnSection()
-            ReaderSettingCard({ compact: true, title: $r('app.string.selection_settings'), inline: true }) {
-              Button($r('app.string.selection_configure')).fontColor(AppColor.Brand)
-                .backgroundColor(AppColor.GlassSheetControlTint)
-                .onClick((): void => { ReaderSelectionSettingsDialog.open(this.getUIContext()); })
-            }
-            if (this.supportsSpeech) {
-              ReaderSettingCard({ compact: true, title: $r('app.string.tts_title'), inline: true }) {
-                Button($r('app.string.reader_speech_display')).fontColor(AppColor.Brand)
-                  .backgroundColor(AppColor.GlassSheetControlTint)
-                  .onClick((): void => this.onSpeechSettings()).id('reader-speech-display-settings')
-              }
-            }
+            .fontColor($r('sys.color.font_primary'))
+            .fontWeight(FontWeight.Bold)
+          Blank()
+          Text(AppLocale.text($r('app.string.reader_theme_reset')))
+            .fontSize(AppFont.Caption)
+            .fontColor($r('sys.color.font_secondary'))
+            .padding({ left: AppSpace.Sm, right: AppSpace.Sm, top: 6, bottom: 6 })
+            .borderRadius(AppRadius.Pill)
+            .backgroundColor(AppColor.GlassSheetControlTint)
+            .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
+            .onClick(() => this.onResetDefaults())
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.xmark'))
+              .fontSize(18)
+              .fontColor([$r('sys.color.font_secondary')])
           }
+          .width(36)
+          .height(36)
+          .borderRadius(18)
+          .margin({ left: AppSpace.Xs })
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
+          .accessibilityText($r('app.string.common_close')).id('reader-settings-close')
+          .onClick(() => this.onClose())
         }
         .width('100%')
-        .padding({
-          left: 10,
-          right: 10,
-          bottom: 10
-        })
-      }
-      .width('100%')
-      .layoutWeight(1)
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
+        .alignItems(VerticalAlign.Center)
+        .padding({ left: 18, right: 10, top: 8, bottom: 8 })
+        .onAreaChange((_old, area) => { this.panelSize.titleHeight = Number(area.height); })
+        if (this.fontPanel) {
+          ReaderSettingsColumns({ panelSize: this.panelSize, labels: this.themeLabels, selected: this.themeCategory,
+            onSelect: (index: number): void => { this.themeCategory = index; },
+            content: (): void => { this.themeContent(); }
+          }).layoutWeight(1)
+        } else {
+          ReaderSettingsColumns({ panelSize: this.panelSize, labels: this.readingLabels, selected: this.readingCategory,
+            onSelect: (index: number): void => { this.readingCategory = index; },
+            content: (): void => { this.readingContent(); }
+          }).layoutWeight(1)
+        }
       }
     }
     .width('100%')
     .height('100%')
+  }
+
+  @Builder
+  themeContent() {
+    if (this.themeCategory === ThemeCategory.Theme) {
+      this.buildThemeSection()
+      if (this.epubOriginalEnabled) {
+        Text($r('app.string.reader_epub_original_custom_hint'))
+          .fontSize(12).fontColor($r('sys.color.font_secondary')).width('100%')
+      }
+    } else if (this.themeCategory === ThemeCategory.Font) {
+      this.buildFontAppearance()
+      this.buildFontSizeSection()
+      this.buildFontWeightSection()
+      ReaderSettingCard({ compact: true, title: $r('app.string.reader_region_body_color') }) {
+        TextInput({ text: this.bodyColor, placeholder: $r('app.string.reader_region_color_hint') }).maxLength(7)
+          .onChange((color: string): void => {
+            if (color === '' || /^#[0-9a-fA-F]{6}$/.test(color)) this.onBodyColor(color);
+          })
+      }
+    } else if (this.themeCategory === ThemeCategory.Layout) {
+      this.buildTextAlignmentSection()
+      this.buildLineHeightSection()
+      if (this.paragraphSpacingEnabled) {
+        this.buildParagraphSpacingSection()
+        ReaderSettingCard({ compact: true, title: $r('app.string.reader_align_text_bottom'), inline: true }) {
+          Toggle({ type: ToggleType.Switch, isOn: this.alignTextBottom }).selectedColor(AppColor.Brand)
+            .onChange((enabled: boolean): void => this.onChromeChange('alignTextBottom', enabled))
+        }
+        this.buildLetterSpacingSection()
+      }
+    } else if (this.themeCategory === ThemeCategory.Margin) {
+      this.buildMarginSection()
+    } else if (this.themeCategory === ThemeCategory.Heading) {
+      this.buildChapterHeadingSection()
+    } else if (this.themeCategory === ThemeCategory.Header) {
+      ReaderRegionStyleEditor({ title: $r('app.string.reader_region_header'), groupId: 'reader-header-edge', value: this.headerStyle,
+        onChange: (style: ReaderRegionStyle): void => this.onRegionStyle('header', style) })
+    } else {
+      ReaderRegionStyleEditor({ title: $r('app.string.reader_region_footer'), groupId: 'reader-footer-edge', value: this.footerStyle,
+        footer: true,
+        onChange: (style: ReaderRegionStyle): void => this.onRegionStyle('footer', style) })
+    }
+  }
+
+  @Builder
+  readingContent() {
+    if (this.readingCategory === ReadingCategory.Turn) {
+      this.buildPageTurnModeSection()
+      this.buildPageTurnHapticSection()
+    } else if (this.readingCategory === ReadingCategory.Controls) {
+      ReaderSettingCard({ compact: true, title: $r('app.string.reader_volume_key_turn'), inline: true,
+        description: $r('app.string.reader_volume_key_hint') }) {
+        Toggle({ type: ToggleType.Switch, isOn: this.volumeKeyPageTurn })
+          .selectedColor(AppColor.Brand)
+          .onChange((enabled: boolean): void => this.onVolumeKeyPageTurnChange(enabled))
+      }
+      if (this.smartKeySupported) {
+        ReaderSettingCard({ compact: true, title: $r('app.string.reader_smart_key_turn'), inline: true,
+          description: $r('app.string.reader_smart_key_hint') }) {
+          Toggle({ type: ToggleType.Switch, isOn: this.smartKeyPageTurn })
+            .selectedColor(AppColor.Brand)
+            .onChange((enabled: boolean): void => this.onSmartKeyPageTurnChange(enabled))
+            .id('reader-smart-key-toggle')
+        }
+      }
+      this.buildTapRegionsSection()
+    } else if (this.readingCategory === ReadingCategory.Auto) {
+      ReaderAutoPageSettings({ compact: true, seconds: this.autoPageSeconds, running: this.autoPageRunning, paused: this.autoPagePaused,
+        scrolling: this.autoScrolling, speed: this.autoScrollSpeed, onSpeed: this.onAutoScrollSpeed,
+        available: this.autoPageAvailable, onInterval: this.onAutoPageInterval, onToggle: this.onAutoPageToggle })
+    } else if (this.readingCategory === ReadingCategory.Display) {
+      this.buildStatusBarSection()
+      this.buildDisplaySection()
+    } else if (this.readingCategory === ReadingCategory.Info) {
+      this.buildHeaderSection()
+      this.buildReadingStatusSection()
+    } else {
+      this.buildScreenOnSection()
+      ReaderSettingCard({ compact: true, title: $r('app.string.selection_settings'), inline: true }) {
+        Button($r('app.string.selection_configure')).fontColor(AppColor.Brand)
+          .backgroundColor(AppColor.GlassSheetControlTint)
+          .onClick((): void => { ReaderSelectionSettingsDialog.open(this.getUIContext()); })
+      }
+      if (this.supportsSpeech) {
+        ReaderSettingCard({ compact: true, title: $r('app.string.tts_title'), inline: true }) {
+          Button($r('app.string.reader_speech_display')).fontColor(AppColor.Brand)
+            .backgroundColor(AppColor.GlassSheetControlTint)
+            .onClick((): void => this.onSpeechSettings()).id('reader-speech-display-settings')
+        }
+      }
+    }
   }
 }

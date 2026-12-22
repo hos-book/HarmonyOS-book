@@ -22,16 +22,53 @@ pub fn heading_end(prefix: &[u16], title: &[u16], length: usize) -> usize {
 }
 
 // Each part supplies heading inset, measured height, and trailing gap.
-pub fn flow(parts: &[f64], height: f64) -> Vec<f64> {
+// Keep the final paragraph together when it fits, otherwise pair the card with its last line.
+fn tail_group(rows: &[f64], start: usize, card: f64, height: f64) -> (usize, f64) {
+    if card <= 0.0 || rows.is_empty() { return (usize::MAX, 0.0); }
+    let last = rows.len() / 3 - 1;
+    let mut total = card + rows[last * 3 + 1];
+    for i in (start..last).rev() {
+        total += rows[i * 3 + 1] + rows[i * 3 + 2];
+        if total > height { return (last, card + rows[last * 3 + 1]); }
+    }
+    (start, total)
+}
+
+pub fn flow(parts: &[f64], height: f64, tail_start: usize, card: f64) -> Vec<f64> {
     let mut out = Vec::new();
     let (mut used, mut gap) = (0.0, 0.0);
+    let (group, total) = tail_group(parts, tail_start, card, height);
     for (i, part) in parts.chunks_exact(3).enumerate() {
-        let split = i > 0 && used + gap + part[0] + part[1] > height.max(1.0);
+        let required = if i == group { total } else { part[1] };
+        let split = i > 0 && used + gap + part[0] + required > height.max(1.0);
         if split { used = 0.0; gap = 0.0; }
         let spacing = gap + part[0];
         used += spacing + part[1];
         out.extend([if split { 1.0 } else { 0.0 }, spacing, used]);
         gap = part[2];
+    }
+    out
+}
+
+// Each row contains the column index, occupied height and body line count of a text block.
+// Return the gap before the block, its height increase and the extra distance per line.
+pub fn bottom_alignment(parts: &[f64], height: f64) -> Vec<f64> {
+    let mut out = Vec::with_capacity(parts.len());
+    let mut rows = parts.chunks_exact(3).peekable();
+    while let Some(first) = rows.next() {
+        let start = out.len();
+        let mut lines = first[2];
+        out.extend([0.0, first[2] - 1.0, 0.0]);
+        while let Some(part) = rows.next_if(|part| part[0] == first[0]) {
+            lines += part[2];
+            out.extend([1.0, part[2] - 1.0, 0.0]);
+        }
+        let step = if lines > 1.0 { (height - first[1]).max(0.0) / (lines - 1.0) } else { 0.0 };
+        for row in out[start..].chunks_exact_mut(3) {
+            row[0] *= step;
+            row[1] *= step;
+            row[2] = step;
+        }
     }
     out
 }
@@ -83,15 +120,18 @@ pub fn page_layout(pages: &[u32], ranges: &[u32], lines: &[f64], geometry: &[f64
 }
 
 /// One packed row per system-measured line: UTF-16 start, height, paragraph gap.
-pub fn page_ends(lines: &[f64], length: u32, height: f64, heading: f64) -> Vec<u32> {
+pub fn page_ends(lines: &[f64], length: u32, height: f64, heading: f64, tail_offset: u32, card: f64) -> Vec<u32> {
     let mut ends = Vec::new();
     let mut start = 0;
     let mut used = heading;
     let mut spacing = 0.0;
     let height = height.max(1.0);
+    let first = lines.chunks_exact(3).rposition(|line| line[0] <= tail_offset as f64).unwrap_or(0);
+    let (group, total) = tail_group(lines, first, card, height);
     for (i, line) in lines.chunks_exact(3).enumerate() {
         let offset = (line[0] as u32).min(length);
-        if used > 0.0 && used + spacing + line[1] > height && (i == 0 || offset > start) {
+        let required = if i == group { total } else { line[1] };
+        if used > 0.0 && used + spacing + required > height && (i == 0 || offset > start) {
             if offset > start {
                 ends.push(offset);
                 start = offset;

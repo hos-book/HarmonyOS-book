@@ -7,6 +7,7 @@ import { ReaderCommentLayout } from '../service/text/ReaderCommentLayout';
 import { DiagnosticLogService } from '../service/DiagnosticLogService';
 import { ReaderCommentContent } from '../service/text/ReaderCommentContent';
 import { ReaderCommentSheet } from '../components/ReaderCommentSheet';
+import { OpenPluginService } from '../service/OpenPluginService';
 import { ReaderAiSheet } from '../components/ReaderAiSheet';
 import { ReaderAiAction, ReaderAiRequest } from '../model/ReaderAi';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
@@ -55,6 +56,7 @@ import { HdsCompat, CompatibleTabsModifier } from '../utils/HdsCompat';
 import { PreferenceService } from '../service/PreferenceService';
 import { TextChapterPreloader } from '../service/text/TextChapterPreloader';
 import { ReaderSpeechText } from '../components/ReaderSpeechText';
+import { ReaderChapterDiscussion, discussionHeight } from '../components/ReaderChapterDiscussion';
 import { ReaderDialogueRules } from '../model/ReaderDialogueRules';
 import { ReaderSpeechSheet } from '../components/ReaderSpeechSheet';
 import { ReadingPlugin } from '../model/ReadingPlugin';
@@ -93,6 +95,7 @@ import { ReaderBackground } from '../components/ReaderBackground';
 import { ReaderContinuousComponent } from '../components/ReaderContinuousComponent';
 import { ReaderPageTurnComponent, ReaderTurnLayoutFrame } from '../components/ReaderPageTurnComponent';
 import { ReaderSettingsSheet } from '../components/ReaderSettingsSheet';
+import { ReaderSettingsSize } from '../components/ReaderSettingsColumns';
 import { ReaderSettingsPopup } from '../components/ReaderSettingsPopup';
 import { ChapterSegmentGrid } from '../components/ChapterSegmentGrid';
 import { ReaderStatusIndicator } from '../components/ReaderStatusIndicator';
@@ -122,8 +125,7 @@ const READER_LOG_TAG: string = 'ReaderPage';
 const READER_FLOATING_BOTTOM: number = 4;
 const READER_MIN_SAFE_BOTTOM: number = 8;
 const READER_LANDSCAPE_TOP_GAP: number = 16;
-/** 手势/悬浮小白条的最大正文避让：只需让过悬浮条本体，不占完整手势区。 */
-const READER_GESTURE_SAFE_MAX: number = 16;
+const READER_FOOTER_CORNER_INSET: number = 32;
 // 与首页 HdsTabs barFloatingStyle 官方沉浸栏同款视觉参数。
 const READER_BAR_HEIGHT: number = 56;
 const READER_BAR_MASK_HEIGHT: number = 92;
@@ -165,6 +167,9 @@ export struct ReaderPage {
   @Local book: Book | null = null;
   @Local showSourceSwitch: boolean = false;
   @Local showReaderMenu: boolean = false;
+  private commentPlugins: OpenPluginService = OpenPluginService.instance;
+  private discussions: Map<number, ReaderParagraphComment> = new Map();
+  @Local chapterDiscussion: boolean = false;
   @Local showCommentSheet: boolean = false;
   @Local showAiSheet: boolean = false;
   @Local aiRequest: ReaderAiRequest = new ReaderAiRequest();
@@ -204,6 +209,7 @@ export struct ReaderPage {
   @Local speechMark: string = 'color';
   @Local speechMarkColor: string = '';
   @Local paragraphSpacing: number = TextReadingSettings.PARAGRAPH_SPACING_DEFAULT;
+  @Local alignTextBottom: boolean = true;
   @Local previewParagraphSpacing: number = -1;
   @Local chapterHeadingVisible: boolean = true;
   @Local chapterHeadingSize: number = 26;
@@ -322,6 +328,8 @@ export struct ReaderPage {
   @Local editSearchQuery: boolean = false;
   @Local chapterSegmented: boolean = false;
   @Local showSettingsSheet: boolean = false;
+  @Local themePanelSize: ReaderSettingsSize = new ReaderSettingsSize();
+  @Local readingPanelSize: ReaderSettingsSize = new ReaderSettingsSize();
   @Local fontPanel: boolean = false;
   @Local fontWeight: number = 400;
   @Local textAlignment: string = 'justify';
@@ -360,6 +368,7 @@ export struct ReaderPage {
   @Local cutoutTopSafeVp: number = WindowUtils.getCutoutTopVp();
   @Local topSafeVp: number = WindowUtils.getStatusBarHeightVp();
   @Local bottomSafeVp: number = WindowUtils.getBottomSafeVp();
+  @Local systemBottomVp: number = WindowUtils.getSystemBottomVp();
   @Local onlineTextPages: OnlineTextPage[] = [];
   @Local adjacentIllustrations: OnlineTextPage[] = [];
   @Local onlineTextPageIndex: number = 0;
@@ -403,7 +412,8 @@ export struct ReaderPage {
       const cutoutChanged = Math.abs(this.cutoutTopSafeVp - WindowUtils.getCutoutTopVp()) >= 0.1;
       this.cutoutTopSafeVp = WindowUtils.getCutoutTopVp();
       const topChanged = Math.abs(this.topSafeVp - topVp) >= 0.1;
-      const bottomChanged = Math.abs(this.bottomSafeVp - bottomVp) >= 0.1;
+      const bottomChanged = Math.abs(this.systemBottomVp - WindowUtils.getSystemBottomVp()) >= 0.1;
+      this.systemBottomVp = WindowUtils.getSystemBottomVp();
       const sideChanged = Math.abs(this.leftSafeVp - WindowUtils.getLeftSafeVp()) >= 0.1 ||
         Math.abs(this.rightSafeVp - WindowUtils.getRightSafeVp()) >= 0.1;
       this.leftSafeVp = WindowUtils.getLeftSafeVp();
@@ -497,6 +507,7 @@ export struct ReaderPage {
 
   aboutToAppear(): void {
     TextReadingSettingsService.addListener(this.speechDisplayChanged);
+    this.commentPlugins.initialize(this.getUIContext().getHostContext()!.filesDir);
     LibrarySyncActivity.reading.add(this.bookId);
     this.holdingHand.onChange = (left: boolean): void => { this.updateHoldingHand(left ? 1 : 2); };
     this.holdingHand.setVisible(this.generalSettings.adaptiveHandedness);
@@ -1232,15 +1243,21 @@ export struct ReaderPage {
     const document = this.context && !this.epubOriginalEnabled ?
       await ReaderToolsService.render(this.context, book.id, raw) : ReaderTextDocument.original(raw);
     await LocalTextImageSizing.prepare(document.content);
+    if (this.context) await this.commentPlugins.initialize(this.context.filesDir);
+    const discussion = await this.commentPlugins.discussion(book, resourceIndex, raw, this.showParagraphComments,
+      this.chapterComments.get(resourceIndex) ?? []);
     if (generation !== this.textRulesGeneration) return this.getOnlineTextChapterContent(book, resourceIndex);
     this.chapterPages.delete(resourceIndex);
     this.textDocuments.set(resourceIndex, document);
-    this.displayComments.set(resourceIndex, ReaderCommentContent.display(this.chapterComments.get(resourceIndex) ?? [], document));
+    if (discussion.chapter) this.discussions.set(resourceIndex, discussion.chapter);
+    else this.discussions.delete(resourceIndex);
+    this.displayComments.set(resourceIndex, ReaderCommentContent.display(discussion.paragraphs, document));
     if (this.textDocuments.size > 8) {
       for (const key of this.textDocuments.keys()) {
         if (key !== this.currentResourceIndex && key !== resourceIndex && !this.chapterPages.has(key)) {
           this.textDocuments.delete(key); this.epubStyles.delete(key);
           this.chapterPages.delete(key);
+          this.discussions.delete(key);
           this.chapterComments.delete(key); this.displayComments.delete(key); break;
         }
       }
@@ -1347,12 +1364,17 @@ export struct ReaderPage {
       Math.max(1, this.readerTextHeightVp - READER_TEXT_LAYOUT_GUARD) :
       Math.max(80, viewportHeightVp - reservedHeightVp);
     const columns = this.useReaderColumns();
+    const cardHeight = discussionHeight(this.discussions.get(chapterIndex));
     const commentOffsets = this.visibleParagraphComments(chapterIndex).map((item: ReaderParagraphComment): number => item.offset);
     const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const pages = OnlineTextPaginator.paginate(content, Math.max(1, columns ? (contentWidthVp - READER_COLUMN_GAP) / 2 : contentWidthVp) * density,
       contentHeightVp * density, fontSizePx, this.lineHeight, this.fontFamily, this.fontWeight, this.textAlignment, this.paragraphSpacing, this.letterSpacing * density,
       this.chapterHeadingVisible ? this.chapterTitle(chapterIndex) : '', this.getUIContext().fp2px(this.chapterHeadingSize), this.chapterHeadingStyle,
-      commentOffsets, (ReaderCommentLayout.ICON_SIZE + 2) * density, this.dialogueQuotePairs, this.headingLayout.pixels(density));
+      commentOffsets, (ReaderCommentLayout.ICON_SIZE + 2) * density, this.dialogueQuotePairs, this.headingLayout.pixels(density), false, cardHeight * density);
+    if (cardHeight > 0 && pages.length > 0) pages[pages.length - 1].hasDiscussion = true;
+    if (this.alignTextBottom && this.pageTurnMode !== PageTurnMode.Vertical) {
+      OnlineTextPaginator.alignBottom(pages, contentHeightVp * density);
+    }
     const result = columns ? OnlineTextPage.spreads(content, pages) : pages;
     if (started) DiagnosticLogService.info('reader.paginate',
       `chapter=${chapterIndex + 1} pages=${result.length} columns=${columns} ms=${Date.now() - started}`);
@@ -1782,6 +1804,7 @@ export struct ReaderPage {
       this.speechMark = settings.speechMark;
       this.speechMarkColor = settings.speechMarkColor;
       this.paragraphSpacing = settings.paragraphSpacing;
+      this.alignTextBottom = settings.alignTextBottom;
       this.chapterHeadingVisible = settings.chapterHeadingVisible;
       this.chapterHeadingSize = settings.chapterHeadingSize;
       this.chapterHeadingStyle = settings.chapterHeadingStyle;
@@ -1840,8 +1863,11 @@ export struct ReaderPage {
 
   /** 读盘失败或用户点「恢复默认」时回到出厂配置 */
   private applyDefaultReadingSettings(): void {
-    this.speechFollowPage = true;
-    this.speechBrowsing = false;
+    this.applyDefaultReaderControls();
+    this.applyDefaultReaderTheme();
+  }
+
+  private applyDefaultReaderTheme(): void {
     this.followSystemTheme = true;
     this.bodyColor = '';
     this.headerStyle = new ReaderRegionStyle();
@@ -1858,17 +1884,11 @@ export struct ReaderPage {
     this.fontFamily = '';
     this.fontPath = '';
     this.fontName = '';
-    this.screenOnMinutes = 0;
-    this.screenOn.configure(0);
     this.fontSize = TextReadingSettings.FONT_SIZE_DEFAULT;
     this.lineHeight = TextReadingSettings.LINE_HEIGHT_DEFAULT;
     this.letterSpacing = 0;
-    this.dialogueHighlight = false;
-    this.dialogueHighlightColor = '';
-    this.dialogueQuotePairs = ReaderDialogueRules.DEFAULT;
-    this.speechMark = 'color';
-    this.speechMarkColor = '';
     this.paragraphSpacing = TextReadingSettings.PARAGRAPH_SPACING_DEFAULT;
+    this.alignTextBottom = true;
     this.chapterHeadingVisible = true;
     this.chapterHeadingSize = 26;
     this.chapterHeadingStyle = 'plain';
@@ -1882,6 +1902,19 @@ export struct ReaderPage {
     this.bgImagePath = '';
     this.backgroundImageMode = ReaderImageMode.Cover;
     this.overlayAlpha = TextReadingSettings.OVERLAY_DEFAULT;
+    this.refreshPalette();
+  }
+
+  private applyDefaultReaderControls(): void {
+    this.speechFollowPage = true;
+    this.speechBrowsing = false;
+    this.screenOnMinutes = 0;
+    this.screenOn.configure(0);
+    this.dialogueHighlight = false;
+    this.dialogueHighlightColor = '';
+    this.dialogueQuotePairs = ReaderDialogueRules.DEFAULT;
+    this.speechMark = 'color';
+    this.speechMarkColor = '';
     this.tapLeftPercent = 33;
     this.tapRightPercent = 33;
     this.tapTopPercent = 33;
@@ -1907,7 +1940,6 @@ export struct ReaderPage {
     this.showReadingStatus = TextReadingSettings.SHOW_READING_STATUS_DEFAULT;
     this.alwaysShowStatusBar = TextReadingSettings.ALWAYS_SHOW_STATUS_BAR_DEFAULT;
     this.syncReaderStatusBar();
-    this.refreshPalette();
   }
 
   /** themeId / customBackground 变了就重算配色，并同步状态栏字色 */
@@ -1942,6 +1974,7 @@ export struct ReaderPage {
     settings.speechMark = this.speechMark;
     settings.speechMarkColor = this.speechMarkColor;
     settings.paragraphSpacing = this.paragraphSpacing;
+    settings.alignTextBottom = this.alignTextBottom;
     settings.chapterHeadingVisible = this.chapterHeadingVisible;
     settings.chapterHeadingSize = this.chapterHeadingSize;
     settings.chapterHeadingStyle = this.chapterHeadingStyle;
@@ -2167,8 +2200,13 @@ export struct ReaderPage {
   }
 
   private handleResetDefaults(): void {
-    this.applyDefaultReadingSettings();
-    this.applyAppTypography();
+    if (this.fontPanel) {
+      this.applyDefaultReaderTheme();
+      this.applyAppTypography();
+    } else {
+      this.applyDefaultReaderControls();
+      this.applyReadingSettings();
+    }
     this.saveReadingSettings();
   }
 
@@ -2651,11 +2689,12 @@ export struct ReaderPage {
   }
 
   private onlineTextTurnRevision(): string {
-    return `${JSON.stringify(this.headingLayout)}:${JSON.stringify(this.headerStyle)}:${JSON.stringify(this.footerStyle)}:${this.chapterHeadingVisible}:${this.chapterHeadingSize}:${this.chapterHeadingStyle}:` +
+    return `${this.alignTextBottom}:` +
+      `${JSON.stringify(this.headingLayout)}:${JSON.stringify(this.headerStyle)}:${JSON.stringify(this.footerStyle)}:${this.chapterHeadingVisible}:${this.chapterHeadingSize}:${this.chapterHeadingStyle}:` +
       `${this.currentResourceIndex}:${this.onlineTextPageIndex}:${this.fontSize}:${this.lineHeight}:${this.paragraphSpacing}:${this.letterSpacing}:${this.showParagraphComments}:` +
       `${this.cornerLayout}:${this.showChapterTitle}:${this.showPageNumber}:${this.showChapterNumber}:${this.showBookName}:${this.showReadingStatus}:${this.showPageRules}:` +
       `${this.textAlignment}:${this.fontFamily}:${this.systemTypographyRevision}:${this.fontWeight}:${this.fontColor}:${this.themeId}:${this.customBackground}:${this.readingBackgroundPattern}:${this.readingBackgroundImage}:${this.readingBackgroundMode}:${this.overlayAlpha}:` +
-      `${this.readerHeaderHeight()}:${this.readerFooterHeight()}:${this.readerTopInsetVp()}:${this.leftSafeVp}:${this.rightSafeVp}:${this.topSafeVp}:${this.readerBottomInsetVp()}:${this.marginLeft}:${this.marginRight}:${this.marginTop}:${this.marginBottom}:${this.palette.background}:${this.palette.primary}`;
+      `${this.readerHeaderHeight()}:${this.readerFooterHeight()}:${this.readerTopInsetVp()}:${this.leftSafeVp}:${this.rightSafeVp}:${this.topSafeVp}:${this.systemBottomVp}:${this.marginLeft}:${this.marginRight}:${this.marginTop}:${this.marginBottom}:${this.palette.background}:${this.palette.primary}`;
   }
 
   private pageHasImage(page: OnlineTextPage): boolean {
@@ -3102,22 +3141,23 @@ export struct ReaderPage {
   }
 
   private readerFooterHeight(): number {
-    return this.showFooter && (this.cornerVisible(2) || this.cornerVisible(3) || this.showReadingStatus) ? READER_TEXT_FOOTER_HEIGHT + this.footerStyle.top + this.footerStyle.bottom : 0;
+    return this.showFooter && (this.cornerVisible(2) || this.cornerVisible(3) || this.showReadingStatus) ?
+      READER_TEXT_FOOTER_HEIGHT + this.footerStyle.top : 0;
   }
 
   private readerTextBottomPaddingVp(): number {
-    const inset = this.readerBottomInsetVp();
-    // 所有阅读模式的下边距同时容纳手势留白，避免在页脚下重复叠加。
-    // 实体导航栏仍完整避让，并在栏上方保留用户设置的边距。
-    if (WindowUtils.getSystemBottomVp() <= 0) {
-      return Math.max(inset, this.marginBottom);
-    }
-    return inset + this.marginBottom;
+    return this.systemBottomVp + this.marginBottom;
   }
 
-  private readerBottomInsetVp(): number {
-    if (WindowUtils.getSystemBottomVp() > 0) return this.bottomSafeVp;
-    return Math.max(READER_MIN_SAFE_BOTTOM, Math.min(this.bottomSafeVp, READER_GESTURE_SAFE_MAX));
+  private footerTranslationVp(): number {
+    // 页脚在正文下边距内居中，负值向屏幕底边移动，正值向正文移动。
+    return Math.max(0, Math.min(this.marginBottom, this.marginBottom / 2 - this.footerStyle.bottom));
+  }
+
+  private footerSidePadding(left: boolean): number {
+    const inset = left ? this.readerLeftPadding() : this.readerRightPadding();
+    const margin = left ? this.footerStyle.left : this.footerStyle.right;
+    return Math.max(0, READER_FOOTER_CORNER_INSET - inset) + margin;
   }
 
   private readerControlWidthVp(): number {
@@ -3538,10 +3578,16 @@ export struct ReaderPage {
     return this.showParagraphComments ? (this.displayComments.get(chapter) ?? []) : [];
   }
 
+  private openChapterDiscussion(chapter: number): void {
+    const action = this.discussions.get(chapter);
+    if (action) this.openParagraphComment(chapter, action);
+  }
+
   private openParagraphComment(chapter: number, comment: ReaderParagraphComment): void {
     if (this.leaving || !this.book || this.onlineTextTurnPreview !== null || this.showCommentSheet) return;
     this.stopAutoPage();
-    this.originalComments = null;
+    this.chapterDiscussion = comment.chapterCount !== undefined;
+    this.originalComments = comment.url ? null : comment.messages ?? null;
     this.selectedComment = comment;
     this.commentChapterIndex = chapter;
     this.showReaderMenu = false;
@@ -3552,6 +3598,8 @@ export struct ReaderPage {
   private openOriginalComment(chapter: number, comments: ReaderCommentMessages): void {
     if (this.leaving || !this.epubOriginalEnabled || this.showCommentSheet) return;
     this.stopAutoPage();
+    this.chapterDiscussion = false;
+    this.selectedComment = new ReaderParagraphComment();
     this.originalComments = comments;
     this.commentChapterIndex = chapter;
     this.showReaderMenu = false;
@@ -3566,6 +3614,7 @@ export struct ReaderPage {
   private buildCommentSheet(): void {
     // 内容随系统弹层一起退场，不能先由显隐条件清空成一个空白弹框。
     ReaderCommentSheet({ book: this.book, chapterIndex: this.commentChapterIndex,
+      chapterDiscussion: this.chapterDiscussion,
       comment: this.selectedComment, dark: this.palette.isDark, offlineComments: this.originalComments,
       onClose: (): void => { this.showCommentSheet = false; } })
   }
@@ -3694,7 +3743,9 @@ export struct ReaderPage {
         viewportWidth: this.readerViewportWidthVp, viewportHeight: this.readerViewportHeightVp,
         topInset: this.topSafeVp, leftInset: this.leftSafeVp, rightInset: this.rightSafeVp,
         anchorBottom: this.settingsAnchorBottom(),
-        preferredHeight: this.showChapterSheet ? 760 : 520, maxHeightRatio: this.showChapterSheet ? 0.84 : 0.64,
+        preferredHeight: this.showChapterSheet ? 760 :
+          (this.fontPanel ? this.themePanelSize : this.readingPanelSize).preferredHeight(this.readerViewportHeightVp),
+        maxHeightRatio: this.showChapterSheet ? 0.84 : 0.64,
         onVisibilityChange: (visible: boolean): void => this.onReaderPanelVisibilityChange(visible) }) {
         if (this.showChapterSheet) {
           this.buildChapterSheet()
@@ -3923,6 +3974,12 @@ export struct ReaderPage {
         fontSize: this.fontSize, lineHeight: this.lineHeight, palette: this.palette,
         fontFamily: this.fontFamily, fontWeight: this.fontWeight
       })
+      if (this.currentOnlineTextColumn(column).hasDiscussion) {
+        ReaderChapterDiscussion({
+          comment: this.discussions.get(this.onlineTextChapterIndex()), palette: this.palette,
+          onOpen: (): void => this.openChapterDiscussion(this.onlineTextChapterIndex())
+        })
+      }
     }.layoutWeight(1).alignItems(HorizontalAlign.Start)
   }
 
@@ -3989,12 +4046,13 @@ export struct ReaderPage {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .visibility(this.cornerVisible(3) ? Visibility.Visible : Visibility.Hidden)
     }
-    .padding({ top: this.footerStyle.top, bottom: this.footerStyle.bottom, left: this.footerStyle.left, right: this.footerStyle.right })
+    .padding({ top: this.footerStyle.top, left: this.footerSidePadding(true), right: this.footerSidePadding(false) })
     .width('100%')
     .height(this.readerFooterHeight())
     .visibility(this.readerFooterHeight() > 0 ? Visibility.Visible : Visibility.None)
     .alignItems(VerticalAlign.Center)
     .overlay(this.buildReaderPageRule(), { align: Alignment.Top })
+    .translate({ y: this.footerTranslationVp() })
   }
 
   @Builder
@@ -4014,6 +4072,8 @@ export struct ReaderPage {
         Column() {
           if (this.pageTurnMode === PageTurnMode.Vertical) {
             ReaderContinuousComponent({
+              getDiscussion: (index: number): ReaderParagraphComment | undefined => this.discussions.get(index),
+              onDiscussion: (index: number): void => this.openChapterDiscussion(index),
               getComments: (index: number): ReaderParagraphComment[] => this.visibleParagraphComments(index),
               onComment: (index: number, comment: ReaderParagraphComment): void => this.openParagraphComment(index, comment),
               getEpubStyle: (index: number, offset: number): EpubPageStyle => this.epubStyle(index, offset),
@@ -4138,6 +4198,9 @@ export struct ReaderPage {
           snapshotRevision: this.onlineTextSnapshotKey(),
           revision: this.onlineTextTurnRevision(),
           paperColor: this.palette.background,
+          texturedPaper: this.readingBackgroundImage.length > 0 || this.currentEpubStyle().image.length > 0 ||
+            this.currentEpubStyle().color.length > 0,
+          darkPaper: this.palette.isDark,
           pageContent: (): void => this.buildOnlineTextPage(),
           onActiveChanged: (active: boolean): void => this.readerTurnActiveChanged(active),
           onPrepare: (forward: boolean, beforeImagePreview?: () => Promise<void>): Promise<boolean> =>
@@ -4381,14 +4444,15 @@ export struct ReaderPage {
         tapRegions: this.tapRegions, tapLeftPercent: this.tapLeftPercent, tapRightPercent: this.tapRightPercent,
         tapTopPercent: this.tapTopPercent, tapBottomPercent: this.tapBottomPercent,
         safeLeft: this.leftSafeVp, safeRight: this.rightSafeVp,
-        safeTop: this.readerTopInsetVp() + this.readerHeaderHeight(), safeBottom: this.bottomSafeVp,
+        safeTop: this.readerTopInsetVp() + this.readerHeaderHeight(), safeBottom: this.readerTextBottomPaddingVp(),
         keyTurnRequest: this.keyTurnRequest, mode: this.pageTurnMode,
         spread: this.useReaderColumns(), footerHeight: this.readerFooterHeight(),
         stableSurface: true,
         prewarmSnapshot: !this.readerBarVisible && !this.selectingText && !this.speechState.active,
         snapshotRevision: `${this.epubOriginalRequest.chapter}:${this.epubOriginalPage}:${this.epubOriginalPageCount}:` +
           `${this.epubOriginalPaper}:${this.epubOriginalInk}:${this.cornerText(0)}:${this.cornerText(1)}:${this.cornerText(2)}:${this.cornerText(3)}`,
-        paperColor: this.epubOriginalPaper, pageContent: (): void => this.buildOriginalPage(),
+        paperColor: this.epubOriginalPaper, texturedPaper: true, darkPaper: hexLuminance(this.epubOriginalPaper) <= 0.55,
+        pageContent: (): void => this.buildOriginalPage(),
         onPrepare: (forward: boolean): Promise<boolean> => this.prepareOriginalTurn(forward),
         onActiveChanged: (active: boolean): void => this.readerTurnActiveChanged(active),
         onTurnFeedback: (): void => this.playPageTurnHaptic(),
@@ -4403,6 +4467,7 @@ export struct ReaderPage {
   @Builder
   buildSettingsSheet(): void {
     ReaderSettingsSheet({
+      panelSize: this.fontPanel ? this.themePanelSize : this.readingPanelSize,
       epubOriginalAvailable: this.epubOriginalTheme !== null,
       epubOriginalEnabled: this.epubOriginalEnabled, epubOriginalSwitching: this.epubOriginalSwitching,
       epubOriginalBookTitle: this.book?.title ?? '',
@@ -4447,12 +4512,21 @@ export struct ReaderPage {
       lineHeight: this.previewLineHeight || this.lineHeight,
       paragraphSpacing: this.previewParagraphSpacing >= 0 ? this.previewParagraphSpacing : this.paragraphSpacing,
       paragraphSpacingEnabled: this.isOnlineTextBook(),
+      alignTextBottom: this.alignTextBottom,
       bodyColor: this.bodyColor,
       onBodyColor: (color: string): void => { this.bodyColor = color; this.refreshPalette(); this.saveReadingSettings(); },
       headerStyle: this.headerStyle, footerStyle: this.footerStyle, headingLayout: this.headingLayout,
       onRegionStyle: (region: string, style: ReaderRegionStyle): void => {
         if (region === 'header') this.headerStyle = style;
-        if (region === 'footer') this.footerStyle = style;
+        if (region === 'footer') {
+          const heightChanged = this.footerStyle.top !== style.top;
+          this.footerStyle = style;
+          if (!heightChanged) {
+            this.onlineTextSnapshotRevision++;
+            this.saveReadingSettings();
+            return;
+          }
+        }
         if (region === 'heading') this.headingLayout = style;
         this.applyAppTypography();
         this.saveReadingSettings();
@@ -4525,6 +4599,7 @@ export struct ReaderPage {
         this.tapRegions = ReaderTapPolicy.DEFAULT; this.saveReadingSettings();
       },
       onChromeChange: (field: string, enabled: boolean): void => {
+        if (field === 'alignTextBottom') this.alignTextBottom = enabled;
         if (field === 'showParagraphComments') {
           this.showParagraphComments = enabled;
           this.repaginateOnlineText();

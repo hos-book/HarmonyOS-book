@@ -38,8 +38,9 @@ export class WindowUtils {
   private static readerStatusBarUpdate: Promise<void> = Promise.resolve();
 
   /** 由阅读路由的显示/隐藏生命周期控制，覆盖跳转详情后返回的场景。 */
-  static setReaderActive(active: boolean): void {
-    if (WindowUtils.readerActive === active) return;
+  static setReaderActive(active: boolean, textReader: boolean = active): void {
+    if (WindowUtils.readerActive === active && WindowUtils.textReader === textReader) return;
+    WindowUtils.textReader = textReader;
     WindowUtils.readerTopPx = active ? WindowUtils.topPx : 0;
     WindowUtils.readerActive = active;
     // 首次绘制前就使用阅读安全区，不等待系统栏动画或异步回调。
@@ -53,14 +54,16 @@ export class WindowUtils {
     if (WindowUtils.readerActive) WindowUtils.updateReaderStatusBar();
   }
 
+  private static textReader: boolean = false;
+
   private static updateReaderStatusBar(): void {
-    // 显隐只作用于系统状态栏，阅读安全区不随它收缩。
     WindowUtils.readerStatusBarUpdate = WindowUtils.readerStatusBarUpdate.then(async (): Promise<void> => {
       const win = WindowUtils.mainWindow;
       if (win === null) return;
       await win.setSpecificSystemBarEnabled('status',
         !WindowUtils.readerActive || WindowUtils.readerStatusBarVisible, false);
       await WindowUtils.applySystemBarContent();
+      await win.setSpecificSystemBarEnabled('navigationIndicator', !WindowUtils.textReader, false);
       WindowUtils.refreshAvoidArea();
     }).catch((): void => {
       // 窗口销毁或切换期间忽略失败，下次页面切换重新应用。

@@ -95,6 +95,7 @@
   readerScrollOffsets
   readerHeadingEnd
   readerFlow
+  readerBottomAlignment
   readerPageLayout
   splitSpeechText
   speechPrefetchCount

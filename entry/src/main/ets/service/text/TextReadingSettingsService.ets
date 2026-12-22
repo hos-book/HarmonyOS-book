@@ -83,6 +83,7 @@ export class TextReadingSettingsService {
       typeof speechColor === 'string' ? speechColor : '');
     const speechMark = store.getSync('speech_mark', 'color');
     result.speechMark = TextReadingSettings.normalizeSpeechMark(typeof speechMark === 'string' ? speechMark : 'color');
+    result.alignTextBottom = store.getSync('alignTextBottom', true) !== false;
     const paragraphSpacing = store.getSync(KEY_PARAGRAPH_SPACING, TextReadingSettings.PARAGRAPH_SPACING_DEFAULT);
     result.paragraphSpacing = TextReadingSettings.normalizeParagraphSpacing(
       typeof paragraphSpacing === 'number' ? paragraphSpacing : TextReadingSettings.PARAGRAPH_SPACING_DEFAULT);
@@ -205,7 +206,7 @@ export class TextReadingSettingsService {
     const headerStyle = store.getSync('headerStyle', '');
     result.headerStyle = ReaderRegionStyle.decode(typeof headerStyle === 'string' ? headerStyle : '');
     const footerStyle = store.getSync('footerStyle', '');
-    result.footerStyle = ReaderRegionStyle.decode(typeof footerStyle === 'string' ? footerStyle : '');
+    result.footerStyle = ReaderRegionStyle.decode(typeof footerStyle === 'string' ? footerStyle : '', true);
     const headingLayout = store.getSync('headingLayout', '');
     result.headingLayout = ReaderRegionStyle.decode(typeof headingLayout === 'string' ? headingLayout : '');
     return result;
@@ -225,7 +226,7 @@ export class TextReadingSettingsService {
     store.putSync('reader_brightness', TextReadingSettings.normalizeBrightness(settings.brightness));
     store.putSync('bodyColor', TextReadingSettings.normalizeDialogueHighlightColor(settings.bodyColor));
     store.putSync('headerStyle', JSON.stringify(ReaderRegionStyle.normalize(settings.headerStyle)));
-    store.putSync('footerStyle', JSON.stringify(ReaderRegionStyle.normalize(settings.footerStyle)));
+    store.putSync('footerStyle', JSON.stringify(ReaderRegionStyle.normalize(settings.footerStyle, true)));
     store.putSync('headingLayout', JSON.stringify(ReaderRegionStyle.normalize(settings.headingLayout)));
     store.putSync('showHeader', settings.showHeader);
     store.putSync('corner_layout', ReaderCornerLayout.normalize(settings.cornerLayout));
@@ -248,6 +249,7 @@ export class TextReadingSettingsService {
     store.putSync('dialogue_highlight_color', TextReadingSettings.normalizeDialogueHighlightColor(settings.dialogueHighlightColor));
     store.putSync('speech_mark', TextReadingSettings.normalizeSpeechMark(settings.speechMark));
     store.putSync('speech_mark_color', TextReadingSettings.normalizeSpeechMarkColor(settings.speechMarkColor));
+    store.putSync('alignTextBottom', settings.alignTextBottom);
     store.putSync(KEY_PARAGRAPH_SPACING, TextReadingSettings.normalizeParagraphSpacing(settings.paragraphSpacing));
     store.putSync(KEY_THEME_ID, TextReadingSettings.normalizeThemeId(settings.themeId));
     store.putSync(KEY_CUSTOM_BACKGROUND, normalizeHex(settings.customBackground));

@@ -12,6 +12,7 @@ import { TextToSpeechState } from '../model/TextToSpeechState';
 import { OnlineTextPaginator } from '../service/text/OnlineTextPaginator';
 import { OnlineTextScrollChapter, OnlineTextScrollDataSource, OnlineTextScrollRow } from '../service/text/OnlineTextScrollDataSource';
 import { ReaderSpeechText } from './ReaderSpeechText';
+import { ReaderChapterDiscussion } from './ReaderChapterDiscussion';
 import { ReaderAutoScrollService } from '../service/text/ReaderAutoScrollService';
 import { DiagnosticLogService } from '../service/DiagnosticLogService';
 import { ReaderMotionLog } from '../service/text/ReaderMotionLog';
@@ -22,6 +23,8 @@ import { ReaderAiAction } from '../model/ReaderAi';
 @ComponentV2
 export struct ReaderContinuousComponent {
   @Event getComments: (chapter: number) => ReaderParagraphComment[] = (): ReaderParagraphComment[] => [];
+  @Event getDiscussion: (chapter: number) => ReaderParagraphComment | undefined = (): undefined => undefined;
+  @Event onDiscussion: (chapter: number) => void = (): void => {};
   @Event onComment: (chapter: number, comment: ReaderParagraphComment) => void = () => {};
   @Param selectionEnabled: boolean = true;
   @Param selectionRevision: number = 0;
@@ -444,6 +447,7 @@ export struct ReaderContinuousComponent {
       List({ scroller: this.scroller, space: 0 }) {
         LazyForEach(this.source, (row: OnlineTextScrollRow) => {
           ListItem() {
+            Column() {
               ReaderSpeechText({
                 searchStart: row.chapterIndex === this.searchChapter ? this.searchStart : -1,
                 searchEnd: row.chapterIndex === this.searchChapter ? this.searchEnd : -1,
@@ -468,6 +472,13 @@ export struct ReaderContinuousComponent {
               })
                 .width('100%').height(this.getUIContext().px2vp(row.page.layoutHeight))
                 .margin({ top: this.getUIContext().px2vp(row.page.headingTop), bottom: this.getUIContext().px2vp(row.page.trailingSpacing) })
+              if (row.endsChapter && this.getDiscussion(row.chapterIndex)) {
+                ReaderChapterDiscussion({
+                  comment: this.getDiscussion(row.chapterIndex), palette: this.palette,
+                  onOpen: (): void => this.onDiscussion(row.chapterIndex)
+                })
+              }
+            }.width('100%')
           }
         }, (row: OnlineTextScrollRow): string => row.key)
       }

@@ -3,6 +3,7 @@ import { PerformanceTrace } from '../../utils/PerformanceTrace';
 
 /** 连续阅读的可见行；字符偏移沿用原始正文，键不依赖列表位置。 */
 export class OnlineTextScrollRow {
+  endsChapter: boolean = false;
   page: OnlineTextPage = new OnlineTextPage();
   key: string = '';
   chapterIndex: number = 0;
@@ -59,6 +60,7 @@ export class OnlineTextScrollChapter {
       row.source = content.substring(line.startOffset, line.endOffset);
       chapter.rows.push(row);
     }
+    if (chapter.rows.length > 0) chapter.rows[chapter.rows.length - 1].endsChapter = true;
     return chapter;
   }
 }

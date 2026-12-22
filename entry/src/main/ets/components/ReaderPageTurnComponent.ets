@@ -99,6 +99,8 @@ export struct ReaderPageTurnComponent {
   @Param snapshotRevision: string = '';
   @Param revision: string = '';
   @Param paperColor: string = '#F5F2EA';
+  @Param texturedPaper: boolean = false;
+  @Param darkPaper: boolean = false;
   @BuilderParam pageContent: () => void = this.emptyPage;
   @Event onPrepare: (forward: boolean, beforeImagePreview?: () => Promise<void>) => Promise<boolean> =
     async (_forward: boolean): Promise<boolean> => false;
@@ -1165,7 +1167,8 @@ export struct ReaderPageTurnComponent {
     const outline = shape.shadowOutline(this.pageWidth, this.pageHeight);
     if (outline.length > 2) {
       ctx.save();
-      if (this.liveImagePreview) ctx.translate(shape.nx * 6, shape.ny * 6);
+      const offset = this.liveImagePreview ? 6 : shape.radius * 0.85;
+      ctx.translate(shape.nx * offset, shape.ny * offset);
       ctx.beginPath();
       ctx.moveTo(outline[0].x, outline[0].y);
       for (let i = 1; i < outline.length; i++) ctx.lineTo(outline[i].x, outline[i].y);
@@ -1178,7 +1181,13 @@ export struct ReaderPageTurnComponent {
         shadow.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = shadow;
       } else {
-        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        const edge = shape.fold + shape.radius - offset;
+        const shadow = ctx.createLinearGradient(edge * shape.nx, edge * shape.ny,
+          (edge + offset) * shape.nx, (edge + offset) * shape.ny);
+        shadow.addColorStop(0, 'rgba(0,0,0,0.32)');
+        shadow.addColorStop(0.4, 'rgba(0,0,0,0.14)');
+        shadow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = shadow;
       }
       ctx.fill();
       ctx.restore();
@@ -1219,8 +1228,13 @@ export struct ReaderPageTurnComponent {
     ctx.translate(-start, 0);
     ctx.transform(shape.nx, -shape.ny, shape.ny, shape.nx, 0, 0);
     this.drawPaperStrip(shape, start, end, bitmap, mirrored);
+    if (back && !this.liveImagePreview) {
+      this.drawTextPaperBack(shape);
+      ctx.restore();
+      return;
+    }
     if (back) {
-      ctx.globalAlpha = this.liveImagePreview ? 0.76 : 0.9;
+      ctx.globalAlpha = 0.76;
       ctx.fillStyle = this.paperColor;
       ctx.fillRect(0, 0, this.pageWidth, this.pageHeight);
       ctx.globalAlpha = 1;
@@ -1233,6 +1247,28 @@ export struct ReaderPageTurnComponent {
       ctx.fillRect(0, 0, this.pageWidth, this.pageHeight);
     }
     ctx.restore();
+  }
+
+  private drawTextPaperBack(shape: ReaderCurlGeometry): void {
+    const ctx = this.canvas;
+    // 使用已翻面的原页纹理，图片纸面只稍微降低字迹对比度。
+    ctx.globalAlpha = this.texturedPaper ? 0.14 : 0.36;
+    ctx.fillStyle = this.texturedPaper ? (this.darkPaper ? '#181818' : '#808080') : this.paperColor;
+    ctx.fillRect(0, 0, this.pageWidth, this.pageHeight);
+    ctx.globalAlpha = 1;
+
+    // 在纸张源坐标中沿折线法向着色，各条带共享同一条光影曲线。
+    const edge = shape.fold + Math.PI * shape.radius / 2;
+    const flat = edge + shape.radius * 3.2;
+    const light = ctx.createLinearGradient(edge * shape.nx, edge * shape.ny,
+      flat * shape.nx, flat * shape.ny);
+    light.addColorStop(0, this.darkPaper ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.22)');
+    light.addColorStop(0.07, 'rgba(0,0,0,0.38)');
+    light.addColorStop(0.42, 'rgba(0,0,0,0.21)');
+    light.addColorStop(0.8, 'rgba(0,0,0,0.05)');
+    light.addColorStop(1, 'rgba(0,0,0,0.02)');
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, this.pageWidth, this.pageHeight);
   }
 
   private drawPaperStrip(shape: ReaderCurlGeometry, start: number, end: number,

@@ -26,6 +26,9 @@ import { SpeechSynthesisSettingsPage } from './SpeechSynthesisSettingsPage';
 import { RoleSpeechSettingsPage } from './RoleSpeechSettingsPage';
 import { RoleSpeechBook } from '../model/RoleSpeech';
 import { PluginManagementPage } from './PluginManagementPage';
+import { OpenPluginPage } from './OpenPluginPage';
+import { OpenPluginDetailPage } from './OpenPluginDetailPage';
+import { PluginRoute } from '../service/OpenPluginService';
 import { ShengqiaoAccountPage } from './ShengqiaoAccountPage';
 import { ShengqiaoDebugPage } from './ShengqiaoDebugPage';
 import { MembershipPage } from './MembershipPage';
@@ -422,8 +425,8 @@ struct Index {
   private syncReaderWindowMode(): void {
     // onHidden 也会在退后台触发；阅读路由仍在栈顶时保留系统栏和安全区。
     const paths: string[] = this.activeStack().getAllPathName();
-    WindowUtils.setReaderActive(!this.hiCarState.carWindow && paths.length > 0 &&
-      (paths[paths.length - 1] === 'reader' || paths[paths.length - 1] === 'comicReader'));
+    const route = !this.hiCarState.carWindow && paths.length > 0 ? paths[paths.length - 1] : '';
+    WindowUtils.setReaderActive(route === 'reader' || route === 'comicReader', route === 'reader');
   }
 
   private async openThemePackage(uri: string): Promise<void> {
@@ -453,7 +456,7 @@ struct Index {
       return;
     }
     if (target === 'pluginImport') {
-      this.navStack.pushPathByName('pluginManagement', new LocalImportRouteParams(bookId, fileType), false);
+      RuleSourceImportQueue.plugins.open(this.activeStack(), bookId);
       return;
     }
     if (target === 'fontImport') {
@@ -1124,10 +1127,17 @@ struct Index {
     } else if (name === 'roleSpeechSettings') {
       RoleSpeechSettingsPage({ navStack: stack,
         book: param instanceof RoleSpeechBook ? param : new RoleSpeechBook() })
+    } else if (name === 'openPluginDetail' && typeof param === 'string') {
+      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+        OpenPluginDetailPage({ navStack: stack, pluginId: param })
+      }
+    } else if (name === 'openPlugin' && param instanceof PluginRoute) {
+      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+        OpenPluginPage({ navStack: stack, route: param })
+      }
     } else if (name === 'aiModelSettings' || name === 'pluginManagement') {
       ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
-        PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot,
-          importFileUri: this.resolveParam(param, 'uri') })
+        PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'shengqiaoAccount') {
       ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {

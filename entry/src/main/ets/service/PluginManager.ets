@@ -10,6 +10,7 @@ import { ComicColorizationService } from './ComicColorizationService';
 import { ComicImagePluginService } from './ComicImagePluginService';
 import { PlaybackCoordinator } from './PlaybackCoordinator';
 import { PluginPackage } from './PluginFilePicker';
+import { OpenPluginService } from './OpenPluginService';
 import { PluginDefinition, PluginGroup, COLOR_PLUGIN, SUBTITLE_PLUGIN } from './PluginRegistry';
 import { ReadingPluginService } from './ReadingPluginService';
 import { RankingPlugin } from './ranking/RankingPlugin';
@@ -37,6 +38,7 @@ export class PluginManager {
 
   async initialize(context: common.UIAbilityContext): Promise<void> {
     this.alive = true;
+    await OpenPluginService.instance.initialize(context.filesDir);
     await this.reading.initialize(context);
     await this.comics.initialize(context);
     await RankingPlugin.open(context.filesDir);
@@ -81,6 +83,7 @@ export class PluginManager {
   visible(entry: PluginDefinition): boolean {
     switch (entry.kind) {
       case 'reading': return this.reader(entry.id).pack !== null;
+      case 'open': return true;
       case 'ranking': return this.rankingVersion > 0;
       case 'bridge': return this.bridge.state.installed;
       case 'voices': return this.voices.state.models.length > 0 || this.voices.state.busy;
@@ -89,9 +92,21 @@ export class PluginManager {
     }
   }
 
+  removable(entry: PluginDefinition): boolean {
+    if (!this.visible(entry)) return false;
+    switch (entry.kind) {
+      case 'voices': return !this.voices.state.busy && this.voices.state.models.length > 0;
+      case 'bridge': return !this.bridge.state.testing && !this.bridge.state.busy;
+      case 'model': return this.usage(entry.id).installed && !this.models.isBusy(entry.id);
+      case 'cleanup': return !this.comics.state.busyId;
+      default: return true;
+    }
+  }
+
   active(entry: PluginDefinition): boolean {
     switch (entry.kind) {
       case 'reading': return this.reader(entry.id).active;
+      case 'open': return OpenPluginService.instance.packs.some((pack) => pack.id === entry.id && pack.active);
       case 'ranking': return this.rankingActive;
       case 'bridge': return this.bridge.state.active;
       case 'voices': return this.voices.state.models.some((model: MatchaInstalledModel): boolean => model.enabled);
@@ -145,7 +160,8 @@ export class PluginManager {
     const voiceFiles: string[] = [];
     for (const pack of packs) {
       const entry = pack.entry;
-      if (entry.kind === 'voices') voiceFiles.push(pack.uri);
+      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0]);
+      else if (entry.kind === 'voices') voiceFiles.push(pack.uri);
       else if (entry.kind === 'model') await this.changeModel(context, entry.id, pack.uri);
       else if (entry.kind === 'reading') {
         await this.reading.install(JSON.parse(pack.documents[0]));

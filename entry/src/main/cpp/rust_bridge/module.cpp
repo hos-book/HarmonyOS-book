@@ -1169,13 +1169,22 @@ napi_value ReaderHeadingEnd(napi_env env, napi_callback_info info) {
     });
 }
 
-napi_value ReaderFlow(napi_env env, napi_callback_info info) {
+napi_value ReaderBottomAlignment(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 2);
         auto parts = ReaderArray<double>(env, args[0], napi_float64_array);
+        return PackedDoubles(env, hsda_reader_bottom_alignment(
+            parts.data(), parts.size(), Number(env, args[1])));
+    });
+}
+
+napi_value ReaderFlow(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 4);
+        auto parts = ReaderArray<double>(env, args[0], napi_float64_array);
         return PackedDoubles(env, hsda_reader_flow(
             parts.data(), parts.size(),
-            Number(env, args[1])));
+            Number(env, args[1]), Uint(env, args[2]), Number(env, args[3])));
     });
 }
 
@@ -1276,10 +1285,10 @@ napi_value SourceTocMode(napi_env env, napi_callback_info info) {
 
 napi_value ReaderPageEnds(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
-        auto args = Args(env, info, 4);
+        auto args = Args(env, info, 6);
         auto lines = ReaderArray<double>(env, args[0], napi_float64_array);
         return PackedOffsets(env, hsda_reader_page_ends(lines.data(), lines.size(),
-            Uint(env, args[1]), Number(env, args[2]), Number(env, args[3])));
+            Uint(env, args[1]), Number(env, args[2]), Number(env, args[3]), Uint(env, args[4]), Number(env, args[5])));
     });
 }
 
@@ -1465,6 +1474,7 @@ napi_value Init(napi_env env, napi_value exports) {
         {"downloadBatchSize", nullptr, DownloadBatchSize, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"mobiFilePositions", nullptr, MobiFilePositions, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"readerHeadingEnd", nullptr, ReaderHeadingEnd, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"readerBottomAlignment", nullptr, ReaderBottomAlignment, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"readerFlow", nullptr, ReaderFlow, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"readerPageLayout", nullptr, ReaderPageLayout, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"usageTotals", nullptr, UsageTotals, nullptr, nullptr, nullptr, napi_default, nullptr},

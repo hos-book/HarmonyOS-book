@@ -2,6 +2,13 @@
 @ObservedV2
 export class RuleSourceImportQueue {
   private static instance: RuleSourceImportQueue = new RuleSourceImportQueue();
+  static readonly plugins: RuleSourceImportQueue = new RuleSourceImportQueue('pluginManagement');
+  private readonly destination: string;
+
+  constructor(destination: string = 'ruleSources') {
+    this.destination = destination;
+  }
+
   @Trace revision: number = 0;
   private uris: string[] = [];
   private consuming: boolean = false;
@@ -12,15 +19,15 @@ export class RuleSourceImportQueue {
 
   open(navStack: NavPathStack, uri: string): void {
     if (uri.length === 0) return;
-    const indexes = navStack.getIndexByName('ruleSources');
+    const indexes = navStack.getIndexByName(this.destination);
     // 保留最近的管理页；兼容已经积累的重复页面，不清空其他页面。
     if (indexes.length > 1) navStack.removeByIndexes(indexes.slice(0, -1));
     this.uris.push(uri);
     this.revision++;
     if (indexes.length > 0) {
-      navStack.moveToTop('ruleSources', false);
+      navStack.moveToTop(this.destination, false);
     } else {
-      navStack.pushPathByName('ruleSources', null, false);
+      navStack.pushPathByName(this.destination, null, false);
     }
   }
 

@@ -6,24 +6,27 @@ export class ReaderRegionStyle {
   right: number = 0;
   color: string = '';
 
-  static normalize(value: ReaderRegionStyle): ReaderRegionStyle {
+  static readonly FOOTER_LIMIT: number = 40;
+
+  static normalize(value: ReaderRegionStyle, footer: boolean = false): ReaderRegionStyle {
     const result = new ReaderRegionStyle();
     result.top = ReaderRegionStyle.margin(value.top);
-    result.bottom = ReaderRegionStyle.margin(value.bottom);
+    result.bottom = footer ? ReaderRegionStyle.margin(value.bottom, -ReaderRegionStyle.FOOTER_LIMIT,
+      ReaderRegionStyle.FOOTER_LIMIT) : ReaderRegionStyle.margin(value.bottom);
     result.left = ReaderRegionStyle.margin(value.left);
     result.right = ReaderRegionStyle.margin(value.right);
     result.color = typeof value.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.color) ? value.color : '';
     return result;
   }
 
-  private static margin(value: number): number {
-    return Number.isFinite(value) ? Math.round(Math.max(0, Math.min(64, value))) : 0;
+  private static margin(value: number, min: number = 0, max: number = 64): number {
+    return Number.isFinite(value) ? Math.round(Math.max(min, Math.min(max, value))) : 0;
   }
 
-  static decode(value: string): ReaderRegionStyle {
+  static decode(value: string, footer: boolean = false): ReaderRegionStyle {
     try {
       const parsed: ReaderRegionStyle = JSON.parse(value);
-      return parsed ? ReaderRegionStyle.normalize(parsed) : new ReaderRegionStyle();
+      return parsed ? ReaderRegionStyle.normalize(parsed, footer) : new ReaderRegionStyle();
     } catch (_error) { return new ReaderRegionStyle(); }
   }
 
