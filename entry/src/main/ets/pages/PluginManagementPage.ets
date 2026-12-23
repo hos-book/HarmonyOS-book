@@ -1,17 +1,21 @@
 import { common, sendableContextManager } from '@kit.AbilityKit';
+import { promptAction } from '@kit.ArkUI';
+import { fileIo, fileUri } from '@kit.CoreFileKit';
 import { PluginDefinition, PluginGroup, PluginRegistry } from '../service/PluginRegistry';
 import { RuleSourceImportQueue } from '../service/rulesource/RuleSourceImportQueue';
 import { PluginManager } from '../service/PluginManager';
 import { OpenPack, OpenPluginService } from '../service/OpenPluginService';
 import { AppLocale } from '../utils/AppLocale';
 import { PluginFilePicker, PluginImportItem, PluginPackage } from '../service/PluginFilePicker';
+import { PluginNetworkDownload } from '../service/PluginNetworkDownload';
 import { AiModelPackService } from '../service/AiModelPackService';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { PluginManagementItem } from '../components/PluginManagementItem';
 import { ProfileMenuDestination } from '../components/ProfileMenuDestination';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
-import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
+import { AppColor, AppFont, AppMaterial, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
+import { PlatformCompat } from '../utils/PlatformCompat';
 import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
@@ -28,12 +32,19 @@ export struct PluginManagementPage {
   @Local activeIds: string[] = [];
   @Local loading: boolean = true;
   @Local failed: boolean = false;
-  @Local operation: 'idle' | 'files' | 'toggle' = 'idle';
+  @Local operation: 'idle' | 'files' | 'toggle' | 'download' = 'idle';
+  @Local showNetworkImport: boolean = false;
+  @Local networkAddress: string = '';
+  @Local downloadReceived: number = 0;
+  @Local downloadTotal: number = 0;
   @Local showBundle: boolean = false;
   @Local items: PluginImportItem[] = [];
   @Local selected: PluginImportItem[] = [];
   @Local current: number = 0;
   private pageVisible: boolean = false;
+  private networkDownload: PluginNetworkDownload = new PluginNetworkDownload();
+  private networkPath: string = '';
+  private networkDialogId: number = -1;
 
   @Local openIds: string[] = [];
   @Local openById: Map<string, OpenPack> = new Map<string, OpenPack>();
@@ -43,7 +54,7 @@ export struct PluginManagementPage {
   }
 
   aboutToDisappear(): void {
-    this.pageVisible = false;
+    this.onPageHidden();
     this.manager.close();
   }
 
@@ -54,6 +65,16 @@ export struct PluginManagementPage {
       this.refreshList();
     }
     this.processImports();
+  }
+
+  private onPageHidden(): void {
+    this.pageVisible = false;
+    this.closeNetworkImport();
+    if (this.operation === 'download') this.networkDownload.cancel();
+    if (this.operation === 'idle' && this.networkPath) {
+      this.discardBundle();
+      this.showBundle = false;
+    }
   }
 
   private ability(): common.UIAbilityContext {
@@ -131,9 +152,104 @@ export struct PluginManagementPage {
     } finally { this.refreshList(); this.operation = 'idle'; }
   }
 
-  @Monitor('externalImports.revision', 'operation', 'loading', 'showBundle')
+  private async openNetworkImport(): Promise<void> {
+    if (this.showNetworkImport || this.operation !== 'idle') return;
+    this.networkAddress = '';
+    this.showNetworkImport = true;
+    const prompt = this.getUIContext().getPromptAction();
+    try {
+      const options: promptAction.CustomDialogOptions = {
+        builder: (): void => { this.networkImportDialog(); },
+        alignment: DialogAlignment.Center,
+        width: Math.min(400, WindowUtils.getWindowWidthVp() - 32),
+        cornerRadius: AppRadius.Xl,
+        autoCancel: true,
+        keyboardAvoidMode: KeyboardAvoidMode.DEFAULT,
+        onDidDisappear: (): void => {
+          this.networkDialogId = -1;
+          this.showNetworkImport = false;
+        }
+      };
+      if (PlatformCompat.immersiveMaterial) {
+        options.systemMaterial = AppMaterial.DialogUltraThick;
+      } else {
+        options.backgroundBlurStyle = BlurStyle.COMPONENT_ULTRA_THICK;
+      }
+      const dialogId = await prompt.openCustomDialog(options);
+      if (this.pageVisible && this.showNetworkImport) {
+        this.networkDialogId = dialogId;
+      } else {
+        prompt.closeCustomDialog(dialogId);
+      }
+    } catch (_error) {
+      this.showNetworkImport = false;
+      this.toast($r('app.string.comic_plugin_operation_error'));
+    }
+  }
+
+  private closeNetworkImport(): void {
+    this.showNetworkImport = false;
+    if (this.networkDialogId < 0) return;
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.networkDialogId);
+    } catch (_error) { }
+    this.networkDialogId = -1;
+  }
+
+  private async clearNetworkFile(): Promise<void> {
+    const path = this.networkPath;
+    this.networkPath = '';
+    if (path) {
+      try { await fileIo.unlink(path); } catch (_error) { }
+    }
+  }
+
+  private discardBundle(): void {
+    if (this.operation === 'idle') {
+      this.items = [];
+      this.selected = [];
+      this.clearNetworkFile();
+    }
+  }
+
+  private async importNetwork(): Promise<void> {
+    if (this.operation !== 'idle') return;
+    const address = this.networkAddress.trim();
+    if (!/^https?:\/\/\S+$/i.test(address)) {
+      this.toast($r('app.string.plugin_import_invalid_link'));
+      return;
+    }
+    this.operation = 'download';
+    this.closeNetworkImport();
+    this.downloadReceived = 0;
+    this.downloadTotal = 0;
+    try {
+      const ui = this.ability();
+      const name = PluginNetworkDownload.fileName(address);
+      this.networkPath = `${ui.cacheDir}/${name}`;
+      await this.networkDownload.download(ui, address, name, (received: number, total: number): void => {
+        this.downloadReceived = received;
+        this.downloadTotal = total;
+      });
+      if (!this.pageVisible) return;
+      this.operation = 'files';
+      await this.importPackage(ui, fileUri.getUriFromPath(this.networkPath), '', true);
+    } catch (error) {
+      const code = error instanceof Error ? error.message : '';
+      if (code !== 'plugin_download_cancelled' && this.pageVisible) {
+        this.toast(this.operation === 'download' ? $r('app.string.plugin_download_failed') :
+          $r('app.string.comic_plugin_import_error'));
+      }
+    } finally {
+      if (!this.showBundle) await this.clearNetworkFile();
+      this.refreshList();
+      this.operation = 'idle';
+    }
+  }
+
+  @Monitor('externalImports.revision', 'operation', 'loading', 'showBundle', 'showNetworkImport')
   private async processImports(): Promise<void> {
-    if (!this.pageVisible || this.loading || this.failed || this.operation !== 'idle' || this.showBundle ||
+    if (!this.pageVisible || this.loading || this.failed || this.operation !== 'idle' || this.showBundle || this.showNetworkImport ||
       !this.externalImports.hasPending() || !this.externalImports.tryBegin()) return;
     this.finishEditing();
     try {
@@ -148,20 +264,25 @@ export struct PluginManagementPage {
     if (this.operation !== 'idle') return;
     this.operation = 'files';
     try {
-      const ui = this.ability();
-      const items: PluginImportItem[] = [];
-      const pack = await PluginFilePicker.identify(uri, items, fileType);
-      if (items.length) {
-        this.items = items;
-        this.selected = items.slice();
-        this.showBundle = true;
-      } else if (pack) {
-        await this.manager.install(ui, [pack]);
-        this.toast($r('app.string.comic_plugin_imported'));
-      }
+      await this.importPackage(this.ability(), uri, fileType);
     } catch (_error) {
       this.toast($r('app.string.comic_plugin_import_error'));
     } finally { this.refreshList(); this.operation = 'idle'; }
+  }
+
+  private async importPackage(ui: common.UIAbilityContext, uri: string, fileType: string,
+    network: boolean = false): Promise<void> {
+    const items: PluginImportItem[] = [];
+    const pack = await PluginFilePicker.identify(uri, items, fileType);
+    if (network && !this.pageVisible) return;
+    if (items.length) {
+      this.items = items;
+      this.selected = items.slice();
+      this.showBundle = true;
+    } else if (pack) {
+      await this.manager.install(ui, [pack]);
+      this.toast($r('app.string.comic_plugin_imported'));
+    }
   }
 
   private async importBundle(): Promise<void> {
@@ -181,9 +302,10 @@ export struct PluginManagementPage {
     } finally {
       this.refreshList();
       this.current = 0;
-      this.operation = 'idle';
+      await this.clearNetworkFile();
       this.items = [];
       this.selected = [];
+      this.operation = 'idle';
     }
   }
 
@@ -292,6 +414,57 @@ export struct PluginManagementPage {
     let total = 0;
     for (const item of this.selected) total += item.size;
     return this.sizeLabel(total);
+  }
+
+  @Builder
+  private networkImportDialog() {
+    Scroll() {
+      Column({ space: AppSpace.Md }) {
+        Text($r('app.string.plugin_import_network')).fontSize(AppFont.TitleL).fontWeight(FontWeight.Bold)
+          .fontColor(AppTheme.TextPrimary)
+        TextInput({ text: this.networkAddress, placeholder: $r('app.string.plugin_import_link_placeholder') })
+          .type(InputType.URL).maxLength(8192).height(48).width('100%').fontSize(AppFont.Body)
+          .fontColor(AppTheme.TextPrimary).placeholderColor(AppTheme.TextSecondary)
+          .backgroundColor(SecondaryPageTheme.surface($r('app.color.source_import_input_background')))
+          .borderRadius(AppRadius.Sm).border({ width: 1, color: $r('app.color.source_import_input_border') })
+          .caretColor(AppColor.Brand).enterKeyType(EnterKeyType.Done)
+          .onChange((value: string): void => { this.networkAddress = value; })
+          .onSubmit((): void => { this.importNetwork(); }).id('plugin-network-import-url')
+        Row({ space: AppSpace.Sm }) {
+          Button($r('app.string.common_cancel'), { type: ButtonType.Normal }).layoutWeight(1).height(44)
+            .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary).borderRadius(AppRadius.Sm)
+            .backgroundColor(SecondaryPageTheme.surface(AppTheme.SettingsBackground))
+            .onClick((): void => { this.closeNetworkImport(); })
+          Button($r('app.string.plugin_import_download'), { type: ButtonType.Normal }).layoutWeight(1).height(44)
+            .fontSize(AppFont.Body).fontColor(AppColor.OnBrand).borderRadius(AppRadius.Sm)
+            .backgroundColor(AppColor.Brand).enabled(this.networkAddress.trim().length > 0)
+            .onClick((): void => { this.importNetwork(); }).id('plugin-network-import-confirm')
+        }.width('100%')
+      }.width('100%').alignItems(HorizontalAlign.Start).padding(AppSpace.Lg)
+    }.width('100%').scrollBar(BarState.Off)
+      .constraintSize({ maxHeight: Math.max(160, WindowUtils.getWindowHeightVp() -
+        WindowUtils.getStatusBarHeightVp() - WindowUtils.getBottomSafeVp() - 48) })
+  }
+
+  @Builder
+  private downloadProgress() {
+    Column({ space: AppSpace.Md }) {
+      Text($r('app.string.plugin_downloading')).fontSize(AppFont.Title).fontWeight(FontWeight.Medium)
+        .fontColor(AppTheme.TextPrimary)
+      if (this.downloadTotal > 0) {
+        Progress({ value: this.downloadReceived, total: this.downloadTotal, type: ProgressType.Linear })
+          .width('100%').constraintSize({ maxWidth: 400 }).color(AppColor.Brand)
+        Text($r('app.string.plugin_download_progress', this.sizeLabel(this.downloadReceived),
+          this.sizeLabel(this.downloadTotal))).fontColor(AppTheme.TextSecondary)
+      } else {
+        InfinityLoadingIndicator({ indicatorSize: 32 })
+        Text($r('app.string.plugin_download_bytes', this.sizeLabel(this.downloadReceived)))
+          .fontColor(AppTheme.TextSecondary)
+      }
+      Button($r('app.string.common_cancel')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+        .onClick((): void => { this.networkDownload.cancel(); })
+    }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(AppSpace.Md)
+      .backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground)).hitTestBehavior(HitTestMode.Default)
   }
 
   @Builder
@@ -435,13 +608,21 @@ export struct PluginManagementPage {
           }.width(40).height(40).backgroundColor(Color.Transparent)
             .visibility(this.editing ? Visibility.None : Visibility.Visible)
             .accessibilityText($r('app.string.reading_plugin_import'))
-            .enabled(this.operation !== 'files' && !this.loading && !this.failed)
-            .onClick((): void => { this.importFiles(); }).id('model-management-import')
+            .enabled(this.operation === 'idle' && !this.loading && !this.failed)
+            .id('model-management-import')
+            .bindMenu([
+              { value: $r('app.string.plugin_import_local'), action: (): void => { this.importFiles(); } },
+              { value: $r('app.string.plugin_import_network'), action: (): void => { this.openNetworkImport(); } }
+            ])
             .bindSheet($$this.showBundle, this.bundleSheet(), {
-              height: SheetSize.LARGE, preferType: SheetType.BOTTOM, dragBar: true, showClose: false
+              height: SheetSize.LARGE, preferType: SheetType.BOTTOM, dragBar: true, showClose: false,
+              onWillDismiss: (action: DismissSheetAction): void => { this.discardBundle(); action.dismiss(); }
             })
         }.width('100%').enabled(this.operation === 'idle').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md,
           top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm, bottom: AppSpace.Sm })
+      }
+      if (this.operation === 'download') {
+        this.downloadProgress()
       }
       if (this.current > 0) {
         Column({ space: AppSpace.Md }) {
@@ -458,7 +639,7 @@ export struct PluginManagementPage {
   build() {
     ProfileMenuDestination({ centeredRoot: this.profileRoot, pageBackground: AppTheme.SettingsBackground,
       onPageShown: (): void => this.onPageShown(),
-      onPageHidden: (): void => { this.pageVisible = false; } }) {
+      onPageHidden: (): void => this.onPageHidden() }) {
       this.buildContent()
     }
   }
