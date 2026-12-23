@@ -45,6 +45,7 @@ export const cleanEpubHtml: (html: string, prefix: string, images: string[]) => 
 /** Call from an existing background task. */
 export const cleanHtmlBatch: (input: string[]) => string[];
 export const comicImageRows: (paths: string[], needSize: Uint8Array) => ArrayBuffer;
+export const comicImageTiles: (width: number, height: number, targetWidth: number) => ArrayBuffer;
 export const replaceReaderLiterals: (rules: string[], text: string) => (string | ArrayBuffer)[];
 export const dialogueOffsets: (text: string, pairs: string) => ArrayBuffer;
 /** Returns UTF-16 code unit offsets, including overlapping matches. */

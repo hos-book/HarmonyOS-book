@@ -15,4 +15,8 @@ export class PluginMusic {
   album: string = '';
   cues: CaptionCue[] = [];
   versions: MediaVersion[] = [];
+  headers?: Record<string, string>;
+  trackId?: string;
+  description?: string;
+  autoNext?: boolean;
 }

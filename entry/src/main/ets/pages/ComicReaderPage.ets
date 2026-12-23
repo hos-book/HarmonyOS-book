@@ -2102,7 +2102,7 @@ export struct ComicReaderPage {
         title: $r('app.string.model_pack_color'), message: $r('app.string.model_pack_color_required'),
         primaryButton: { value: $r('app.string.common_cancel'), action: (): void => {} },
         secondaryButton: { value: $r('app.string.model_pack_manage'), action: (): void => {
-          this.navStack.pushPathByName('aiModelSettings', 'comic-color-v1');
+          this.navStack.pushPathByName('pluginManagement', 'comic-color-v1');
         } }
       });
       return;

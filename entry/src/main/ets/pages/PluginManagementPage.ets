@@ -8,10 +8,10 @@ import { PluginFilePicker, PluginImportItem, PluginPackage } from '../service/Pl
 import { AiModelPackService } from '../service/AiModelPackService';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
-import { ModelGroup } from '../components/ModelManagementRow';
 import { PluginManagementItem } from '../components/PluginManagementItem';
+import { ProfileMenuDestination } from '../components/ProfileMenuDestination';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
-import { AppColor, AppFont, AppSpace, AppTheme } from '../theme/Theme';
+import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
@@ -24,6 +24,8 @@ export struct PluginManagementPage {
   @Local headerHeight: number = WindowUtils.getStatusBarHeightVp() + 56;
   @Local manager: PluginManager = new PluginManager();
   @Local openPlugins: OpenPluginService = OpenPluginService.instance;
+  @Local visibleIds: string[] = [];
+  @Local activeIds: string[] = [];
   @Local loading: boolean = true;
   @Local failed: boolean = false;
   @Local operation: 'idle' | 'files' | 'toggle' = 'idle';
@@ -31,12 +33,28 @@ export struct PluginManagementPage {
   @Local items: PluginImportItem[] = [];
   @Local selected: PluginImportItem[] = [];
   @Local current: number = 0;
+  private pageVisible: boolean = false;
+
+  @Local openIds: string[] = [];
+  @Local openById: Map<string, OpenPack> = new Map<string, OpenPack>();
 
   aboutToAppear(): void {
     this.load();
   }
 
-  aboutToDisappear(): void { this.manager.close(); }
+  aboutToDisappear(): void {
+    this.pageVisible = false;
+    this.manager.close();
+  }
+
+  private onPageShown(): void {
+    this.pageVisible = true;
+    if (!this.loading && !this.failed) {
+      this.manager.refreshStatus(this.ability());
+      this.refreshList();
+    }
+    this.processImports();
+  }
 
   private ability(): common.UIAbilityContext {
     const context = this.getUIContext().getHostContext()!;
@@ -47,12 +65,38 @@ export struct PluginManagementPage {
     this.loading = true;
     try {
       await this.manager.initialize(this.ability());
+      this.refreshList();
       this.failed = false;
     } catch (_error) { this.failed = true; }
-    finally { this.loading = false; }
+    finally {
+      this.loading = false;
+      this.processImports();
+    }
   }
 
   private toast(message: ResourceStr): void { this.getUIContext().getPromptAction().showToast({ message }); }
+
+  private refreshList(): void {
+    const visible: string[] = [];
+    const active: string[] = [];
+    const byId = new Map<string, OpenPack>();
+    for (const pack of this.openPlugins.packs) {
+      byId.set(pack.id, pack);
+      if (pack.active) active.push('open:' + pack.id);
+    }
+    this.openById = byId;
+    this.openIds = Array.from(byId.keys());
+    for (const group of PluginRegistry.groups) {
+      for (const entry of group.entries) {
+        if (this.manager.visible(entry)) {
+          visible.push(entry.id);
+          if (this.manager.active(entry)) active.push(entry.id);
+        }
+      }
+    }
+    this.visibleIds = visible;
+    this.activeIds = active;
+  }
 
   private async importFiles(expected?: PluginDefinition, part: string = ''): Promise<void> {
     if (this.operation !== 'idle') return;
@@ -84,29 +128,29 @@ export struct PluginManagementPage {
       if (code.startsWith('model_pack_')) this.toast(AiModelPackService.errorMessage(code));
       else if (code === 'matcha_import') this.toast($r('app.string.matcha_operation_failed'));
       else this.toast($r('app.string.comic_plugin_import_error'));
-    } finally { this.operation = 'idle'; }
+    } finally { this.refreshList(); this.operation = 'idle'; }
   }
 
   @Monitor('externalImports.revision', 'operation', 'loading', 'showBundle')
   private async processImports(): Promise<void> {
-    if (this.loading || this.failed || this.operation !== 'idle' || this.showBundle ||
+    if (!this.pageVisible || this.loading || this.failed || this.operation !== 'idle' || this.showBundle ||
       !this.externalImports.hasPending() || !this.externalImports.tryBegin()) return;
     this.finishEditing();
     try {
-      while (this.externalImports.hasPending() && !this.showBundle) {
-        const uri = this.externalImports.take();
-        if (uri) await this.importExternalFile(uri);
+      while (this.pageVisible && this.externalImports.hasPending() && !this.showBundle) {
+        const request = this.externalImports.takeRequest();
+        if (request) await this.importExternalFile(request.uri, request.fileType);
       }
     } finally { this.externalImports.finish(); }
   }
 
-  private async importExternalFile(uri: string): Promise<void> {
+  private async importExternalFile(uri: string, fileType: string): Promise<void> {
     if (this.operation !== 'idle') return;
     this.operation = 'files';
     try {
       const ui = this.ability();
       const items: PluginImportItem[] = [];
-      const pack = await PluginFilePicker.identify(uri, items);
+      const pack = await PluginFilePicker.identify(uri, items, fileType);
       if (items.length) {
         this.items = items;
         this.selected = items.slice();
@@ -117,7 +161,7 @@ export struct PluginManagementPage {
       }
     } catch (_error) {
       this.toast($r('app.string.comic_plugin_import_error'));
-    } finally { this.operation = 'idle'; }
+    } finally { this.refreshList(); this.operation = 'idle'; }
   }
 
   private async importBundle(): Promise<void> {
@@ -135,6 +179,7 @@ export struct PluginManagementPage {
       }
       this.toast($r('app.string.bundle_result', this.selected.length - failed, failed));
     } finally {
+      this.refreshList();
       this.current = 0;
       this.operation = 'idle';
       this.items = [];
@@ -150,7 +195,7 @@ export struct PluginManagementPage {
       else await this.manager.setActive(this.ability(), entry, active, part);
     } catch (_error) {
       this.toast($r('app.string.comic_plugin_operation_error'));
-    } finally { this.operation = 'idle'; }
+    } finally { this.refreshList(); this.operation = 'idle'; }
   }
 
   private async editOpen(id: string, active: boolean): Promise<void> {
@@ -159,15 +204,15 @@ export struct PluginManagementPage {
     try {
       await this.openPlugins.activate(id, active);
     } catch (_error) { this.toast($r('app.string.comic_plugin_operation_error')); }
-    finally { this.operation = 'idle'; }
+    finally { this.refreshList(); this.operation = 'idle'; }
   }
 
   @Computed
   get removableIds(): string[] {
-    const ids = this.openPlugins.packs.map((pack: OpenPack): string => 'open:' + pack.id);
+    const ids = this.openIds.map((id: string): string => 'open:' + id);
     for (const group of PluginRegistry.groups) {
       for (const entry of group.entries) {
-        if (this.manager.removable(entry)) ids.push(entry.id);
+        if (this.visibleIds.includes(entry.id) && this.manager.removable(entry)) ids.push(entry.id);
       }
     }
     return ids;
@@ -196,6 +241,7 @@ export struct PluginManagementPage {
     } catch (_error) {
       this.toast($r('app.string.comic_plugin_operation_error'));
     } finally {
+      this.refreshList();
       this.finishEditing();
       this.operation = 'idle';
     }
@@ -226,29 +272,13 @@ export struct PluginManagementPage {
     const lines = [AppLocale.text($r('app.string.jtp_version'), pack.version)];
     const hosts = pack.host ? [pack.host] : [];
     hosts.push(...(pack.commentHosts ?? []));
+    hosts.push(...(pack.qy?.domains ?? []));
     if (hosts.length) lines.push(AppLocale.text($r('app.string.jtp_host'), hosts.join(', ')));
     if (pack.storage) lines.push(AppLocale.text($r('app.string.jtp_storage')));
     this.getUIContext().showAlertDialog({
       title: pack.name, message: lines.join('\n\n'),
       confirm: { value: $r('app.string.common_ok'), action: (): void => {} }
     });
-  }
-
-  @Builder
-  private openRow(pack: OpenPack): void {
-    Row({ space: AppSpace.Sm }) {
-      Text(pack.name).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
-        .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      Button({ type: ButtonType.Circle }) {
-        SymbolGlyph($r('sys.symbol.exclamationmark_circle')).fontSize(18).fontColor([AppTheme.TextSecondary])
-      }.width(36).height(36).backgroundColor(Color.Transparent)
-        .accessibilityText($r('app.string.jtp_info')).onClick((): void => this.explain(pack))
-      Toggle({ type: ToggleType.Switch, isOn: pack.active }).selectedColor(AppColor.Brand)
-        .width(36).height(22).enabled(this.operation === 'idle').accessibilityText(pack.name)
-        .onChange((active: boolean): void => { this.editOpen(pack.id, active); })
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary]).width(28)
-    }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
-      .onClick((): void => { this.navStack.pushPathByName('openPluginDetail', pack.id); })
   }
 
   private sizeLabel(size: number): string {
@@ -297,7 +327,8 @@ export struct PluginManagementPage {
     }.width('100%').height('100%').padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Md })
   }
 
-  build() {
+  @Builder
+  private buildContent() {
     Stack({ alignContent: Alignment.Top }) {
       Scroll() {
         Column() {
@@ -308,33 +339,63 @@ export struct PluginManagementPage {
             Button($r('app.string.common_retry')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
               .onClick((): void => { this.load(); })
           } else {
-            if (this.openPlugins.packs.length > 0) {
-              ModelGroup({ title: $r('app.string.jtp_title') }) {
-                ForEach(this.openPlugins.packs, (pack: OpenPack) => {
-                  if (this.editing) {
-                    this.selectionRow('open:' + pack.id, pack.name)
-                  } else {
-                    this.openRow(pack)
-                  }
-                }, (pack: OpenPack): string => JSON.stringify([pack.id, pack.version, String(pack.active), pack.name,
-                  pack.host, pack.commentHosts?.join(','), String(pack.storage), pack.capabilities.join(',')]))
-              }
+            if (this.openIds.length > 0) {
+              Text($r('app.string.jtp_title')).fontSize(AppFont.Body).fontWeight(FontWeight.Medium)
+                .fontColor(AppTheme.TextSecondary).width('100%')
+                .padding({ left: AppSpace.Sm, top: AppSpace.Md, bottom: AppSpace.Xs })
+              Column() {
+                ForEach(this.openIds, (id: string): void => {
+                    if (this.editing) {
+                      this.selectionRow('open:' + id, this.openById.get(id)!.name)
+                    } else {
+                      Row({ space: AppSpace.Sm }) {
+                        Text(this.openById.get(id)?.name ?? '').fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
+                          .fontColor(AppTheme.TextPrimary).layoutWeight(1).maxLines(2)
+                          .textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ minHeight: 48 })
+                          .onClick((): void => { this.navStack.pushPathByName('openPluginDetail', id); })
+                        Button({ type: ButtonType.Circle }) {
+                          SymbolGlyph($r('sys.symbol.exclamationmark_circle')).fontSize(18).fontColor([AppTheme.TextSecondary])
+                        }.width(36).height(36).backgroundColor(Color.Transparent)
+                          .accessibilityText($r('app.string.jtp_info')).onClick((): void => this.explain(this.openById.get(id)!))
+                        Toggle({ type: ToggleType.Switch, isOn: this.activeIds.includes('open:' + id) })
+                          .selectedColor(AppColor.Brand)
+                          .width(36).height(22).enabled(this.operation === 'idle').accessibilityText(this.openById.get(id)?.name ?? '')
+                          .onChange((active: boolean): void => {
+                            if (active !== this.activeIds.includes('open:' + id)) {
+                              this.editOpen(id, active);
+                            }
+                          })
+                        Button({ type: ButtonType.Normal }) {
+                          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary])
+                        }.width(28).height(40).padding(0).backgroundColor(Color.Transparent)
+                          .accessibilityText(this.openById.get(id)?.name ?? '')
+                          .onClick((): void => { this.navStack.pushPathByName('openPluginDetail', id); })
+                      }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
+                    }
+                  }, (id: string): string => id)
+              }.width('100%').borderRadius(AppRadius.Lg).backgroundColor(SecondaryPageTheme.surface())
             }
             ForEach(PluginRegistry.groups, (group: PluginGroup): void => {
-              if (this.manager.hasEntries(group)) {
-                ModelGroup({ title: group.title }) {
-                  ForEach(group.entries, (entry: PluginDefinition): void => {
-                    if (this.editing && this.manager.visible(entry)) {
-                      this.selectionRow(entry.id, entry.title)
-                    } else if (this.manager.visible(entry)) {
-                      PluginManagementItem({ entry, manager: this.manager, navStack: this.navStack,
-                        blocked: this.operation === 'files', switching: this.operation === 'toggle',
-                        onImport: (part: string): void => { this.importFiles(entry, part); },
-                        onActive: (active: boolean, part: string): void => { this.change(entry, part, active); },
-                        onRemove: (part: string): void => { this.change(entry, part); } })
-                    }
-                  }, (entry: PluginDefinition): string => entry.id)
-                }
+              if (group.entries.some((entry: PluginDefinition): boolean => this.visibleIds.includes(entry.id))) {
+                Column() {
+                  Text(group.title).fontSize(AppFont.Body).fontWeight(FontWeight.Medium)
+                    .fontColor(AppTheme.TextSecondary).width('100%')
+                    .padding({ left: AppSpace.Sm, top: AppSpace.Md, bottom: AppSpace.Xs })
+                  Column() {
+                    ForEach(group.entries, (entry: PluginDefinition): void => {
+                      if (this.editing && this.visibleIds.includes(entry.id)) {
+                        this.selectionRow(entry.id, entry.title)
+                      } else if (this.visibleIds.includes(entry.id)) {
+                        PluginManagementItem({ entry, manager: this.manager, navStack: this.navStack,
+                          active: this.activeIds.includes(entry.id),
+                          blocked: this.operation === 'files', switching: this.operation === 'toggle',
+                          onImport: (part: string): void => { this.importFiles(entry, part); },
+                          onActive: (active: boolean, part: string): void => { this.change(entry, part, active); },
+                          onRemove: (part: string): void => { this.change(entry, part); } })
+                      }
+                    }, (entry: PluginDefinition): string => entry.id)
+                  }.width('100%').borderRadius(AppRadius.Lg).backgroundColor(SecondaryPageTheme.surface())
+                }.width('100%')
               }
             }, (group: PluginGroup): string => group.id)
           }
@@ -392,5 +453,13 @@ export struct PluginManagementPage {
       }
     }.width('100%').height('100%').backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
+  }
+
+  build() {
+    ProfileMenuDestination({ centeredRoot: this.profileRoot, pageBackground: AppTheme.SettingsBackground,
+      onPageShown: (): void => this.onPageShown(),
+      onPageHidden: (): void => { this.pageVisible = false; } }) {
+      this.buildContent()
+    }
   }
 }

@@ -15,6 +15,7 @@
     { "name": "jt_code", "value": "Enter the code and press Return" },
     { "name": "jt_confirm", "value": "Scan and confirm sign-in on your phone" },
     { "name": "reader_comment_all", "value": "View all" },
+    { "name": "reader_comment_hot", "value": "Popular comment" },
     { "name": "reader_comment_source", "value": "Book source" },
     { "name": "reader_comment_plugin", "value": "Plugin" },
     {

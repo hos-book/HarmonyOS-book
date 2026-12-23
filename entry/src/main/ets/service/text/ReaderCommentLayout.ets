@@ -3,17 +3,25 @@ import { ReaderParagraphComment } from '../../model/ReaderComment';
 import { OnlineTextPage } from './OnlineTextPaginator';
 import { SpeechTextHighlighter } from './SpeechTextHighlighter';
 import { DiagnosticLogService } from '../DiagnosticLogService';
+import { ReaderCommentContent } from './ReaderCommentContent';
 
 export class ReaderCommentAnchor {
   comment: ReaderParagraphComment = new ReaderParagraphComment();
   x: number = 0;
   y: number = 0;
   size: number = 0;
+  hotY: number = 0;
 }
 
 export class ReaderCommentLayout {
   static readonly ICON_SIZE: number = 16;
   static readonly TOUCH_SIZE: number = 24;
+  static readonly HOT_ROW_HEIGHT: number = 66;
+  static readonly HOT_CARD_HEIGHT: number = 72;
+
+  static hasBubble(comment: ReaderParagraphComment): boolean {
+    return ReaderCommentContent.isParagraph(comment.label, comment.title) || comment.messages !== undefined;
+  }
 
   static anchors(page: OnlineTextPage, source: string, sourceStart: number,
     comments: ReaderParagraphComment[], density: number): ReaderCommentAnchor[] {
@@ -45,6 +53,7 @@ export class ReaderCommentLayout {
       anchor.comment = comment;
       anchor.size = Math.min(ReaderCommentLayout.ICON_SIZE * density, metric.ascent + metric.descent, page.layoutHeight);
       const extra = page.commentLineExtra[line] ?? 0;
+      anchor.hotY = metric.baseline + metric.descent - page.layoutTop + (page.lineShifts[line] ?? 0) + extra;
       anchor.x = extra > 0 ? Math.max(0, page.layoutWidth - anchor.size) :
         Math.max(0, Math.min(page.layoutWidth - anchor.size, box.rect.right + 2 * density));
       anchor.y = Math.max(0, Math.min(page.layoutHeight - anchor.size,

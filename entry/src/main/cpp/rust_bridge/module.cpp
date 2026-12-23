@@ -290,6 +290,15 @@ napi_value ComicImageRows(napi_env env, napi_callback_info info) {
     });
 }
 
+napi_value ComicImageTiles(napi_env env, napi_callback_info info) {
+    return Call(env, [&]() {
+        auto args = Args(env, info, 3);
+        auto width = Uint(env, args[0]);
+        Check(width > 0);
+        return PackedOffsets(env, hsda_comic_image_tiles(width, Uint(env, args[1]), Uint(env, args[2])));
+    });
+}
+
 napi_value Wave(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 2);
@@ -1507,6 +1516,7 @@ napi_value Init(napi_env env, napi_value exports) {
         {"dialogueOffsets", nullptr, DialogueOffsets, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"searchOffsets", nullptr, Search, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"comicImageRows", nullptr, ComicImageRows, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"comicImageTiles", nullptr, ComicImageTiles, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"searchBatchOffsets", nullptr, SearchBatch, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"detectWhiteBorder", nullptr, WhiteBorder, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"encodeWave", nullptr, Wave, nullptr, nullptr, nullptr, napi_default, nullptr},

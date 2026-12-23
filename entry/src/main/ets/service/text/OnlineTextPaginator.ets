@@ -280,7 +280,7 @@ export class OnlineTextPaginator {
     headingTitle: string = '', headingSizePx: number = fontSizePx, headingStyle: string = 'plain',
     commentOffsets: number[] = [], commentSizePx: number = 0,
     dialogueQuotePairs: string = ReaderDialogueRules.DEFAULT, headingLayout: ReaderRegionStyle = new ReaderRegionStyle(),
-    continuous: boolean = false, cardHeight: number = 0): OnlineTextPage[] {
+    continuous: boolean = false, cardHeight: number = 0, hotOffsets: number[] = [], hotSizePx: number = 0): OnlineTextPage[] {
     const heading = headingTitle.trim();
     const hiddenPrefix = OnlineTextPaginator.repeatedHeadingEnd(content, heading);
     const images = LocalTextImage.pattern();
@@ -290,7 +290,7 @@ export class OnlineTextPaginator {
       let start = hiddenPrefix;
       while (match !== null) {
         OnlineTextPaginator.appendImageText(pages, content, start, match.index, widthPx, 1,
-          fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous);
+          fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous, hotOffsets, hotSizePx);
         const page = OnlineTextPage.of(content, match.index, images.lastIndex);
         page.imageUrl = LocalTextImage.resolve(match[1]);
         if (!page.imageUrl) {
@@ -313,7 +313,7 @@ export class OnlineTextPaginator {
         match = images.exec(content);
       }
       OnlineTextPaginator.appendImageText(pages, content, start, content.length, widthPx, 1,
-        fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous);
+        fontSizePx, lineHeight, fontFamily, fontWeight, alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, dialogueQuotePairs, continuous, hotOffsets, hotSizePx);
       const last = pages[pages.length - 1];
       if (last?.imageUrl && cardHeight > 0 && last.layoutHeight + cardHeight > heightPx) {
         const available = Math.max(1, heightPx - cardHeight);
@@ -337,7 +337,7 @@ export class OnlineTextPaginator {
     }
     const stackLines = continuous || heading.length > 0;
     const layout = OnlineTextPaginator.measure(content, widthPx, fontSizePx, lineHeight, fontFamily, fontWeight,
-      alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, hiddenPrefix, stackLines);
+      alignment, paragraphSpacing, letterSpacingPx, commentOffsets, commentSizePx, hiddenPrefix, stackLines, hotOffsets, hotSizePx);
     const displayed = layout.displayed;
     const metrics = layout.metrics;
     // 先计入标题占用的高度，由原生层一次划分正文页，直接按页建立绘制数据。
@@ -449,14 +449,16 @@ export class OnlineTextPaginator {
   private static appendImageText(pages: OnlineTextPage[], content: string, start: number, end: number,
     width: number, height: number, fontSize: number, lineHeight: number, family: string, weight: number,
     alignment: string, spacing: number, letterSpacingPx: number, commentOffsets: number[], commentSizePx: number,
-    dialogueQuotePairs: string, continuous: boolean): void {
+    dialogueQuotePairs: string, continuous: boolean, hotOffsets: number[], hotSizePx: number): void {
     const section = content.substring(start, end);
     if (!section.trim()) return;
     const sourceStart = start + section.length - section.trimStart().length;
     const offsets = commentOffsets.filter((offset: number): boolean => offset > sourceStart && offset <= end)
       .map((offset: number): number => offset - sourceStart);
+    const hot = hotOffsets.filter((offset: number): boolean => offset > sourceStart && offset <= end)
+      .map((offset: number): number => offset - sourceStart);
     const textPages = OnlineTextPaginator.paginate(section.trim(), width, height, fontSize, lineHeight, family, weight, alignment, spacing, letterSpacingPx,
-      '', fontSize, 'center', offsets, commentSizePx, dialogueQuotePairs, new ReaderRegionStyle(), continuous);
+      '', fontSize, 'center', offsets, commentSizePx, dialogueQuotePairs, new ReaderRegionStyle(), continuous, 0, hot, hotSizePx);
     for (const page of textPages) {
       page.startOffset += sourceStart;
       page.endOffset += sourceStart;
@@ -520,9 +522,10 @@ export class OnlineTextPaginator {
 
   private static measure(content: string, widthPx: number, fontSizePx: number, lineHeight: number,
     fontFamily: string, fontWeight: number, alignment: string, paragraphSpacing: number, letterSpacingPx: number,
-    commentOffsets: number[], commentSizePx: number, hiddenPrefix: number, withHeading: boolean): OnlineTextLayout {
+    commentOffsets: number[], commentSizePx: number, hiddenPrefix: number, withHeading: boolean,
+    hotOffsets: number[], hotSizePx: number): OnlineTextLayout {
     const spacing = Number.isFinite(paragraphSpacing) ? Math.max(0, Math.min(2, paragraphSpacing)) : 0;
-    const key = `${widthPx}:${fontSizePx}:${lineHeight}:${fontWeight}:${alignment}:${fontFamily}:${spacing}:${letterSpacingPx}:${commentSizePx}:${commentOffsets.join(',')}:${hiddenPrefix}:${withHeading}`;
+    const key = `${widthPx}:${fontSizePx}:${lineHeight}:${fontWeight}:${alignment}:${fontFamily}:${spacing}:${letterSpacingPx}:${commentSizePx}:${commentOffsets.join(',')}:${hiddenPrefix}:${withHeading}:${hotSizePx}:${hotOffsets.join(',')}`;
     const cachedIndex = OnlineTextPaginator.layouts.findIndex((item: OnlineTextLayout): boolean =>
       item.key === key && item.source === content);
     if (cachedIndex >= 0) {
@@ -570,15 +573,19 @@ export class OnlineTextPaginator {
     const lines = new Float64Array(metrics.length * 3);
     layout.geometry = new Float64Array(metrics.length * 3);
     const comments = new Set<number>(commentOffsets);
+    const hotCards = new Set<number>(hotOffsets);
     for (let i = 0; i < metrics.length; i++) {
       const metric = metrics[i];
       const next = metrics[i + 1];
       let extra = 0;
-      if (comments.size > 0 && commentSizePx > 0) {
+      let hotExtra = 0;
+      if (comments.size > 0 || hotCards.size > 0) {
         const displayedEnd = next?.startIndex ?? layout.displayed.text.length;
         const body = layout.displayed.text.substring(metrics[i].startIndex, displayedEnd).trimEnd();
         const end = metrics[i].startIndex + body.length;
-        if (body.length > 0 && comments.has(layout.displayed.sourceOffsetForDisplay(end))) {
+        const offset = layout.displayed.sourceOffsetForDisplay(end);
+        if (body.length > 0 && hotCards.has(offset)) hotExtra = hotSizePx;
+        if (body.length > 0 && commentSizePx > 0 && comments.has(offset)) {
           let start = end - 1;
           const low = layout.displayed.text.charCodeAt(start);
           const high = layout.displayed.text.charCodeAt(start - 1);
@@ -595,10 +602,10 @@ export class OnlineTextPaginator {
       layout.commentLineExtra.push(extra);
       layout.geometry[i * 3] = metric.baseline - metric.ascent;
       layout.geometry[i * 3 + 1] = metric.baseline + metric.descent;
-      layout.geometry[i * 3 + 2] = extra;
+      layout.geometry[i * 3 + 2] = extra + hotExtra;
       lines[i * 3] = metric.startIndex;
       lines[i * 3 + 1] = (withHeading ? metric.baseline + metric.descent - (metric.baseline - metric.ascent) :
-        Math.max(1, metric.height)) + extra;
+        Math.max(1, metric.height)) + extra + hotExtra;
       if (next !== undefined && layout.displayed.text.charAt(next.startIndex - 1) === '\n') {
         lines[i * 3 + 2] = safeFontSize * spacing;
       }

@@ -18,6 +18,7 @@ import { ComicColorizationService } from '../service/ComicColorizationService';
 import { ComicZoomTransform } from '../utils/ComicZoomGeometry';
 import { ComicCropRect } from '../utils/ComicWhiteBorderGeometry';
 import { ComicWhiteBorderService } from '../service/ComicWhiteBorderService';
+import { ComicLongImage } from './ComicLongImage';
 
 @ComponentV2
 export struct ComicPageImage {
@@ -446,6 +447,39 @@ export struct ComicPageImage {
       Math.sqrt((enlarged ? 8 : 4) * 1024 * 1024 / ratio), nativeWidth)));
   }
 
+  private targetDecodeWidth(): number {
+    const nativeWidth = (this.processedWidth || this.page.width || 1536) * (this.enhancedUrl ? 4 : 1);
+    return Math.max(1, Math.floor(Math.min(this.getUIContext().vp2px(this.imageWidth() / this.crop.width) *
+      this.decodeScale, this.decodeScale > 1 ? 4096 : 3072, nativeWidth)));
+  }
+
+  private usesLongImage(): boolean {
+    return this.originalRatio() >= 4 && this.targetDecodeWidth() > this.decodeWidth();
+  }
+
+  private onLongImageReady(): void {
+    this.loaded = true;
+    this.finishImage('ready');
+    this.onPresentationReady();
+    if (this.coloredUrl && this.colorReadyAt > 0) {
+      console.info(`[ComicAiView] trace=${this.colorTrace} stage=image-complete ` +
+        `display=${Date.now() - this.colorReadyAt}ms total=${Date.now() - this.colorStartedAt}ms`);
+      this.colorReadyAt = 0;
+    }
+    if (this.displayLogged === false) {
+      this.displayLogged = true;
+      hilog.info(0x0001, 'ComicReader', 'image displayed page=%{public}d ms=%{public}d',
+        this.page.index + 1, Date.now() - this.startedAt);
+    }
+  }
+
+  private onImageError(): void {
+    this.finishImage('error');
+    if (this.coloredUrl) { this.coloredUrl = ''; this.colorFailed = true; this.onColorError('comic_ai_invalid_image'); }
+    else if (this.enhancedUrl) { this.enhancedUrl = ''; this.enhancementFailed = true; }
+    else this.failed = true;
+  }
+
   @Monitor('pageWidth', 'pageHeight', 'viewportTop', 'fitScreen', 'displayMode')
   private onZoomLayoutChanged(): void { this.resetZoom(); }
 
@@ -551,7 +585,16 @@ export struct ComicPageImage {
   imageContent(): void {
     Stack({ alignContent: Alignment.TopStart }) {
       Stack({ alignContent: Alignment.TopStart }) {
-        Image(this.displayUrl())
+        if (this.usesLongImage()) {
+          ComicLongImage({ uri: this.displayUrl(), targetWidth: this.targetDecodeWidth(),
+            renderWidth: this.imageWidth() * this.zoomState.scale / this.crop.width,
+            renderHeight: this.imageHeight() * this.zoomState.scale / this.crop.height,
+            onReady: (): void => this.onLongImageReady(), onError: (): void => this.onImageError() })
+            .position({ x: -this.crop.x * this.imageWidth() * this.zoomState.scale / this.crop.width,
+              y: -this.crop.y * this.imageHeight() * this.zoomState.scale / this.crop.height })
+            .accessibilityText($r('app.string.comic_page_number', this.page.index + 1))
+        } else {
+          Image(this.displayUrl())
           .id(`${this.page.key}:${this.retry}`)
           .width(this.imageWidth() * this.zoomState.scale / this.crop.width)
           .height(this.imageHeight() * this.zoomState.scale / this.crop.height)
@@ -587,13 +630,9 @@ export struct ComicPageImage {
               }
             }
           })
-          .onError(() => {
-            this.finishImage('error');
-            if (this.coloredUrl) { this.coloredUrl = ''; this.colorFailed = true; this.onColorError('comic_ai_invalid_image'); }
-            else if (this.enhancedUrl) { this.enhancedUrl = ''; this.enhancementFailed = true; }
-            else this.failed = true;
-          })
+          .onError(() => this.onImageError())
           .accessibilityText($r('app.string.comic_page_number', this.page.index + 1))
+        }
       }.width(this.imageWidth() * this.zoomState.scale).height(this.imageHeight() * this.zoomState.scale)
         .position({ x: this.imageX(), y: this.imageY() }).clip(true)
       if (this.colorBusy) {

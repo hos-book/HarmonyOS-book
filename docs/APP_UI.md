@@ -1,5 +1,17 @@
 # 简听当前交互说明
 
+## 插件管理与轻页插件（2026-12-23）
+
+插件管理页在导入、启停、删除完成后同步条目、分组、开关及编辑入口，开放插件详情删除时同步管理页。右上角编辑支持多选删除，完成后结束本次编辑；轻页插件开关和详情跳转独立响应。轻页 JavaScript 和 HTML 插件详情展示功能面板、原生设置及快捷动作，阅读场景提供插件菜单动作和段评互动入口。页面交互和插件实际运行效果待实机确认。
+
+声明发现内容源的开放插件在启用后进入首页切源菜单，例如「喜听 · 有声」。选中后沿用简听原生分类、排行榜书单、详情和播放器；插件启停与删除同步首页内容源和列表，底部导航保持原有布局。
+
+首页状态刷新沿用 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md) 的状态管理方式，编译修复参考 [ArkTS 语法检查技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-syntax-checker/SKILL.md)。
+
+实现参考已读取的在线 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[状态管理技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-statemgt-migration/SKILL.md)及[插件开发指南](https://github.com/wip3l/qingye-plugin-reader/blob/main/docs/plugin-development.md)。
+
+Release SDK 26.0.0.105 正式版混淆构建通过，耗时 2 分 12.904 秒。
+
 ## 隔空抓取续读与翻页（2026-12-22）
 
 小说、漫画及有声书页面向系统提供当前内容的 `.jtcontinue` 文件包，适用于在线与本地内容。在线书籍携带目录及书源定义，目标设备沿用已有书源；本地书籍携带当前书籍资源。抓取以实时阅读或播放位置为准，目标设备打开后进入对应阅读器或播放器，恢复章节、字符位置、漫画图片页与长图比例、播放时间、倍速及播放状态。本地资源在页面就绪后提前准备。
@@ -63,6 +75,10 @@
 实现参考本轮读取的在线 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[ArkTS 语法技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-knowledge-retriever/SKILL.md)、[HdsTabs 接口文档](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/ui-design-hdstabs)及 [TabsController 接口文档](https://raw.githubusercontent.com/openharmony/docs/master/zh-cn/application-dev/reference/apis-arkui/arkui-ts/ts-container-tabs.md)。API 23 起经 `PlatformCompat.floatingTabs` 选择原生两栏显隐接口，API 20–22 通过已有 UIContext 与 API 13 起的导航栏位移、透明度接口执行动画。在线指南已读取；本轮编译与设备查看结果随后记录。
 
 2026-12-19：三页顶部操作按钮统一为“我的、记录、书架”直径 36vp、图标 22vp，保留沉浸光感和圆形离屏裁剪。底部 Tab 的系统符号恢复自身尺寸布局，图标与文字交由现有原生竖排居中规则排列；主题图片继续居中适配。
+
+单行播控完成首次测量后，封面尺寸、文字、播放按钮和点击区域统一按栏体实测宽高切换。圆形态以栏高为封面直径，点击展开；完整态封面为 44vp，点击封面或书名进入播放页。
+
+2026-12-23：单行悬浮播控的圆形封面统一由 HdsTabs 原生点击处理收展，完整播控的封面点击进入播放页；原生动画结束回调同步单行折叠状态。双行布局、播放栏上拖及沉浸光感沿用现有实现。参考已读取的在线 [ArkUI 手势响应规则](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-knowledge-retriever/references/knowledges/18-arkts-rules/arkts-interaction-rules.md)与本机 Release SDK 26.0.0.105 的 HdsTabs 回调声明。修改的两份 ETS 文件通过 ArkTS 静态检查，Release SDK 的 `default/release` 构建通过，已覆盖安装并启动于 Mate 80，实机交互待验证。
 
 记录页顶部筛选菜单移除固定 180vp 宽度，实测四个选项中的最长文字，加上条目和菜单内边距决定宽度，并沿用容器可用空间限制。选中项仅显示背景高亮，关闭对勾及其占位。实现参照本轮读取的在线 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)及其 [菜单接口索引](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/references/quick-apis/11-dialog-menu.md)，具体签名按本机 Release SDK 核对；在线目录遍历受 429 限制，Context7 连接失败，沿用已读文档和本机声明。
 
@@ -226,6 +242,8 @@
 插件中心同时承载原模型管理功能与 [JTP 开放插件](plugins/README.md)。插件安装与更新统一通过右上角导入本地文件。开放插件采用与阅读助手一致的列表行，展示名称、说明图标、开关与箭头。点击感叹号查看版本、网络域名与存储说明。点击整行进入二级页，管理账号、功能和删除操作。右上角编辑模式支持跨分组勾选、全选及确认删除。通过简听打开插件文件时复用插件中心，按顺序导入并刷新列表。导入与替换后由用户开启。
 
 点击二级页的功能行进入作者定义的列表或网格。阅读器按书籍和章节匹配插件：段评在对应段尾展示气泡，章评在匹配章节末尾展示讨论区域。两类内容都使用简听原生评论面板。音乐进入简听现有播放器，点击封面切换歌词；视频在插件页面选集播放，可切换线路、展开画面和查看播放历史。
+
+书源热评与插件评论共用正文坐标。公共引擎返回的段落热评以段尾卡片展示，章末讨论区域展示引擎提供的热评列表、昵称和点赞数，表情以行内图片显示。单栏、双栏与连续阅读为热评卡保留排版空间，点击热评沿用对应书源的评论面板，纯展示卡片保留正常阅读手势。
 
 模型管理按阅读助手、朗读与听书、漫画增强、内容发现分组，仅显示有内容的分组。每行至少 48vp，智能多角色朗读、情感音色和声桥缩进显示，智能字幕与电子书朗读平级。点击名称或箭头打开详情面板，查看说明、版本或容量，执行替换和卸载。列表保留启停开关和导入进度。
 

@@ -1,7 +1,14 @@
-/** 段评坐标始终基于规范化正文，不把地址和脚本放入阅读/朗读文本。 */
+import { ReaderActionHot } from '../service/rulesource/light/upstream/core/book/ReaderActionMarker';
+
+/** 评论坐标始终基于规范化正文，评论数据独立保存。 */
 export class ReaderParagraphComment {
   chapterCount?: string;
   preview?: string;
+  likes?: string;
+  hotUrl?: string;
+  hots?: ReaderActionHot[];
+  emojis?: Record<string, string>;
+  cardOnly?: boolean;
   messages?: ReaderCommentMessages;
   offset: number = 0;
   label: string = '';

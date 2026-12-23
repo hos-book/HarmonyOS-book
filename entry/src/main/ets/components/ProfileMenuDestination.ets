@@ -9,6 +9,8 @@ export struct ProfileMenuDestination {
   @Param pageBackground: ResourceColor = $r('sys.color.background_primary');
   @Param centeredRoot: boolean = false;
   @Event onBackRequested: () => boolean = (): boolean => false;
+  @Event onPageShown: () => void = (): void => {};
+  @Event onPageHidden: () => void = (): void => {};
   @BuilderParam content: () => void = this.emptyContent;
   @Local translateX: string = '0%';
 
@@ -28,6 +30,8 @@ export struct ProfileMenuDestination {
     .hideTitleBar(true)
     .backgroundColor(this.pageBackground)
     .onBackPressed(() => this.onBackRequested())
+    .onShown((): void => this.onPageShown())
+    .onHidden((): void => this.onPageHidden())
     .translate({ x: this.centeredRoot ? '0%' : this.translateX })
     .customTransition((operation: NavigationOperation, isEnter: boolean): Array<NavDestinationTransition> => {
       if (this.centeredRoot) {

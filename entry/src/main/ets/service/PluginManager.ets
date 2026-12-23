@@ -38,7 +38,7 @@ export class PluginManager {
 
   async initialize(context: common.UIAbilityContext): Promise<void> {
     this.alive = true;
-    await OpenPluginService.instance.initialize(context.filesDir);
+    await OpenPluginService.instance.initialize(context);
     await this.reading.initialize(context);
     await this.comics.initialize(context);
     await RankingPlugin.open(context.filesDir);
@@ -62,6 +62,11 @@ export class PluginManager {
   private refreshUsage(context: common.Context): void {
     this.colorUsage = this.models.usage(context, COLOR_PLUGIN);
     this.subtitleUsage = this.models.usage(context, SUBTITLE_PLUGIN);
+  }
+
+  refreshStatus(context: common.Context): void {
+    this.refreshRanking();
+    this.refreshUsage(context);
   }
 
   private reader(id: string): ReadingPlugin {
@@ -160,7 +165,7 @@ export class PluginManager {
     const voiceFiles: string[] = [];
     for (const pack of packs) {
       const entry = pack.entry;
-      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0]);
+      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0], pack.uri);
       else if (entry.kind === 'voices') voiceFiles.push(pack.uri);
       else if (entry.kind === 'model') await this.changeModel(context, entry.id, pack.uri);
       else if (entry.kind === 'reading') {

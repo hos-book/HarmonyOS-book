@@ -187,7 +187,7 @@ export struct AudioSubtitlePanel {
           Text(this.statusText()).fontSize(14).lineHeight(22).fontColor('#CCFFFFFF').textAlign(TextAlign.Center)
           if (this.state.phase === 'needsModel') {
             Button($r('app.string.model_pack_import')).backgroundColor(AppColor.Brand)
-              .onClick((): void => { this.navStack.pushPathByName('aiModelSettings', 'audio-subtitle-v1'); })
+              .onClick((): void => { this.navStack.pushPathByName('pluginManagement', 'audio-subtitle-v1'); })
               .id('subtitle-import-model')
           } else if (this.state.phase === 'error') {
             Button($r('app.string.subtitle_retry')).backgroundColor(AppColor.Brand)

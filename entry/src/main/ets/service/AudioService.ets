@@ -1350,7 +1350,7 @@ export class AudioService {
 
   private async resolveAudioUrl(book: Book, chapter: Chapter, forceReload: boolean = false): Promise<AudioResolveResult> {
     if (book.id.startsWith('music:') && chapter.music && chapter.source.value.startsWith('https://')) {
-      return { headers: {}, success: true };
+      return { headers: chapter.music.headers ?? {}, success: true };
     }
     const generation = this.playGen;
     const resolveStartedAt = Date.now();
@@ -2003,6 +2003,7 @@ export class AudioService {
         return;
       }
     }
+    if (this.state.currentChapter?.music?.autoNext === false) { this.stopBackgroundIfIdle(); return; }
     this.playNext(true).catch((error: Error): void => {
       hilog.warn(DOMAIN, TAG, 'Automatic chapter continuation failed: %{public}s', error.message);
     }).finally((): void => { this.stopBackgroundIfIdle(); });

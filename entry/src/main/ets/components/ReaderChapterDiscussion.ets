@@ -1,8 +1,13 @@
 import { ReaderParagraphComment } from '../model/ReaderComment';
 import { ReaderPalette } from '../model/ReaderTheme';
+import { ReaderActionHot } from '../service/rulesource/light/upstream/core/book/ReaderActionMarker';
+import { ReaderCommentLayout } from '../service/text/ReaderCommentLayout';
+import { ReaderHotCommentRow } from './ReaderHotCommentRow';
 
 export function discussionHeight(comment?: ReaderParagraphComment): number {
-  return comment ? (comment.preview ? 80 : 60) : 0;
+  if (!comment) return 0;
+  const count = comment.hots?.length ?? 0;
+  return count > 0 ? 60 + count * ReaderCommentLayout.HOT_ROW_HEIGHT : (comment.preview ? 80 : 60);
 }
 
 @ComponentV2
@@ -22,7 +27,14 @@ export struct ReaderChapterDiscussion {
         Text($r('app.string.reader_comment_all')).fontSize(13).fontColor(this.palette.secondary).maxLines(1)
         SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(12).fontColor([this.palette.secondary])
       }.width('100%')
-      if (this.comment?.preview) {
+      if ((this.comment?.hots?.length ?? 0) > 0) {
+        Column() {
+          ForEach(this.comment?.hots ?? [], (hot: ReaderActionHot) => {
+            ReaderHotCommentRow({ hotText: hot.text, user: hot.user, likes: hot.likes,
+              emojis: this.comment?.emojis ?? {}, palette: this.palette })
+          }, (hot: ReaderActionHot): string => `${hot.user}:${hot.text}:${hot.likes}`)
+        }.width('100%')
+      } else if (this.comment?.preview) {
         Text(this.comment?.preview ?? '').width('100%').fontSize(14).fontColor(this.palette.secondary)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }

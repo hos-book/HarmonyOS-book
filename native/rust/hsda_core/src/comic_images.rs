@@ -34,6 +34,25 @@ fn dimensions(data: &[u8]) -> Option<[u32; 2]> {
     None
 }
 
+// Each row: source top, source height, decoded width, decoded height.
+#[no_mangle]
+pub extern "C" fn hsda_comic_image_tiles(width: u32, height: u32, target_width: u32) -> Buffer<u32> {
+    let decoded_width = target_width.min(width).min(4096).max(1);
+    let output_height = (1024 * 1024 / decoded_width).min(2048);
+    let source_height = (output_height as u64 * width as u64 / decoded_width as u64) as u32;
+    // Even source boundaries preserve WebP chroma alignment between neighboring regions.
+    let step = source_height.min(2048).min(4 * 1024 * 1024 / width).max(2) / 2 * 2;
+    let mut rows = Vec::new();
+    let mut top = 0;
+    while top < height {
+        let part = step.min(height - top);
+        let decoded_height = ((part as u64 * decoded_width as u64 + width as u64 / 2) / width as u64).max(1) as u32;
+        rows.extend([top, part, decoded_width, decoded_height]);
+        top += part;
+    }
+    Buffer::from_vec(rows)
+}
+
 // Each row: byte length (low, high), modification time in seconds, width, height.
 #[no_mangle]
 pub unsafe extern "C" fn hsda_comic_images(

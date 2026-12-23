@@ -40,6 +40,8 @@ export class FileOpenRouting {
       case 'application/x-jianting-theme': return '.jttheme';
       case 'com.huan.listenbook.jtplugin':
       case 'application/x-jianting-plugin': return '.jtplugin';
+      case 'com.huan.listenbook.qyplugin':
+      case 'application/x-qingye-plugin': return '.qyplugin';
       case 'com.huan.listenbook.jtmodel':
       case 'application/x-jianting-model': return '.jtmodel';
       case 'general.json':
@@ -75,7 +77,7 @@ export class FileOpenRouting {
     if (ext === '.jtcontinue') return 'gestureContinuation';
     if (ext === '.ttf' || ext === '.otf') return 'fontImport';
     if (ext === '.jttheme') return 'themeImport';
-    if (ext === '.jtplugin' || ext === '.jtmodel') return 'pluginImport';
+    if (ext === '.jtplugin' || ext === '.qyplugin' || ext === '.jtmodel') return 'pluginImport';
     if (ext === '.json') return 'ruleSourceImport';
     return ext === '.zip' || FileOpenRouting.TEXT_EXTS.includes(ext) ? 'localBookImport' : '';
   }

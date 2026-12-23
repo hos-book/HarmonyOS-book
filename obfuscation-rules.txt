@@ -47,6 +47,7 @@
   mount
   unmount
   # Fixed N-API exports from libhsda_core.so.
+  continuationTransfer
   transformText
   transformHtmlBounded
   waitRuleHostInterval
@@ -60,6 +61,7 @@
   replaceReaderLiterals
   playerMotion
   comicImageRows
+  comicImageTiles
   detectWhiteBorder
   encodeWave
   createSpeechStream
@@ -160,6 +162,7 @@
   list
   mount
   unmount
+  continuationTransfer
   transformText
   transformHtmlBounded
   waitRuleHostInterval
@@ -173,6 +176,7 @@
   replaceReaderLiterals
   playerMotion
   comicImageRows
+  comicImageTiles
   detectWhiteBorder
   encodeWave
   createSpeechStream
@@ -218,6 +222,107 @@
   platforms
   script
   secrets
+  # Qingye plugin manifest, storage, panel RPC and media wire fields.
+  externalImports
+  operation
+  loading
+  showBundle
+  qy
+  runtime
+  main
+  permissions
+  domains
+  panels
+  settings
+  actions
+  sources
+  contributes
+  prefix
+  archive
+  modules
+  handler
+  panelHandler
+  panel
+  capabilities
+  pluginId
+  mediaType
+  hasExplore
+  default
+  options
+  label
+  placeholder
+  min
+  max
+  step
+  unit
+  toggleable
+  events
+  event
+  timestamp
+  placement
+  bookTypes
+  bookName
+  chapterIndex
+  chapterTitle
+  chapterUrl
+  order
+  deferred
+  payload
+  expires
+  ttlMs
+  keys
+  limitBytes
+  keyCount
+  cookieUrl
+  cookieNames
+  storageKeys
+  waitForSelector
+  callbackUrlPrefix
+  completed
+  cookies
+  storage
+  canGoBack
+  sourceIds
+  canSearch
+  canExplore
+  inDiscover
+  sourceId
+  finished
+  notice
+  trackId
+  track
+  tracks
+  autoNext
+  positionMs
+  durationMs
+  ownerPluginId
+  ownerPluginName
+  isOwner
+  currentTrack
+  trackCount
+  timerMinutes
+  timerRemainingSeconds
+  masterVolume
+  followPrimary
+  paused
+  loop
+  level
+  darkMode
+  locale
+  contentProcessorDeferred
+  readerInvalidateContent
+  kvBatch
+  setting
+  address
+  active
+  state
+  artist
+  album
+  data
+  formatVersion
+  commentHosts
+  host
+  charset
   # Optional model-pack manifest fields.
   chunkBytes
   cipher

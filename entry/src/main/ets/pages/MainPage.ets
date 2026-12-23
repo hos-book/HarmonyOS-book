@@ -612,7 +612,10 @@ export struct MainPage {
   }
 
   private handleMiniBarAnimationEnd(style: HdsBarStyle): void {
-    if (!this.useVerticalTabs()) return;
+    if (!this.useVerticalTabs()) {
+      this.miniBarCollapsed = style === HdsBarStyle.COLLAPSE;
+      return;
+    }
     // 原生反向动画可能先结束旧一段；仅校准最新目标，不能把播控尺寸跳回旧态。
     const latestStyle: HdsBarStyle | undefined = this.requestedMiniBarStyle ?? this.appliedVerticalBarStyle;
     if (latestStyle !== undefined && style !== latestStyle) return;
@@ -819,23 +822,9 @@ export struct MainPage {
         onPlayerDragStart: (offsetY: number): void => this.beginPlayerDrag(offsetY),
         onChapters: (): void => { this.openMiniChapters(); },
         onInteract: (): void => this.refreshMiniPlayerIdle(true),
-        onTapBody: () => {
-          // 折叠态:点击封面 → 展开迷你栏(不进播放器);展开态:进播放器
-          if (this.useFloatingTabs() && !this.useVerticalTabs() && this.miniBarCollapsed) {
-            this.tabController.applyMiniBarStyle(HdsBarStyle.EXPAND);
-          } else {
-            this.navigateToPlayer();
-          }
-        },
+        onTapBody: () => this.navigateToPlayer(),
         onToggle: (): void => this.togglePlayback(),
-        onNext: () => this.playNext(),
-        onExpand: () => {
-          if (this.useFloatingTabs() && !this.useVerticalTabs() && this.miniBarCollapsed) {
-            this.tabController.applyMiniBarStyle(HdsBarStyle.EXPAND);
-          } else {
-            this.navigateToPlayer();
-          }
-        }
+        onNext: () => this.playNext()
       }).id('main-mini-bar').onAppear((): void => {
         hilog.info(0x0000, 'MainTabs', 'mini mount');
         this.syncVerticalBars();

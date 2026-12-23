@@ -19,6 +19,7 @@ export struct PluginManagementItem {
   @Require @Param navStack: NavPathStack;
   @Param blocked: boolean = false;
   @Param switching: boolean = false;
+  @Param active: boolean = false;
   @Event onImport: (part: string) => void = () => {};
   @Event onRemove: (part: string) => void = () => {};
   @Event onActive: (active: boolean, part: string) => void = () => {};
@@ -117,12 +118,12 @@ export struct PluginManagementItem {
       extension: this.entry.dependency.length > 0, metadata: this.metadata(), summary: this.summary(),
       blocked: this.blocked || (this.entry.kind === 'bridge' && this.bridge.testing),
       switching: this.switching,
-      showSwitch: this.entry.kind !== 'model', active: this.manager.active(this.entry), content: this.options,
+      showSwitch: this.entry.kind !== 'model', active: this.active, content: this.options,
       processing: this.models.busyId === this.entry.id || (this.entry.kind === 'voices' && this.voices.busy),
       cancellable: this.entry.kind === 'model' && !this.models.removing, status: this.status(),
       onCancel: (): void => AiModelPackService.instance.cancel(),
       importLabel: this.entry.kind === 'voices' ? $r('app.string.reading_plugin_import') : $r('app.string.comic_plugin_replace'),
       onImport: (): void => this.onImport(''), onRemove: (): void => this.remove(),
-      onActive: (active: boolean): void => { if (active !== this.manager.active(this.entry)) this.onActive(active, ''); } })
+      onActive: (active: boolean): void => { if (active !== this.active) this.onActive(active, ''); } })
   }
 }

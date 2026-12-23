@@ -87,9 +87,10 @@ export class JSContext {
     maxPendingJobs: number = 8, input?: Uint8Array,
     imageHost?: (name: string, data: Uint8Array, options: string) => Uint8Array,
     cancelSignal?: Int32Array, scriptHost?: (name: string, payload: string) => string,
-    htmlHost?: (kind: string, input: string, remainingMs: number) => string): JSBoundedExecutionResult {
+    htmlHost?: (kind: string, input: string, remainingMs: number) => string,
+    modules?: string): JSBoundedExecutionResult {
     const nativeResult = qjs.evaluateBounded(this.engineHandle, script, sourceURL,
-      Math.max(1, timeoutMs), Math.max(0, maxPendingJobs), input, imageHost, cancelSignal, scriptHost, htmlHost);
+      Math.max(1, timeoutMs), Math.max(0, maxPendingJobs), input, imageHost, cancelSignal, scriptHost, htmlHost, modules);
     const result = new JSBoundedExecutionResult();
     result.success = nativeResult.success;
     result.value = nativeResult.value;

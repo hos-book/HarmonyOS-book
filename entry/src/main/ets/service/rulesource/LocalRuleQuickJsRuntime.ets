@@ -7,16 +7,16 @@ import { runBoundedHtmlCodec } from '../text/RustTextWorker';
 
 @Concurrent
 function runBoundedHostQuickJs(script: string, sourceUrl: string, timeoutMs: number,
-  control: Int32Array, response: Uint8Array): string {
+  control: Int32Array, response: Uint8Array, modules: string): string {
   const options = new JSRuntimeOptions();
   options.memoryLimitBytes = 64 * 1024 * 1024;
   options.stackLimitBytes = 1024 * 1024;
   const context = new JSContext(options);
   try {
-    const result = context.evaluateBounded(script, sourceUrl, timeoutMs, 32, undefined, undefined,
+    const result = context.evaluateBounded(script, sourceUrl, timeoutMs, modules ? 1024 : 32, undefined, undefined,
       control.subarray(0, 1), (name: string, payload: string): string => {
         return LocalRuleQuickJsHostChannel.call(control, response, name, payload);
-      }, runBoundedHtmlCodec);
+      }, runBoundedHtmlCodec, modules);
     if (result.value.length > 8 * 1024 * 1024) throw new Error('localized_worker_005');
     return JSON.stringify(result);
   } finally { context.release(); }
@@ -64,6 +64,7 @@ function runBoundedQuickJs(script: string, sourceUrl: string, timeoutMs: number,
 /** 单次 QuickJS 执行参数。所有预算还会在 native 调用前被收紧到安全范围。 */
 export class LocalRuleQuickJsRequest {
   script: string = '';
+  modules: string = '';
   sourceUrl: string = 'local-rule';
   timeoutMs: number = 1000;
   maxPendingJobs: number = 8;
@@ -150,7 +151,7 @@ export class LocalRuleQuickJsRuntime {
     const channel = new LocalRuleQuickJsHostChannel(handler, check);
     const task = new taskpool.Task(runBoundedHostQuickJs, request.script,
       LocalRuleQuickJsRuntime.normalizeSourceUrl(request.sourceUrl),
-      LocalRuleQuickJsRuntime.clamp(request.timeoutMs, 1, 2000), channel.control, channel.response);
+      LocalRuleQuickJsRuntime.clamp(request.timeoutMs, 1, request.modules ? 5000 : 2000), channel.control, channel.response, request.modules);
     task.setTransferList([]);
     task.onReceiveData((sequence: number, name: string, payload: string): void => {
       channel.answer(sequence, name, payload).catch((error: Error): void => {

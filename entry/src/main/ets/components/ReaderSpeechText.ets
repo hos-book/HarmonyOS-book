@@ -11,6 +11,9 @@ import { ReaderSelectionMenu } from '../utils/ReaderSelectionMenu';
 import { ReaderSelectionSettingsDialog } from './ReaderSelectionSettingsPanel';
 import { ReaderSelectionGeometry, ReaderSelectionBounds, ReaderSelectionHandle } from '../service/text/ReaderSelectionGeometry';
 import { ReaderNativeSelectionMenu } from './ReaderNativeSelectionMenu';
+import { ReaderHotCommentRow } from './ReaderHotCommentRow';
+import { ReaderActionMarker } from '../service/rulesource/light/upstream/core/book/ReaderActionMarker';
+import { ReaderCommentContent } from '../service/text/ReaderCommentContent';
 
 /** 混排页沿用同一正文绘制组件，各片段保留自己的原文坐标。 */
 @ComponentV2
@@ -162,6 +165,31 @@ struct ReaderTextFragment {
   @Computed
   get commentAnchors(): ReaderCommentAnchor[] {
     return ReaderCommentLayout.anchors(this.page, this.source, this.sourceStart, this.comments, this.getUIContext().vp2px(1));
+  }
+
+  private openBubble(comment: ReaderParagraphComment): void {
+    if (this.selecting) return;
+    if (!ReaderCommentContent.isParagraph(comment.label, comment.title)) {
+      const action = new ReaderParagraphComment();
+      action.offset = comment.offset;
+      action.messages = comment.messages;
+      this.onComment(action);
+    } else {
+      this.onComment(comment);
+    }
+  }
+
+  private openHot(comment: ReaderParagraphComment): void {
+    if (this.selecting || comment.hotUrl === ReaderActionMarker.HOT_CARD_URL) return;
+    if (comment.hotUrl && comment.hotUrl !== comment.url) {
+      const action = new ReaderParagraphComment();
+      action.offset = comment.offset;
+      action.url = comment.hotUrl;
+      action.title = comment.title;
+      this.onComment(action);
+      return;
+    }
+    this.onComment(comment);
   }
 
   private updateSelection(start: number, end: number): void {
@@ -322,6 +350,7 @@ struct ReaderTextFragment {
         .accessibilityText(this.text)
         .hitTestBehavior(HitTestMode.None)
       ForEach(this.commentAnchors, (anchor: ReaderCommentAnchor) => {
+        if (ReaderCommentLayout.hasBubble(anchor.comment)) {
         Button({ type: ButtonType.Normal }) {
           Image($r('app.media.reader_comment')).width(ReaderCommentLayout.ICON_SIZE)
             .height(ReaderCommentLayout.ICON_SIZE).fillColor(this.palette.secondary)
@@ -338,8 +367,21 @@ struct ReaderTextFragment {
           .getStringSync($r('app.string.reader_comment_title').id) || '')
         .enabled(!this.selecting)
         .onTouch((event: TouchEvent): void => { event.stopPropagation(); })
-        .onClick((): void => { if (!this.selecting) this.onComment(anchor.comment); })
+        .onClick((): void => this.openBubble(anchor.comment))
         .id('reader-comment-' + anchor.comment.offset)
+        }
+        if (anchor.comment.preview) {
+          ReaderHotCommentRow({ hotText: anchor.comment.preview ?? '', likes: anchor.comment.likes ?? '',
+            emojis: anchor.comment.emojis ?? {}, palette: this.palette })
+            .width('100%').backgroundColor(ReaderPalette.withAlpha(this.palette.accent, 0x12)).borderRadius(10)
+            .position({ x: 0, y: this.getUIContext().px2vp(anchor.hotY) + 3 })
+            .hitTestBehavior(anchor.comment.hotUrl === ReaderActionMarker.HOT_CARD_URL ? HitTestMode.None : HitTestMode.Block)
+            .enabled(!this.selecting)
+            .onTouch((event: TouchEvent): void => {
+              if (anchor.comment.hotUrl !== ReaderActionMarker.HOT_CARD_URL) event.stopPropagation();
+            })
+            .onClick((): void => this.openHot(anchor.comment))
+        }
       }, (anchor: ReaderCommentAnchor): string => anchor.comment.offset + ':' + anchor.comment.url)
       if (this.selecting && this.selectionBounds.valid) {
         this.buildSelectionHandle(true)

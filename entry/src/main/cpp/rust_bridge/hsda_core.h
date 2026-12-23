@@ -122,6 +122,7 @@ HsdaBuffer<uint32_t> hsda_dialogue_offsets(const uint16_t *input, size_t length,
 HsdaBuffer<uint32_t> hsda_search(const uint16_t *input, size_t length, const uint16_t *query,
     size_t queryLength, size_t limit);
 HsdaBuffer<uint32_t> hsda_comic_images(const HsdaInputText *input, size_t count, const uint8_t *needSize);
+HsdaBuffer<uint32_t> hsda_comic_image_tiles(uint32_t width, uint32_t height, uint32_t targetWidth);
 HsdaBuffer<uint32_t> hsda_search_batch(const HsdaInputText *input, size_t count, const uint16_t *query,
     size_t queryLength, size_t limit);
 void hsda_offsets_free(HsdaBuffer<uint32_t> buffer);

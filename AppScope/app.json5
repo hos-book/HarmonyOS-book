@@ -3,8 +3,8 @@
     "bundleName": "com.huan.listenbook",
     "cloudFileSyncEnabled": true,
     "vendor": "ylwang",
-    "versionCode": 1069001,
-    "versionName": "1.1.59",
+    "versionCode": 1070001,
+    "versionName": "1.1.60",
     "buildVersion": "1",
     "icon": "$media:app_icon",
     "alternateIcons": [

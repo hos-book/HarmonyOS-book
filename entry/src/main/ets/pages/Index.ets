@@ -28,6 +28,10 @@ import { RoleSpeechBook } from '../model/RoleSpeech';
 import { PluginManagementPage } from './PluginManagementPage';
 import { OpenPluginPage } from './OpenPluginPage';
 import { OpenPluginDetailPage } from './OpenPluginDetailPage';
+import { QingyePanelPage } from './QingyePanelPage';
+import { QingyeWebLoginPage } from './QingyeWebLoginPage';
+import { QingyeWebLoginRoute } from '../service/QingyeWebLogin';
+import { QingyePanelRoute } from '../model/QingyePlugin';
 import { PluginRoute } from '../service/OpenPluginService';
 import { ShengqiaoAccountPage } from './ShengqiaoAccountPage';
 import { ShengqiaoDebugPage } from './ShengqiaoDebugPage';
@@ -283,6 +287,8 @@ struct Index {
   onPageShow(): void {
     this.companionActive = true;
     this.startNightCare();
+    const pending = AppStorage.get<WidgetRoute>(KEY_WIDGET_ROUTE);
+    if (pending?.target === 'pluginImport') this.consumePendingWidgetRoute();
   }
 
   onPageHide(): void {
@@ -466,7 +472,7 @@ struct Index {
       return;
     }
     if (target === 'pluginImport') {
-      RuleSourceImportQueue.plugins.open(this.activeStack(), bookId);
+      RuleSourceImportQueue.plugins.open(this.activeStack(), bookId, fileType);
       return;
     }
     if (target === 'fontImport') {
@@ -1141,14 +1147,20 @@ struct Index {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
         OpenPluginDetailPage({ navStack: stack, pluginId: param })
       }
+    } else if (name === 'qingyePanel' && param instanceof QingyePanelRoute) {
+      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+        QingyePanelPage({ navStack: stack, route: param })
+      }
+    } else if (name === 'qingyeWebLogin' && param instanceof QingyeWebLoginRoute) {
+      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+        QingyeWebLoginPage({ navStack: stack, route: param })
+      }
     } else if (name === 'openPlugin' && param instanceof PluginRoute) {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
         OpenPluginPage({ navStack: stack, route: param })
       }
     } else if (name === 'aiModelSettings' || name === 'pluginManagement') {
-      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
-        PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
-      }
+      PluginManagementPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
     } else if (name === 'shengqiaoAccount') {
       ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
         ShengqiaoAccountPage({ navStack: stack })

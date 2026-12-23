@@ -1313,9 +1313,28 @@ static JSValue CallBoundedHtmlHost(JSContext* ctx, JSValueConst, int argc, JSVal
     return result;
 }
 
+static JSModuleDef* LoadBoundedModule(JSContext* ctx, const char* name, void* opaque) {
+    auto* modules = static_cast<JSValue*>(opaque);
+    JSValue source = JS_GetPropertyStr(ctx, *modules, name);
+    if (!JS_IsString(source)) {
+        JS_FreeValue(ctx, source);
+        JS_ThrowReferenceError(ctx, "Unknown package module: %s", name);
+        return nullptr;
+    }
+    size_t len = 0;
+    const char* text = JS_ToCStringLen(ctx, &len, source);
+    JSValue compiled = text ? JS_Eval(ctx, text, len, name, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY) : JS_EXCEPTION;
+    if (text) JS_FreeCString(ctx, text);
+    JS_FreeValue(ctx, source);
+    if (JS_IsException(compiled)) return nullptr;
+    auto* module = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(compiled));
+    JS_FreeValue(ctx, compiled);
+    return module;
+}
+
 static napi_value EvaluateBounded(napi_env env, napi_callback_info info) {
-    size_t argc = 10;
-    napi_value args[10] = {};
+    size_t argc = 11;
+    napi_value args[11] = {};
     NAPI_CALL(napi_get_cb_info(env, info, &argc, args, nullptr, nullptr));
 
     const int64_t engineHandle = NValueToHandle(env, args[0]);
@@ -1407,6 +1426,21 @@ static napi_value EvaluateBounded(napi_env env, napi_callback_info info) {
     }
     JS_SetInterruptHandler(runtime, BoundedInterruptHandler, &state);
 
+    JSValue modules = JS_UNDEFINED;
+    napi_valuetype modulesType = napi_undefined;
+    if (argc > 10) napi_typeof(env, args[10], &modulesType);
+    if (prepared && modulesType == napi_string) {
+        std::string moduleJson = NValueToString(env, args[10]);
+        if (!moduleJson.empty()) {
+            if (moduleJson.size() > 12 * 1024 * 1024) prepared = false;
+            else {
+                modules = JS_ParseJSON(ctx, moduleJson.data(), moduleJson.size(), "package-modules");
+                prepared = JS_IsObject(modules) && !JS_IsException(modules);
+                if (prepared) JS_SetModuleLoaderFunc(runtime, nullptr, LoadBoundedModule, &modules);
+            }
+        }
+    }
+
     JSValue evaluated = prepared ? JS_Eval(ctx, script.c_str(), script.size(), sourceURL.c_str(), 0) :
         JS_ThrowTypeError(ctx, "%s", prepareError.c_str());
     bool success = !JS_IsException(evaluated);
@@ -1457,6 +1491,8 @@ static napi_value EvaluateBounded(napi_env env, napi_callback_info info) {
         }
     }
     JS_FreeValue(ctx, evaluated);
+    JS_SetModuleLoaderFunc(runtime, nullptr, nullptr, nullptr);
+    JS_FreeValue(ctx, modules);
     JS_SetInterruptHandler(runtime, nullptr, nullptr);
     JS_SetContextOpaque(ctx, nullptr);
     JS_SetRuntimeOpaque(runtime, nullptr);

@@ -15,6 +15,7 @@
     { "name": "jt_code", "value": "输入验证码后按回车" },
     { "name": "jt_confirm", "value": "请扫码并在手机上确认登录" },
     { "name": "reader_comment_all", "value": "查看全部" },
+    { "name": "reader_comment_hot", "value": "热评" },
     { "name": "reader_comment_source", "value": "书源" },
     { "name": "reader_comment_plugin", "value": "插件" },
     {

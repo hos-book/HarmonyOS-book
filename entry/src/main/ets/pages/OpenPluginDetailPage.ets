@@ -5,6 +5,8 @@ import { ModelGroup } from '../components/ModelManagementRow';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { AppColor, AppFont, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
+import { QingyePanel, QingyePanelRoute } from '../model/QingyePlugin';
+import { QingyeSettings } from '../components/QingyeSettings';
 
 @ComponentV2
 export struct OpenPluginDetailPage {
@@ -23,6 +25,13 @@ export struct OpenPluginDetailPage {
     input.capability = capability;
     input.action = action;
     this.navStack.pushPathByName('openPlugin', new PluginRoute(this.pluginId, input));
+  }
+
+  private openQingye(panel: QingyePanel): void {
+    const route = new QingyePanelRoute();
+    route.id = this.pluginId; route.panel = panel.path; route.title = panel.title; route.handler = panel.handler;
+    route.input = JSON.stringify({ tabId: panel.id, source: 'tools' });
+    this.navStack.pushPathByName('qingyePanel', route);
   }
 
   private async remove(): Promise<void> {
@@ -49,12 +58,21 @@ export struct OpenPluginDetailPage {
       Scroll() {
         Column() {
           if (this.pack) {
-            if (this.pluginId === 'io.yg.weread') {
+            if (this.pluginId === 'io.yg.weread' && !this.pack.qy) {
               ModelGroup({ title: $r('app.string.jtp_account') }) {
                 ReadingLoginCard()
               }
             }
             ModelGroup({ title: $r('app.string.jtp_features') }) {
+              if (this.pack.qy) {
+                ForEach(this.pack.qy.panels, (panel: QingyePanel) => {
+                  Row() {
+                    Text(panel.title).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).layoutWeight(1)
+                    SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary]).width(28)
+                  }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
+                    .enabled(this.pack?.active === true).onClick((): void => this.openQingye(panel))
+                }, (panel: QingyePanel): string => panel.kind + ':' + panel.id)
+              } else {
               if (this.pluginId === 'io.yg.weread') {
                 this.link($r('app.string.jt_discover'), 'chapterComment', 'discover')
               }
@@ -64,6 +82,10 @@ export struct OpenPluginDetailPage {
               if (this.pack.commentHosts?.length && this.pack.capabilities.includes('chapterComment')) {
                 this.link($r('app.string.jt_settings'), 'chapterComment', 'settings')
               }
+              }
+            }
+            if (this.pack.qy && ((this.pack.qy.settings?.length ?? 0) > 0 || (this.pack.qy.actions?.length ?? 0) > 0)) {
+              QingyeSettings({ pack: this.pack, navStack: this.navStack })
             }
             Button($r('app.string.jtp_remove'), { type: ButtonType.Normal })
               .width('100%').height(48).fontSize(AppFont.BodyL).fontColor($r('sys.color.ohos_id_color_warning'))

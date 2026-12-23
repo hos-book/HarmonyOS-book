@@ -95,6 +95,16 @@ export class BackgroundTaskService {
   private static audioOwners: Set<string> = new Set();
   private static transferOwners: Set<string> = new Set();
 
+  static startAmbient(context: common.UIAbilityContext): Promise<void> {
+    BackgroundTaskService.audioOwners.add('pluginAmbient');
+    return BackgroundTaskService.setMode(context, AUDIO_MODE, true);
+  }
+
+  static stopAmbient(context: common.UIAbilityContext): Promise<void> {
+    BackgroundTaskService.audioOwners.delete('pluginAmbient');
+    return BackgroundTaskService.setMode(context, AUDIO_MODE, BackgroundTaskService.audioOwners.size > 0);
+  }
+
   static startSpeech(context: common.UIAbilityContext): Promise<void> {
     BackgroundTaskService.audioOwners.add('speech');
     return BackgroundTaskService.setMode(context, AUDIO_MODE, true);

@@ -1,6 +1,7 @@
 use json::{object, JsonValue};
 mod discussion;
 mod media;
+mod qingye;
 
 const CAPABILITIES: [&str; 6] = [
     "ranking", "paragraphComment", "chapterComment", "bookSource", "music", "video",
@@ -109,6 +110,10 @@ pub fn transform(input: &[u16], operation: u32) -> Option<Vec<u16>> {
         12 => media::playlist(&value)?,
         13 => discussion::append(&value)?,
         14 => discussion::account(&value)?,
+        15 => qingye::manifest(&value)?,
+        16 => qingye::source_result(&value)?,
+        17 => qingye::setting(&value)?,
+        18 => qingye::audio_book(&value)?,
         _ => return None,
     };
     Some(result.dump().encode_utf16().collect())

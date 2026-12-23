@@ -1,6 +1,6 @@
 import { ReaderParagraphComment, ReaderCommentChapter } from '../../model/ReaderComment';
 import { ReaderTextDocument } from '../../model/ReaderTools';
-import { ReaderActionMarker } from '../rulesource/light/upstream/core/book/ReaderActionMarker';
+import { ReaderActionHot, ReaderActionMarker } from '../rulesource/light/upstream/core/book/ReaderActionMarker';
 import { ReaderImageMarker } from '../rulesource/light/upstream/core/book/ReaderImageMarker';
 import { LocalTextImage } from './LocalTextImage';
 import { OnlineTextPaginator } from './OnlineTextPaginator';
@@ -37,7 +37,7 @@ export class ReaderCommentContent {
       if (bounds.length < 2) { pieces.push(rich.substring(cursor)); break; }
       pieces.push(rich.substring(cursor, bounds[0]));
       const action = ReaderActionMarker.parse(rich.substring(bounds[0], bounds[1]));
-      if (action && /本章说|章评/.test(action.title + ' ' + action.label)) {
+      if (action && /本章说|章评|本章想法/.test(action.title + ' ' + action.label)) {
         chapter = new ReaderParagraphComment();
         chapter.offset = result.content.length;
         chapter.label = action.label;
@@ -45,11 +45,26 @@ export class ReaderCommentContent {
         chapter.url = action.url;
         chapter.chapterCount = action.count;
         chapter.preview = action.hots[0]?.text || (action.preview === action.count ? '' : action.preview);
-      } else if (action && ReaderCommentContent.isParagraph(action.label, action.title)) {
+        chapter.likes = action.likes;
+        chapter.hots = action.hots;
+        chapter.emojis = action.emojis;
+        if (chapter.hots.length === 0 && chapter.preview) {
+          const hot = new ReaderActionHot();
+          hot.text = chapter.preview;
+          hot.likes = action.likes;
+          chapter.hots = [hot];
+        }
+      } else if (action && (action.url.startsWith('plugin-interaction://') || action.cardOnly || ReaderCommentContent.isParagraph(action.label, action.title) ||
+        (action.preview && /热评|段评|paragraph/i.test(action.title)))) {
         const comment = new ReaderParagraphComment();
         comment.label = action.label;
         comment.title = action.title;
         comment.url = action.url;
+        comment.preview = action.preview;
+        comment.likes = action.likes;
+        if (action.preview) comment.hotUrl = action.url;
+        comment.emojis = action.emojis;
+        comment.cardOnly = action.cardOnly;
         pieces.push(token + comments.length + '\uE101');
         comments.push(comment);
       }
@@ -85,8 +100,18 @@ export class ReaderCommentContent {
       if (lastEnd === 0) continue;
       const comment = comments[index];
       comment.offset = lastEnd;
-      if (!result.comments.some((item: ReaderParagraphComment): boolean => item.offset === lastEnd)) {
+      const existing = result.comments.findIndex((item: ReaderParagraphComment): boolean => item.offset === lastEnd);
+      if (existing < 0) {
         result.comments.push(comment);
+      } else {
+        const previous = result.comments[existing];
+        const bubble = ReaderCommentContent.isParagraph(comment.label, comment.title) ? comment : previous;
+        const hot = comment.preview ? comment : previous;
+        bubble.preview = hot.preview;
+        bubble.likes = hot.likes;
+        bubble.hotUrl = hot.hotUrl;
+        bubble.emojis = hot.emojis;
+        result.comments[existing] = bubble;
       }
     }
     if (chapter) result.comments.unshift(chapter);
@@ -104,7 +129,7 @@ export class ReaderCommentContent {
   static display(comments: ReaderParagraphComment[], document: ReaderTextDocument): ReaderParagraphComment[] {
     const output: ReaderParagraphComment[] = [];
     for (const item of comments) {
-      if (!ReaderCommentContent.isParagraph(item.label, item.title)) continue;
+      if (!item.preview && !ReaderCommentContent.isParagraph(item.label, item.title)) continue;
       const offset = document.toDisplay(item.offset);
       const before = document.toDisplay(Math.max(0, item.offset - 1));
       if (offset <= before || offset <= 0) continue;
@@ -114,6 +139,11 @@ export class ReaderCommentContent {
       comment.title = item.title;
       comment.url = item.url;
       comment.messages = item.messages;
+      comment.preview = item.preview;
+      comment.likes = item.likes;
+      comment.hotUrl = item.hotUrl;
+      comment.emojis = item.emojis;
+      comment.cardOnly = item.cardOnly;
       output.push(comment);
     }
     return output;

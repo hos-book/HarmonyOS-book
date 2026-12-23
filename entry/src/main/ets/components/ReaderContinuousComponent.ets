@@ -212,10 +212,14 @@ export struct ReaderContinuousComponent {
     // 连续模式按自然段构建列表项，段内保留每行的原文位置。
     const title = this.chapterHeadingVisible ? this.getTitle(index) : '';
     const headingPx = ui.fp2px(this.chapterHeadingSize);
-    const commentOffsets = this.getComments(index).map((item: ReaderParagraphComment): number => item.offset);
+    const comments = this.getComments(index);
+    const commentOffsets = comments.filter(ReaderCommentLayout.hasBubble).map((item: ReaderParagraphComment): number => item.offset);
+    const hotOffsets = comments.filter((item: ReaderParagraphComment): boolean => !!item.preview)
+      .map((item: ReaderParagraphComment): number => item.offset);
     const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const lines = OnlineTextPaginator.paginate(content, ui.vp2px(Math.max(1, this.contentWidth)), 1, fontPx, this.lineHeight, this.fontFamily, this.fontWeight, this.textAlignment, this.paragraphSpacing, ui.vp2px(this.letterSpacing), title, headingPx, this.chapterHeadingStyle,
-      commentOffsets, ui.vp2px(ReaderCommentLayout.ICON_SIZE + 2), ReaderDialogueRules.DEFAULT, this.headingLayout.pixels(ui.vp2px(1)), true);
+      commentOffsets, ui.vp2px(ReaderCommentLayout.ICON_SIZE + 2), ReaderDialogueRules.DEFAULT, this.headingLayout.pixels(ui.vp2px(1)), true,
+      0, hotOffsets, ui.vp2px(ReaderCommentLayout.HOT_CARD_HEIGHT));
     if (started) DiagnosticLogService.info('reader.paginate',
       `chapter=${index + 1} continuous=true rows=${lines.length} ms=${Date.now() - started}`);
     const chapter = OnlineTextScrollChapter.create(index, this.getKey(index), content, lines);

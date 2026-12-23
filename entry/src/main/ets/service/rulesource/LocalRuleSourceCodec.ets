@@ -21,6 +21,7 @@ export class LocalRuleSourceCodec {
   }
 
   static stringify(source: LocalRuleSource): string {
+    if (source.engine === 'qyplugin') return JSON.stringify(LocalRuleSourceCodec.snapshot(source));
     if (source.engine === 'light-native') {
       const definition: Record<string, Object> = JSON.parse(source.rawSourceJson);
       definition['name'] = source.bookSourceName;

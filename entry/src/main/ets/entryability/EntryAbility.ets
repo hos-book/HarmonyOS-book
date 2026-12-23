@@ -3,6 +3,7 @@ import { PlatformCompat } from '../utils/PlatformCompat';
 import { AppLocale } from '../utils/AppLocale';
 import lazy { WearableRuntime } from '../service/wearable/WearableRuntime';
 import { ReadingPluginService } from '../service/ReadingPluginService';
+import lazy { OpenPluginService } from '../service/OpenPluginService';
 import lazy { MedalService } from '../service/MedalService';
 import { AVSessionService } from '../service/AVSessionService';
 import { HiCarService } from '../service/HiCarService';
@@ -130,6 +131,9 @@ export default class EntryAbility extends UIAbility {
     DownloadService.getInstance().setContext(this.context);
     // 书架资源使用持久目录，启动旧缓存迁移
     DataService.setContext(this.context);
+    OpenPluginService.instance.initialize(this.context).catch((error: Error): void => {
+      hilog.error(DOMAIN, TAG, 'Open plugin load failed: %{public}s', error.message);
+    });
     CloudDriveStore.instance.setContext(this.context);
     SourceTestTaskService.setContext(this.context);
     this.captureContinuation(want, launchParam);

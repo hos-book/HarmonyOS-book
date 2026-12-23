@@ -23,13 +23,19 @@ export struct MiniPlayer {
   @Event onTapBody: () => void = () => {};
   @Event onToggle: () => void = () => {};
   @Event onNext: () => void = () => {};
-  @Event onExpand: () => void = () => {};
   @Event onInteract: () => void = () => {};
   @Event onPlayerDragStart: (offsetY: number) => void = () => {};
   @Local dragState: PlayerDragState = PlayerDragTransition.getInstance().state;
   @Local materialWidth: number = 0;
   @Local materialHeight: number = 0;
   private draggingPlayer: boolean = false;
+
+  // 单行播控的封面、内容和点击区域随实际栏宽同步切换。
+  @Computed
+  private get circleOnly(): boolean {
+    if (this.verticalStyle || this.transitionCopy || this.materialHeight === 0) return this.collapsed;
+    return Math.round(this.materialWidth) <= Math.round(this.materialHeight);
+  }
 
   private controlTransition(delay: number): TransitionEffect {
     // 自绘副本与双层栏直接显示完整播控，内容透明度统一交给转场面板。
@@ -89,7 +95,7 @@ export struct MiniPlayer {
         if (!this.transitionCopy) {
           PlayerBarSurface({ surfaceWidth: this.materialWidth, surfaceHeight: this.materialHeight })
         }
-        Row({ space: this.collapsed ? 0 : AppSpace.Sm }) {
+        Row({ space: this.circleOnly ? 0 : AppSpace.Sm }) {
           Stack() {
             Progress({ value: this.progressPercent, total: 100, type: ProgressType.Ring })
               .width('100%')
@@ -107,27 +113,29 @@ export struct MiniPlayer {
               if (!this.transitionCopy) {
                 this.coverImageBuilder()
               }
-              CoverDecoration({ radius: this.collapsed ? 999 : 22, compact: true })
+              CoverDecoration({ radius: this.circleOnly ? 999 : 22, compact: true })
             }
             .width('92%')
             .height('92%')
-            .borderRadius(this.collapsed ? 999 : 22)
+            .borderRadius(this.circleOnly ? 999 : 22)
             .backgroundColor((AppTheme.resolve().packaged ? AppTheme.Surface : $r('sys.color.comp_background_tertiary')))
             .clip(true)
             .opacity(this.dragState.active && this.dragState.sourceNodeId === 'mini-player-bar' ? 0 : 1)
-          }
-          .width(this.collapsed ? '100%' : this.verticalStyle && !this.compactControls ? 32 : 44)
-          .height(this.collapsed ? '100%' : this.verticalStyle && !this.compactControls ? 32 : 44)
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
-          .onClick(() => {
-            if (this.collapsed) {
-              this.onExpand();
-            } else {
-              this.onTapBody();
-            }
-          })
 
-          if (!this.collapsed) {
+            // 圆形封面由原生迷你栏响应点击，完整播控的封面点击进入播放页。
+            if (!this.circleOnly) {
+              Column()
+                .width('100%')
+                .height('100%')
+                .onClick(() => this.onTapBody())
+            }
+          }
+          // 单行收展时以栏高为直径，封面和进度环始终保持正圆。
+          .width(this.circleOnly ? this.materialHeight : this.verticalStyle && !this.compactControls ? 32 : 44)
+          .height(this.circleOnly ? this.materialHeight : this.verticalStyle && !this.compactControls ? 32 : 44)
+          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
+
+          if (!this.circleOnly) {
             Column({ space: 2 }) {
               Text(this.book.title)
                 .fontSize(this.verticalStyle ? 14 : AppFont.Body)
@@ -198,8 +206,8 @@ export struct MiniPlayer {
         .width('100%')
         .height('100%')
         .padding({
-          left: this.collapsed ? 0 : this.verticalStyle ? (this.compactControls ? 8 : 4) : AppSpace.Xs,
-          right: this.collapsed ? 0 : AppSpace.Md
+          left: this.circleOnly ? 0 : this.verticalStyle ? (this.compactControls ? 8 : 4) : AppSpace.Xs,
+          right: this.circleOnly ? 0 : AppSpace.Md
         })
       }
       .width('100%')

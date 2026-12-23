@@ -10,6 +10,7 @@ import { DiagnosticLogService } from '../service/DiagnosticLogService';
 import { ReaderCommentContent } from '../service/text/ReaderCommentContent';
 import { ReaderCommentSheet } from '../components/ReaderCommentSheet';
 import { OpenPluginService } from '../service/OpenPluginService';
+import { QingyeReaderAction, QingyePanelRoute } from '../model/QingyePlugin';
 import { ReaderAiSheet } from '../components/ReaderAiSheet';
 import { ReaderAiAction, ReaderAiRequest } from '../model/ReaderAi';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
@@ -169,7 +170,7 @@ export struct ReaderPage {
   @Local book: Book | null = null;
   @Local showSourceSwitch: boolean = false;
   @Local showReaderMenu: boolean = false;
-  private commentPlugins: OpenPluginService = OpenPluginService.instance;
+  @Local commentPlugins: OpenPluginService = OpenPluginService.instance;
   private discussions: Map<number, ReaderParagraphComment> = new Map();
   @Local chapterDiscussion: boolean = false;
   @Local showCommentSheet: boolean = false;
@@ -200,6 +201,8 @@ export struct ReaderPage {
   @Local loading: boolean = true;
   @Local readerError: string = '';
   @Local currentResourceIndex: number = 0;
+  private qingyeChapterEventTimer: number = -1;
+  private qingyeBookOpened: boolean = false;
   @Local currentChapterTitle: string = '';
   @Local fontSize: number = TextReadingSettings.FONT_SIZE_DEFAULT;
   @Local lineHeight: number = TextReadingSettings.LINE_HEIGHT_DEFAULT;
@@ -512,7 +515,7 @@ export struct ReaderPage {
 
   aboutToAppear(): void {
     TextReadingSettingsService.addListener(this.speechDisplayChanged);
-    this.commentPlugins.initialize(this.getUIContext().getHostContext()!.filesDir);
+    this.commentPlugins.initialize(this.getUIContext().getHostContext()!);
     LibrarySyncActivity.reading.add(this.bookId);
     this.holdingHand.onChange = (left: boolean): void => { this.updateHoldingHand(left ? 1 : 2); };
     this.holdingHand.setVisible(this.generalSettings.adaptiveHandedness);
@@ -544,6 +547,12 @@ export struct ReaderPage {
   }
 
   aboutToDisappear(): void {
+    clearTimeout(this.qingyeChapterEventTimer);
+    if (this.qingyeBookOpened && this.book) {
+      this.commentPlugins.qingyeReaderEvent(this.book, this.currentResourceIndex, 'bookClose',
+        (_index: number): Promise<boolean> => Promise.resolve(false));
+    }
+    this.qingyeBookOpened = false;
     this.gestureContinuation.dispose();
     this.airGestures.dispose();
     this.searchSession.stop();
@@ -683,6 +692,11 @@ export struct ReaderPage {
       if (this.leaving) return;
       if (this.isOnlineTextBookValue(value)) {
         await this.prepareOnlineTextReader(value, startPosition);
+        if (!this.leaving && !this.loading && this.readerError.length === 0) {
+          this.qingyeBookOpened = true;
+          this.commentPlugins.qingyeReaderEvent(value, this.currentResourceIndex, 'bookOpen',
+            (index: number): Promise<boolean> => this.invalidateQingyeContent(index));
+        }
       } else {
         this.failReader(this.context.resourceManager.getStringSync($r('app.string.reader_epub_legacy_reimport').id));
       }
@@ -989,6 +1003,11 @@ export struct ReaderPage {
   @Builder
   private buildReaderMenu(): void {
     Menu() {
+      ForEach(this.commentPlugins.qingyeReaderActions(this.epubOriginalEnabled ? 'epub' : 'text'), (action: QingyeReaderAction) => {
+        MenuItem({ content: action.title })
+          .enabled(!this.loading && !this.onlineTextLoading)
+          .onClick((): void => { this.showReaderMenu = false; this.runQingyeReaderAction(action); })
+      }, (action: QingyeReaderAction): string => action.pluginId + ':' + action.id)
       if (this.book?.sourceUrl) {
         MenuItem({ content: $r('app.string.content_reload'),
           symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.arrow_clockwise')) })
@@ -1034,6 +1053,34 @@ export struct ReaderPage {
           .onClick((): void => { this.showReaderMenu = false; this.switchToComic(); })
       }
     }
+  }
+
+  private async runQingyeReaderAction(action: QingyeReaderAction): Promise<void> {
+    if (!this.book) return;
+    const context = OpenPluginService.qingyeReaderContext(this.book, this.currentResourceIndex);
+    const input = JSON.stringify(context);
+    this.stopAutoPage();
+    if (action.panel) {
+      const route = new QingyePanelRoute();
+      route.id = action.pluginId; route.panel = action.panel; route.title = action.title; route.handler = action.handler;
+      route.input = input; route.bookContext = input;
+      route.invalidateContent = (index: number): Promise<boolean> => this.invalidateQingyeContent(index);
+      this.navStack.pushPathByName('qingyePanel', route);
+      return;
+    }
+    try {
+      const result: Object = JSON.parse(await this.commentPlugins.callQingye(action.pluginId, action.handler, input,
+        async (name: string, args: Object[]): Promise<string> => {
+          if (name === 'reader.getBookContext') return input;
+          if (name === 'ui.toast') { this.showToast(String(args[0])); return 'null'; }
+          if (name === 'reader.invalidateContent') {
+            const spec: Record<string, Object> = JSON.parse(JSON.stringify(args[0] ?? {}));
+            return JSON.stringify(await this.invalidateQingyeContent(Number(spec['chapterIndex'] ?? context.chapterIndex)));
+          }
+          throw new Error('plugin_method: ' + name);
+        }));
+      if (typeof result === 'string' && result) this.showToast(result);
+    } catch (_error) { this.showToast($r('app.string.comic_plugin_operation_error')); }
   }
 
   private openExcerpts(): void {
@@ -1242,7 +1289,10 @@ export struct ReaderPage {
 
   private async getOnlineTextChapterContent(book: Book, resourceIndex: number, forceReload: boolean = false): Promise<string> {
     const generation = this.textRulesGeneration;
-    const raw = await this.getRawOnlineTextChapterContent(book, resourceIndex, forceReload);
+    const original = await this.getRawOnlineTextChapterContent(book, resourceIndex, forceReload);
+    if (this.context) await this.commentPlugins.initialize(this.context);
+    const qingye = await this.commentPlugins.processQingye(book, resourceIndex, original);
+    const raw = qingye.content;
     if (this.context && book.id.startsWith('import_') && !this.epubStyles.has(resourceIndex)) {
       const styles = await EpubStyleStore.read(this.context.filesDir, book.id, book.chapters[resourceIndex].source.value);
       this.epubStyles.set(resourceIndex, styles);
@@ -1250,9 +1300,8 @@ export struct ReaderPage {
     const document = this.context && !this.epubOriginalEnabled ?
       await ReaderToolsService.render(this.context, book.id, raw) : ReaderTextDocument.original(raw);
     await LocalTextImageSizing.prepare(document.content);
-    if (this.context) await this.commentPlugins.initialize(this.context.filesDir);
     const discussion = await this.commentPlugins.discussion(book, resourceIndex, raw, this.showParagraphComments,
-      this.chapterComments.get(resourceIndex) ?? []);
+      (this.chapterComments.get(resourceIndex) ?? []).concat(qingye.comments));
     if (generation !== this.textRulesGeneration) return this.getOnlineTextChapterContent(book, resourceIndex);
     this.chapterPages.delete(resourceIndex);
     this.textDocuments.set(resourceIndex, document);
@@ -1271,6 +1320,29 @@ export struct ReaderPage {
     }
     if (document.failed && resourceIndex === this.jumpingResourceIndex) this.showToast($r('app.string.reader_replace_failed'));
     return document.content;
+  }
+
+  private async invalidateQingyeContent(index: number): Promise<boolean> {
+    if (this.leaving || !this.book || index < 0 || index >= this.book.chapters.length) return false;
+    const offset = this.currentRawCharOffset();
+    this.textDocuments.delete(index);
+    this.chapterPages.delete(index);
+    if (index === this.currentResourceIndex) {
+      await this.loadOnlineTextChapter(index, offset, 0, false, false);
+    }
+    return true;
+  }
+
+  @Monitor('currentResourceIndex')
+  private notifyQingyeChapter(): void {
+    clearTimeout(this.qingyeChapterEventTimer);
+    if (!this.qingyeBookOpened || !this.book) return;
+    this.qingyeChapterEventTimer = setTimeout((): void => {
+      if (this.book && !this.leaving) {
+        this.commentPlugins.qingyeReaderEvent(this.book, this.currentResourceIndex, 'chapterChange',
+          (index: number): Promise<boolean> => this.invalidateQingyeContent(index));
+      }
+    }, 300);
   }
 
   private async getRawOnlineTextChapterContent(book: Book, resourceIndex: number, forceReload: boolean = false): Promise<string> {
@@ -1372,12 +1444,16 @@ export struct ReaderPage {
       Math.max(80, viewportHeightVp - reservedHeightVp);
     const columns = this.useReaderColumns();
     const cardHeight = discussionHeight(this.discussions.get(chapterIndex));
-    const commentOffsets = this.visibleParagraphComments(chapterIndex).map((item: ReaderParagraphComment): number => item.offset);
+    const comments = this.visibleParagraphComments(chapterIndex);
+    const commentOffsets = comments.filter(ReaderCommentLayout.hasBubble).map((item: ReaderParagraphComment): number => item.offset);
+    const hotOffsets = comments.filter((item: ReaderParagraphComment): boolean => !!item.preview)
+      .map((item: ReaderParagraphComment): number => item.offset);
     const started = DiagnosticLogService.isEnabled() ? Date.now() : 0;
     const pages = OnlineTextPaginator.paginate(content, Math.max(1, columns ? (contentWidthVp - READER_COLUMN_GAP) / 2 : contentWidthVp) * density,
       contentHeightVp * density, fontSizePx, this.lineHeight, this.fontFamily, this.fontWeight, this.textAlignment, this.paragraphSpacing, this.letterSpacing * density,
       this.chapterHeadingVisible ? this.chapterTitle(chapterIndex) : '', this.getUIContext().fp2px(this.chapterHeadingSize), this.chapterHeadingStyle,
-      commentOffsets, (ReaderCommentLayout.ICON_SIZE + 2) * density, this.dialogueQuotePairs, this.headingLayout.pixels(density), false, cardHeight * density);
+      commentOffsets, (ReaderCommentLayout.ICON_SIZE + 2) * density, this.dialogueQuotePairs, this.headingLayout.pixels(density), false,
+      cardHeight * density, hotOffsets, ReaderCommentLayout.HOT_CARD_HEIGHT * density);
     if (cardHeight > 0 && pages.length > 0) pages[pages.length - 1].hasDiscussion = true;
     if (this.alignTextBottom && this.pageTurnMode !== PageTurnMode.Vertical) {
       OnlineTextPaginator.alignBottom(pages, contentHeightVp * density);
@@ -3611,10 +3687,17 @@ export struct ReaderPage {
 
   private openParagraphComment(chapter: number, comment: ReaderParagraphComment): void {
     if (this.leaving || !this.book || this.onlineTextTurnPreview !== null || this.showCommentSheet) return;
+    const selected = comment.cardOnly ? this.discussions.get(chapter) ?? comment : comment;
     this.stopAutoPage();
-    this.chapterDiscussion = comment.chapterCount !== undefined;
-    this.originalComments = comment.url ? null : comment.messages ?? null;
-    this.selectedComment = comment;
+    const pluginPanel = this.commentPlugins.qingyeInteraction(selected.url, this.book, chapter);
+    if (pluginPanel) {
+      pluginPanel.invalidateContent = (index: number): Promise<boolean> => this.invalidateQingyeContent(index);
+      this.navStack.pushPathByName('qingyePanel', pluginPanel);
+      return;
+    }
+    this.chapterDiscussion = selected.chapterCount !== undefined || selected.cardOnly === true;
+    this.originalComments = selected.url ? null : selected.messages ?? null;
+    this.selectedComment = selected;
     this.commentChapterIndex = chapter;
     this.showReaderMenu = false;
     this.readerBarVisible = false;

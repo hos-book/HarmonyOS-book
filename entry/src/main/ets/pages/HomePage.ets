@@ -52,6 +52,7 @@ import { HomeSourceCategory, HomeSourceContent, HomeSourceService } from '../ser
 import { RankingHomePage } from './RankingHomePage';
 import { RankingPlugin } from '../service/ranking/RankingPlugin';
 import { ReadingPluginService } from '../service/ReadingPluginService';
+import { OpenPluginService } from '../service/OpenPluginService';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
 
 class HomeFilterOptionItem {
@@ -541,6 +542,7 @@ export struct HomePage {
     this.scrollContentToTop();
     this.revealCategoryTab(-1);
     this.loadHomeBlocks();
+    if (this.homeSourceMenuVisible) this.loadHomeSourceMenu();
   }
 
   @Monitor('visible', 'active', 'tabSliding')
@@ -669,6 +671,7 @@ export struct HomePage {
     try {
       const context = this.getUIContext().getHostContext();
       if (context) {
+        await OpenPluginService.instance.initialize(context);
         await ReadingPluginService.instance.initialize(context);
         await RankingPlugin.open(context.filesDir);
       }
@@ -1473,11 +1476,14 @@ export struct HomePage {
   /** 完整来源列表只用于切源菜单，不进入首页初始化或底栏切换路径。 */
   private async loadHomeSourceMenu(): Promise<void> {
     this.filterHomeSources('', false);
-    const revision = SourceDataService.getInvalidationCounter();
-    if (this.homeSourcesRevision === revision || this.loadingHomeSources) return;
+    if (this.loadingHomeSources) return;
     const serial = ++this.homeSourceMenuSerial;
     this.loadingHomeSources = true;
     try {
+      const context = this.getUIContext().getHostContext();
+      if (context) await OpenPluginService.instance.initialize(context);
+      const revision = SourceDataService.getInvalidationCounter();
+      if (this.homeSourcesRevision === revision) return;
       const sources = await HomeSourceService.getSources();
       if (serial !== this.homeSourceMenuSerial) return;
       // 查询期间发生导入或删除时，不把过期列表记录为当前版本。
