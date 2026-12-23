@@ -21,7 +21,7 @@ export class RankingPreferences {
   private static listeners: Set<(installed?: boolean) => void> = new Set();
 
   static async load(dir: string, aggregate?: boolean): Promise<RankingCategorySetting[]> {
-    await RankingPlugin.open(dir);
+    if (aggregate !== true) await RankingPlugin.open(dir);
     const raw = await PreferenceService.getRankingCategories();
     const plugin = ReadingPluginService.instance.sourceRankings;
     const useSources = aggregate ?? (plugin.active && (!RankingPlugin.active ||
