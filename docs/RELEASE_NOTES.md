@@ -12,7 +12,9 @@
 
 - Release SDK 26.0.0.105，使用 `product=release`、`buildMode=release` 市场签名混淆构建成功，耗时 1 分 11.878 秒。
 - 首页相关 ArkTS 静态检查通过，本次修复的本机签名包已覆盖安装至实机并启动成功。
-- 发布 APP、混淆映射及更新说明归档于 `artifacts/releases/1.1.62-1072001/`。
+- 邀测期为北京时间 2026-12-23 18:31:39 至 2026-12-30 18:31:39。简听外部体验 489 人、内测组 2 人，均绑定当前版本，平台发布通知已开启。
+- 邀测软件包解析完成、提交审核成功（ret.code=0）。版本 ID：`2111829530531355008`，软件包 ID：`2111830931152051904`。[打开本版邀测](https://appgallery.huawei.com/apptest/join/2b4981cff3218dc0b2d92253b160d64a)。
+- 发布 APP、混淆映射、更新说明及提交回执归档于 `artifacts/releases/1.1.62-1072001/`。
 - 流程参考：[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)。
 
 ---
