@@ -1,7 +1,13 @@
 /** 共享 Web 租约串行执行任务；同类任务可复用空闲宿主。 */
 @ObservedV2
 export class WebEngineGate {
-  static readonly instance: WebEngineGate = new WebEngineGate();
+  private static shared: WebEngineGate | undefined = undefined;
+
+  static get instance(): WebEngineGate {
+    // 装饰器完成属性观察配置后，再创建共享实例。
+    if (WebEngineGate.shared === undefined) WebEngineGate.shared = new WebEngineGate();
+    return WebEngineGate.shared;
+  }
   @Trace purpose: string = '';
   private idleTimer: number = -1;
 

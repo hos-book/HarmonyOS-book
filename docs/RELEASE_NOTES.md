@@ -1,3 +1,27 @@
+# 1.1.59 更新日志（2026-12-23）
+
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
+
+1. 修复部分漫画进入正文时持续加载或提示加载失败的问题，恢复网页正文提取与图片加载。
+2. 完善漫画目录、正文与接续信息的准备顺序，提升进入阅读页时的稳定性。
+
+版本代码为 1069001，构建号为 1。邀测沿用简听外部体验与内测组，测试期为 7 天，开启平台发布通知。
+
+## 构建与发布记录
+
+- 修复 Web 宿主共享实例的初始化顺序，确保用途切换触发正文抓取宿主挂载。
+- 本轮修复代码的实机验证：G站《武炼巅峰》目录返回 3875 章，首章解析出 34 页，已查看第 23 页实际漫画画面。
+- 发布产物、混淆映射、更新说明与邀测回执归档目录：`artifacts/releases/1.1.59-1069001/`。
+- Release SDK 26.0.0.105 市场签名混淆构建通过，使用 `product=release`、`buildMode=release`，耗时 1 分 25.578 秒。签名 APP 内版本为 1.1.59 / 1069001，`apiReleaseType=Release`、`debug=false`，最低 API 20，目标 API 26。
+- 测试期为北京时间 2026-12-23 09:42:12 至 2026-12-30 09:42:12。简听外部体验 485 人、内测组 2 人，均绑定当前版本，平台发布通知已开启。
+- 软件包解析完成，`successStatus=0`；邀测提交返回 `ret.code=0`，已提交审核。版本 ID：`2111562757571643200`，软件包 ID：`2111564518088822272`。
+- [打开本版邀测](https://appgallery.huawei.com/apptest/join/7143277c6e0c69aa38e24ab63b2dc6c1)。
+- 流程参考：[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)。执行复用现有服务账号 CLI。
+
+---
+
 # 1.1.58 更新日志（2026-12-22）
 
 有任何疑问得可以直接进群沟通,能解决100%得问题 602330717

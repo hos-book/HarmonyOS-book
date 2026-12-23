@@ -1,6 +1,10 @@
 # 轻页书源引擎同步
 
+网页抓取宿主由根页面持有 `WebEngineGate` 实例并观察 `purpose`；`WebBookFetchRuntimeHost` 在控制器关联、网页开始和结束事件中关联抓取运行时，网页事件同时传递实际 URL，供运行时区分空白页和正文导航。`WebEngineGate.instance` 采用首次访问时创建的单例，确保 `@ObservedV2` 与 `@Trace` 完成配置后再初始化实例属性，使用途切换能够触发宿主挂载。实现沿用已读取的 [ArkUI 开发指引](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[V2 状态观察参考](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-knowledge-retriever/references/knowledges/02-state-management/v2/arkts-new-observedV2-and-trace.md)及本机 Release SDK 的 Web 生命周期声明。
+
 隐藏 Web 宿主共用 `LocalRuleWebSession` 租约。取得租约后，`WebEngineGate` 按用途挂载网页抓取、音频嗅探或书源导入宿主。任务结束后同类请求可在 30 秒内复用宿主；进入后台或收到内存压力通知时立即释放闲置宿主。同步脚本的 `withWebPurpose` 将音频用途从 `WebBookService` 经 `SourceEngineHost` 传到应用层；仅更新该适配时使用 `node scripts/sync-light-source.cjs --web-purpose`。
+
+2026-12-23，修正共享实例初始化顺序后，Release 混淆版已覆盖安装手机 62T0225B13006276。G站原生漫画源《武炼巅峰》目录返回 3875 章，首章解析出 34 页，实机已查看第 23 页的漫画画面；本次覆盖首章加载和页面显示。
 
 ## 公共书源解析包与登录校验（2026-12-14）
 

@@ -60,8 +60,14 @@ export struct WebBookFetchRuntimeHost {
           return false;
         })
         .onControllerAttached((): void => { this.attachRuntime(); })
-        .onPageBegin((): void => { WebBookFetchRuntime.get().onPageBegin(this.controller); })
-        .onPageEnd((): void => { WebBookFetchRuntime.get().onPageEnd(this.controller); })
+        .onPageBegin((event: OnPageBeginEvent): void => {
+          this.attachRuntime();
+          WebBookFetchRuntime.get().onPageBegin(this.controller, event.url);
+        })
+        .onPageEnd((event: OnPageEndEvent): void => {
+          this.attachRuntime();
+          WebBookFetchRuntime.get().onPageEnd(this.controller, event.url);
+        })
     }
   }
 }

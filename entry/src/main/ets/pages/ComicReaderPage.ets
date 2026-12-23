@@ -422,6 +422,7 @@ export struct ComicReaderPage {
       }
       if (BookSourceService.needsTextToc(book)) book = await BookSourceService.loadTextBook(book);
       await PreferenceService.applyTocOrder(book);
+      this.book = book;
       const currentBook: Book = book;
       const explicit = this.params.resourceIndex >= 0;
       let initialIndex = 0;
@@ -474,7 +475,6 @@ export struct ComicReaderPage {
       if (!this.alive) return;
       this.syncBackgroundContrast();
       this.brightnessControl.configure(this.readingBrightness);
-      this.book = book;
       SearchCache.put(book);
       this.chapters.setChapters(book.chaptersDescending ? book.chapters.slice().reverse() : book.chapters);
       await this.loadChapter(initialIndex, initialPage, false, savedFraction);
@@ -1064,14 +1064,15 @@ export struct ComicReaderPage {
     const book = this.book;
     if (!context || !book || !this.alive) return;
     const visible = this.readerVisible && this.foreground;
-    if (visible && !this.busy) this.gestureContinuation.setContent(context, book, (): ContinuationContent => {
+    const ready = visible && !this.busy && !this.failed && this.pageCount > 0;
+    if (ready) this.gestureContinuation.setContent(context, book, (): ContinuationContent => {
       const data = new ContinuationContent(book, 'comicReader');
       data.position = TextReadingPosition.of(book.id, this.chapterIndex, `${this.positionMode()}@${this.pageFraction}`,
         this.pages.getData(this.pageIndex)?.index ?? this.pageIndex, book.chapters[this.chapterIndex].title);
       data.comicMode = this.mode;
       return data;
     });
-    this.gestureContinuation.setVisible(context, visible && !this.busy && !this.failed);
+    this.gestureContinuation.setVisible(context, ready);
     this.airGestures.setEnabled(this.getUIContext(), visible, (): boolean => {
       if (!this.canTurnWithHardwareKeys() || this.chrome || this.turning || this.restoreTimer >= 0) return false;
       this.handleHardwarePageTurn(true);

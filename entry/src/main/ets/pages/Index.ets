@@ -131,6 +131,7 @@ interface WidgetRouteEvent {
 @Entry
 @ComponentV2
 struct Index {
+  private gate: WebEngineGate = WebEngineGate.instance;
   @Local hiCarState: HiCarState = HiCarService.instance.state;
   private hiCarBackHandler: (() => boolean) | undefined = undefined;
   private manualCarBackHandler: (() => boolean) | undefined = undefined;
@@ -1413,7 +1414,7 @@ struct Index {
     }
     }
     // Keep the rendering transport active when the home NavDestination is hidden.
-    if (WebEngineGate.instance.purpose === 'fetch') {
+    if (this.gate.purpose === 'fetch') {
       WebBookFetchRuntimeHost()
     }
     if (this.companionEnabled && !this.hiCarState.carWindow) {

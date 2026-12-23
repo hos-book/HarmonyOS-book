@@ -4,6 +4,8 @@
 
 小说、漫画及有声书页面向系统提供当前内容的 `.jtcontinue` 文件包，适用于在线与本地内容。在线书籍携带目录及书源定义，目标设备沿用已有书源；本地书籍携带当前书籍资源。抓取以实时阅读或播放位置为准，目标设备打开后进入对应阅读器或播放器，恢复章节、字符位置、漫画图片页与长图比例、播放时间、倍速及播放状态。本地资源在页面就绪后提前准备。
 
+漫画目录加载完成后，页面立即持有本次加载的书籍对象；接续资料在页面可见、前台、章节加载成功且已有图片页时准备，加载中与失败状态关闭接续入口。
+
 按设备 HarmonyShare 能力启用传送。API 26 智慧手势向前意图复用小说和漫画现有翻页；系统传统隔空滑动沿用页面手势。双机传送、手机实际隔空滑动及智慧手势的设备效果待实机确认。当前实现依据已读取的在线 [Share Kit 隔空传送技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/share-kit/hmos-share-kit-gestures-share/SKILL.md)与本机 Release SDK。
 
 最终 Release SDK 26.0.0.105 正式版混淆构建通过，耗时 38.300 秒；HAP 元数据为 Release、release、debug=false、最低 API 20、目标 API 26。已覆盖安装并启动到 HUAWEI Mate 80，保留应用数据。独立 ArkTS 检查服务仍返回两条 continuationTransfer 导出声明诊断，完整编译已识别该接口并成功生成产物；其余本轮 ETS 检查结果为零错误。双机与实际手势验证继续保留待确认状态。
