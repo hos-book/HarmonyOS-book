@@ -1,3 +1,17 @@
+# 1.1.60 更新日志（2026-12-23）
+
+1. 修复单行播控展开时封面短暂拉伸、保持小尺寸，以及再次点击误入播放页的问题。
+2. 完善轻页插件导入、设置和登录流程。
+3. 优化漫画长图显示和正文热门段评排版。
+
+## 构建与发布记录
+
+- 版本代码 1070001，构建号 1。Release SDK 26.0.0.105 市场签名混淆构建通过，签名包为 Release、debug=false，最低 API 20，目标 API 26。
+- 北京时间 2026-12-23 15:50:15 至 2026-12-30 15:50:15，简听外部体验 490 人、内测组 2 人，开启通知。
+- 软件包解析完成，邀测已提交审核（ret.code=0）。版本 ID：2111748559350028672，软件包 ID：2111749819679672128。
+- 本地归档：`artifacts/releases/1.1.60-1070001/`。[打开本版邀测](https://appgallery.huawei.com/apptest/join/0a8cdf89b0789f4628bb837d39cc3f00)。
+- 流程参考：[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)、[分组与提审字段](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/commands/test.md)。
+
 # 1.1.59 更新日志（2026-12-23）
 
 有任何疑问得可以直接进群沟通,能解决100%得问题 602330717
