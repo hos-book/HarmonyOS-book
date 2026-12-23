@@ -11,6 +11,17 @@
 
 版本代码为 1071001，构建号为 1。邀测与正式版共用市场签名 Release APP，邀测覆盖简听外部体验及内测组，测试期为 7 天，开启平台发布通知。
 
+## 构建与发布记录
+
+- Release SDK 26.0.0.105，使用 `product=release`、`buildMode=release` 市场签名混淆构建成功，耗时 1 分 52.504 秒。签名包版本为 1.1.61 / 1071001，`apiReleaseType=Release`、`debug=false`，最低 API 20，目标 API 26。
+- 邀测期为北京时间 2026-12-23 16:33:08 至 2026-12-30 16:33:08。简听外部体验 491 人、内测组 2 人，均绑定当前版本，平台发布通知已开启。
+- 邀测软件包解析完成、提交审核成功（ret.code=0）。版本 ID：`2111768791355524928`，软件包 ID：`2111771366742085120`。[打开本版邀测](https://appgallery.huawei.com/apptest/join/45d89053a47cdf8cbff1fd3a0f13f3c1)。
+- 正式版通过 AppGallery Connect API 提交审核成功（ret.code=0），采用全网发布及相同更新说明。版本 ID：`2111771020938469760`，软件包 ID：`2111771025803872064`。
+- 发布 APP、混淆映射、更新说明及提交回执归档于 `artifacts/releases/1.1.61-1071001/`。
+- 流程参考：[发布技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/SKILL.md)、[邀测流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/inviteTest.md)、[正式上架流程](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/scene/launch.md)、[提交审核接口](https://developer.huawei.com/consumer/cn/doc/app/agc-help-publish-api-app-submit-0000002271160585/)。
+
+---
+
 # 1.1.60 更新日志（2026-12-23）
 
 1. 修复单行播控展开时封面短暂拉伸、保持小尺寸，以及再次点击误入播放页的问题。
