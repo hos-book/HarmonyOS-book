@@ -219,9 +219,8 @@ export struct PluginManagementPage {
     }
   }
 
-  private async importNetwork(): Promise<void> {
+  private async importNetwork(address: string = this.networkAddress.trim()): Promise<void> {
     if (this.operation !== 'idle') return;
-    const address = this.networkAddress.trim();
     if (!/^https?:\/\/\S+$/i.test(address)) {
       this.toast($r('app.string.plugin_import_invalid_link'));
       return;
@@ -262,7 +261,10 @@ export struct PluginManagementPage {
     try {
       while (this.pageVisible && this.externalImports.hasPending() && !this.showBundle) {
         const request = this.externalImports.takeRequest();
-        if (request) await this.importExternalFile(request.uri, request.fileType);
+        if (request) {
+          if (request.uri.startsWith('https://')) await this.importNetwork(request.uri);
+          else await this.importExternalFile(request.uri, request.fileType);
+        }
       }
     } finally { this.externalImports.finish(); }
   }

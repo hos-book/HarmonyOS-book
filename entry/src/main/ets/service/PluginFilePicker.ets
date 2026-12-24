@@ -115,7 +115,7 @@ export class PluginFilePicker {
   static async identify(uri: string, items?: PluginImportItem[], fileType: string = ''): Promise<PluginPackage | null | undefined> {
     const ext = FileOpenRouting.extension(uri, fileType);
     if (ext === '.jtmodel') return new PluginPackage(PluginRegistry.resolve(COLOR_PLUGIN), uri);
-    if (ext === '.jtplugin' && await PluginFilePicker.legacyDocument(uri)) {
+    if ((ext === '.jtplugin' || ext === '.download') && await PluginFilePicker.legacyDocument(uri)) {
       const raw = await PluginFilePicker.readPlugin(uri);
       const header: PluginManifest = JSON.parse(raw);
       if (header.format === 3) return PluginFilePicker.openPack(uri, header);
@@ -126,14 +126,19 @@ export class PluginFilePicker {
     }
     const archive = await EpubArchive.open(uri);
     try {
-      if (ext === '.qyplugin') {
-        const path = PluginFilePicker.qingyeManifestPath(archive);
-        const raw = await PluginFilePicker.readText(archive, path);
-        const normalized: PluginManifest = JSON.parse(transformText(raw, 15));
-        const title = $r('app.string.jtp_title');
-        return new PluginPackage(new PluginDefinition(normalized.id, 'open', title, title), uri, [raw]);
-      }
+      if (ext === '.qyplugin') return await PluginFilePicker.readQingyePack(uri, archive);
       if (ext === '.jtplugin') return await PluginFilePicker.fromManifest(uri, archive);
+      if (ext === '.download') {
+        const path = PluginFilePicker.qingyeManifestCandidate(archive);
+        if (path) {
+          const raw = await PluginFilePicker.readText(archive, path);
+          const header: Record<string, Object> = JSON.parse(raw);
+          if (header['format'] === 'qyplugin') return PluginFilePicker.qingyePack(uri, raw);
+          if (path === 'manifest.json' && (header['format'] === 2 || header['format'] === 3)) {
+            return await PluginFilePicker.fromManifest(uri, archive);
+          }
+        }
+      }
       if (archive.has('model-pack.json')) return new PluginPackage(PluginRegistry.resolve(SUBTITLE_PLUGIN), uri);
       if (MATCHA_MODEL_IDS.some((id: string): boolean => archive.has(`${id}/tts.json`))) {
         return new PluginPackage(PluginRegistry.resolve(MATCHA_PLUGIN), uri);
@@ -147,11 +152,27 @@ export class PluginFilePicker {
     } finally { await archive.close(); }
   }
 
-  static qingyeManifestPath(archive: EpubArchive): string {
+  private static async readQingyePack(uri: string, archive: EpubArchive): Promise<PluginPackage> {
+    const raw = await PluginFilePicker.readText(archive, PluginFilePicker.qingyeManifestPath(archive));
+    return PluginFilePicker.qingyePack(uri, raw);
+  }
+
+  private static qingyePack(uri: string, raw: string): PluginPackage {
+    const normalized: PluginManifest = JSON.parse(transformText(raw, 15));
+    const title = $r('app.string.jtp_title');
+    return new PluginPackage(new PluginDefinition(normalized.id, 'open', title, title), uri, [raw]);
+  }
+
+  private static qingyeManifestCandidate(archive: EpubArchive): string {
     if (archive.has('manifest.json')) return 'manifest.json';
     const paths = archive.paths().filter((path: string): boolean => /^[^/]+\/manifest\.json$/.test(path));
-    if (paths.length !== 1) throw new Error('plugin_package');
-    return paths[0];
+    return paths.length === 1 ? paths[0] : '';
+  }
+
+  static qingyeManifestPath(archive: EpubArchive): string {
+    const path = PluginFilePicker.qingyeManifestCandidate(archive);
+    if (!path) throw new Error('plugin_package');
+    return path;
   }
 
   static async selected(pack: PluginPackage): Promise<PluginImportItem> {

@@ -11,9 +11,13 @@ import { QingyeWebLogin } from '../service/QingyeWebLogin';
 import { QingyeSourceHost } from '../service/QingyeSourceHost';
 import { QingyeAudioHost } from '../service/QingyeAudioHost';
 import { QingyeAmbientHost } from '../service/QingyeAmbientHost';
+import { RuleSourceImportQueue } from '../service/rulesource/RuleSourceImportQueue';
 import { EpubArchive } from '../service/text/EpubArchive';
 import { AppColor, AppFont, AppTheme } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
+
+const KUNKUN_PLUGIN_ID: string = 'io.community.kunkunrun.library';
+const KUNKUN_DOWNLOAD_URL: RegExp = /^https:\/\/kunkunrun\.132316\.xyz\/d\/[A-Za-z0-9_-]+$/;
 
 class QingyePanelBridge {
   private dispatch: (ticket: number, name: string, raw: string) => void = () => {};
@@ -116,7 +120,26 @@ export struct QingyePanelPage {
     return `(()=>{let serial=0;const pending=new Map();const hooks={back:[],refresh:[],action:[],message:[],audioState:[],ambientState:[]};
  window.__qyReply=(id,value,error)=>{const p=pending.get(id);if(!p)return;pending.delete(id);error?p.reject(Error(error)):p.resolve(JSON.parse(value));};
  window.__qyEvent=(key,arg)=>{for(const f of hooks[key]||[])f(arg);};
- const rpc=(name,...args)=>{if((name==='source.openRoute'||name==='plugin.openRoute')&&navigator.userActivation?.isActive!==true)return Promise.resolve(false);return new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});qyHost.request(id,name,JSON.stringify(args));});};
+ const send=(name,args)=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});qyHost.request(id,name,JSON.stringify(args));});
+ const kunkun=${this.pack?.id === KUNKUN_PLUGIN_ID};
+ const downloadUrl=new RegExp(${JSON.stringify(KUNKUN_DOWNLOAD_URL.source)});
+ let install;
+ const rpc=(name,...args)=>{
+   if((name==='source.openRoute'||name==='plugin.openRoute')&&navigator.userActivation?.isActive!==true)return Promise.resolve(false);
+   if(kunkun&&name==='plugin.openRoute'&&args[0]==='PluginManager'){
+     const request={url:''}; install=request;
+     // 坤坤跑路站 1.6.1 在同一次点击中先请求打开插件中心，再传下载链接。
+     return Promise.resolve().then(()=>{
+       if(install===request)install=undefined;
+       return send(name,[args[0],args[1],request.url]);
+     });
+   }
+   if(install&&name==='ui.copyText'&&downloadUrl.test(args[0])){
+     install.url=args[0];
+     return Promise.resolve(true);
+   }
+   return send(name,args);
+ };
  const ns=(prefix,methods)=>Object.fromEntries(methods.split(' ').map(k=>[k,(...a)=>rpc(prefix+'.'+k,...a)]));
  const on=(key,f)=>{hooks[key].push(f);return()=>{hooks[key]=hooks[key].filter(x=>x!==f)}};
  const proxy=(u,h)=>u&&u.startsWith(${JSON.stringify(this.origin)})?u:${JSON.stringify(this.origin)}+'__proxy_image?url='+encodeURIComponent(u||'')+'&headers='+encodeURIComponent(JSON.stringify(h||{}));
@@ -154,7 +177,13 @@ export struct QingyePanelPage {
     }
     if (name === 'plugin.openRoute') {
       if (String(args[0]) !== 'PluginManager') return 'false';
-      this.navStack.pushPathByName('pluginManagement', null);
+      const address = String(args[2] ?? '');
+      if (this.pack?.id === KUNKUN_PLUGIN_ID && this.pack.qy && KUNKUN_DOWNLOAD_URL.test(address)) {
+        QingyeRuntime.allowNetwork(this.pack.qy, address);
+        RuleSourceImportQueue.plugins.open(this.navStack, address);
+      } else {
+        this.navStack.pushPathByName('pluginManagement', null);
+      }
       return 'true';
     }
     if (name === 'ui.copyText') {

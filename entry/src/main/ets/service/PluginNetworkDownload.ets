@@ -8,7 +8,7 @@ export class PluginNetworkDownload {
   static fileName(address: string): string {
     const path = address.split(/[?#]/)[0].toLowerCase();
     const suffix = ['.jtplugin', '.qyplugin', '.jtmodel', '.zip'].find((ext: string): boolean => path.endsWith(ext));
-    return `plugin_network_${Date.now()}${suffix ?? '.zip'}`;
+    return `plugin_network_${Date.now()}${suffix ?? '.download'}`;
   }
 
   cancel(): void {
