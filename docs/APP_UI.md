@@ -1,5 +1,9 @@
 # 简听当前交互说明
 
+## 简听原生插件（2026-12-24）
+
+在插件中心导入并开启自制插件。首页右上角「榜单」显示已启用的榜单，选择后在首页内展示，返回键回到之前的首页。书架右上角「书架视图」列出已启用的样式，切换后记住选择。阅读器保留段尾气泡和章末讨论，章末展示插件精选热评，评论面板可切换热评与全部。参见[开发手册与示例](plugins/README.md)。
+
 ## 主题试用（2026-12-24）
 
 会员主题详情对所有账号展示等高并排的「免费试用 5 分钟」与「应用套装」按钮，前者采用浅主题色，后者沿用主题主色与 VIP 标识；默认套装展示应用按钮。开始试用后收起预览弹层，整套外观实时切换，主题列表顶部显示试用套装及分钟秒数，试用卡片标记「试用中」。5 分钟结束自动恢复此前保存的外观，后台时间计入试用时间；每款主题支持重复试用。正式应用沿用会员权益校验，并结束当前试用。
@@ -8,21 +12,11 @@
 
 验证：五个相关 ArkTS 文件静态检查完成，零错误；主题组件与两个外观模型零诊断。Debug 与 Release 增量构建成功，正式版覆盖安装后依据实机布局树确认墨山主题详情双按钮等宽等高、文字完整；冬日绒绒试用倒计时正常更新。到期自动恢复待实际体验。
 
-## 插件管理与轻页插件（2026-12-23）
+## 插件管理（2026-12-24）
 
 右上角导入菜单提供「本地导入」和「网络导入」。网络导入通过居中弹框粘贴 HTTP 或 HTTPS 插件包下载链接，由 `PluginNetworkDownload` 使用系统文件下载能力写入应用缓存，页面展示下载量、总量和取消按钮。下载完成后沿用 `PluginFilePicker` 与 `PluginManager`，ZIP 合集展示现有插件勾选清单；单包沿用原安装流程。导入结束、取消下载或关闭勾选清单时清理下载文件。页面离开时结束当前网络下载。
 
-轻页 `.qyplugin` 支持网络导入；坤坤站的无扩展名下载链接按包内清单识别格式。在简听内的坤坤跑路站插件点「去安装」，插件中心直接下载并导入选中的插件。
-
-插件管理页在导入、启停、删除完成后同步条目、分组、开关及编辑入口，开放插件详情删除时同步管理页。右上角编辑支持多选删除，完成后结束本次编辑；轻页插件开关和详情跳转独立响应。轻页 JavaScript 和 HTML 插件详情展示功能面板、原生设置及快捷动作，阅读场景提供插件菜单动作和段评互动入口。页面交互和插件实际运行效果待实机确认。
-
-声明发现内容源的开放插件在启用后进入首页切源菜单，例如「喜听 · 有声」。选中后沿用简听原生分类、排行榜书单、详情和播放器；插件启停与删除同步首页内容源和列表，底部导航保持原有布局。
-
-首页状态刷新沿用 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md) 的状态管理方式，编译修复参考 [ArkTS 语法检查技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkts/hmos-arkts-syntax-checker/SKILL.md)。
-
-实现参考已读取的在线 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[状态管理技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-statemgt-migration/SKILL.md)及[插件开发指南](https://github.com/wip3l/qingye-plugin-reader/blob/main/docs/plugin-development.md)。
-
-Release SDK 26.0.0.105 正式版混淆构建通过，耗时 2 分 12.904 秒。
+插件管理页在导入、启停、删除完成后同步条目、分组与开关。点击开放插件可查看各项功能，右上角编辑支持多选删除。榜单和书架视图按当前启用的简听插件展示，书源管理独立维护公共解析包支持的书源。
 
 ## 隔空抓取续读与翻页（2026-12-22）
 

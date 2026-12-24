@@ -2,20 +2,9 @@
 
 书源格式、字段、表达式和选择器统一参考[公共书源规则开发文档](https://github.com/wip3l/harmony-book-source-engine/blob/main/docs/book-source-development.md)，与轻页共用同一份规范。本文件仅记录简听的宿主接入和限制，不维护第二套规则语法。公共规范已合并到 main。固定引擎提交和同步步骤见[引擎同步](LIGHT_SOURCE_SYNC.md)。
 
-## 轻页插件包
+## 书源与插件的分工
 
-插件管理支持导入万象轻页 `.qyplugin` 压缩包，依据[插件开发指南](https://github.com/wip3l/qingye-plugin-reader/blob/main/docs/plugin-development.md)接入 JavaScript 与 HTML 运行时。
-
-系统文件打开入口注册 `.qyplugin`，在 QQ 或文件管理器选择简听打开时，冷启动与运行中均沿用插件管理导入流程，保留原始授权 URI，支持文件后缀及 UTD/MIME 类型识别。
-
-- Rust 解析清单与设置字段，JavaScript 模块由 `LocalRuleQuickJsRuntime` 有界运行，HTML 面板通过包内资源与 `qingye.*` 宿主接口执行。
-- 插件详情展示清单设置、快捷动作和独立面板；私有 KV、配置与密钥分别保存，密钥使用 Asset Store Kit。
-- `contentSources` 对接已导入书源的搜索、发现、详情、章节目录及正文入口。安装时注册其内容源，应用启动时加载已安装插件并同步内容源状态。启用插件时开放搜索及声明的发现能力，停用时关闭搜索和发现，删除时清理关联定义。具备发现能力的启用插件参与首页切源，使用原生分类、书单、详情及阅听页面。
-- 正文处理、段评互动气泡、阅读菜单动作及阅读生命周期事件接入阅读器。面板支持当前章节内容更新。
-- 前台面板可调用书源搜索及详情跳转，使用受控网页登录窗口获取指定 Cookie 和网页存储字段。网络请求复用应用 HTTP 管道与 HTTPS 域名白名单。
-- HTML 面板支持 `qingye.source.openRoute("BookSource")`、`qingye.plugin.openRoute("PluginManager")` 和 `qingye.ui.copyText(text)`，分别依据 `source.manage`、`plugin.manage`、`clipboard.write` 清单权限打开简听书源管理、插件管理及复制文本；管理页跳转由用户手势发起。
-- 远程音频主播放接入现有音频引擎、系统播控及播放队列；伴音托管使用独立轨道和应用后台音频任务。
-- 当前阶段覆盖上述入口。Python、纯声明式运行时及其余扩展点留待后续；本地音频资源、完整书源发现面板 API、注解写入、后台事件细节和真实插件专项联调仍待完善。
+简听使用公共书源解析包处理搜索、发现、详情、目录及正文。[简听书源接入插件](plugins/10-book-source.md)可生成书源定义，由用户确认导入后，在书源管理中独立启停和维护。
 
 ## 支持的定义
 

@@ -52,4 +52,4 @@
 | 读取网络数据、处理用户输入、保存设置 | [JavaScript SDK](05-sdk.md) · [能力与授权](06-permissions.md) |
 | 为同一本书同时提供三种评论 | [完整组合示例](16-comments.md) · [联合采集与绑定](15-reading-comments.md) |
 | 接入其他内容 | [书源](10-book-source.md) · [音乐](11-music.md) · [视频](12-video.md) |
-| 了解简听原生插件与轻页的关系 | [兼容范围](13-compatibility.md) · [运行架构](01-architecture.md) |
+| 区分插件包与公共书源规则 | [格式与导入入口](13-compatibility.md) · [运行架构](01-architecture.md) |
