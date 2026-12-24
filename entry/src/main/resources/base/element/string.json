@@ -529,11 +529,31 @@
     },
     {
       "name": "theme_bundle_hint",
-      "value": "默认主题免费，其他主题套装沿用会员权益。主题制作器统一编辑配色、页面与播放器背景、底部 Tab、功能图标、默认书封和材质；支持浅深预览及整套导入导出。应用后整套切换，阅读器继续使用独立设置。"
+      "value": "默认主题免费，其他主题套装可免费试用 5 分钟，正式应用享会员权益。主题制作器统一编辑配色、页面与播放器背景、底部 Tab、功能图标、默认书封和材质；支持浅深预览及整套导入导出。应用后整套切换，阅读器继续使用独立设置。"
     },
     {
       "name": "theme_bundle_apply",
       "value": "应用套装"
+    },
+    {
+      "name": "theme_trial_action",
+      "value": "免费试用 5 分钟"
+    },
+    {
+      "name": "theme_trial_active",
+      "value": "试用中"
+    },
+    {
+      "name": "theme_trial_remaining",
+      "value": "剩余 %s"
+    },
+    {
+      "name": "theme_trial_started",
+      "value": "已开启 5 分钟主题试用"
+    },
+    {
+      "name": "theme_trial_restore_hint",
+      "value": "试用结束后自动恢复原主题"
     },
     {
       "name": "theme_bundle_applied",

@@ -265,7 +265,10 @@ export class QingyeRuntime {
     if (name === 'sleep') { await new Promise<void>(resolve => setTimeout(resolve, Math.min(Number(args[0]), 2000))); return 'null'; }
     if (name === 'reader.getBookContext') QingyeRuntime.require(manifest, 'bookshelf.read');
     if (name === 'reader.invalidateContent') QingyeRuntime.require(manifest, 'reader.content');
-    if (name.startsWith('source.') && name !== 'source.invalidate' && name !== 'source.openSearch') QingyeRuntime.require(manifest, 'source.read');
+    if (name === 'source.openRoute') QingyeRuntime.require(manifest, 'source.manage');
+    else if (name.startsWith('source.') && name !== 'source.invalidate' && name !== 'source.openSearch') QingyeRuntime.require(manifest, 'source.read');
+    if (name === 'plugin.openRoute') QingyeRuntime.require(manifest, 'plugin.manage');
+    if (name === 'ui.copyText') QingyeRuntime.require(manifest, 'clipboard.write');
     if (extension) return extension(name, args);
     throw new Error('plugin_method: ' + name);
   }

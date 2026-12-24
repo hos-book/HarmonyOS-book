@@ -34,7 +34,6 @@ import { AVSessionCallbacks, AVSessionService } from '../AVSessionService';
 import { BackgroundTaskService } from '../BackgroundTaskService';
 import { PlaybackCoordinator } from '../PlaybackCoordinator';
 import { AuthService } from '../AuthService';
-import { ReadingPluginService } from '../ReadingPluginService';
 import { PreferenceService } from '../PreferenceService';
 import { TextChapterPreloader } from './TextChapterPreloader';
 import { DataService } from '../DataService';
@@ -46,6 +45,13 @@ import { SpeechSegment, SpeechTextSegmenter } from './SpeechTextSegmenter';
 import { RoleSpeechService } from './RoleSpeechService';
 import { RoleAiService } from './RoleAiService';
 import { TextReadingSettingsService } from './TextReadingSettingsService';
+
+export class SpeechChapterPreview {
+  chapterIndex: number = 0;
+  rawOffset: number = 0;
+  displayOffset: number = 0;
+  content: string = '';
+}
 
 /** 提前识别下一整章，按播放顺序准备音频并在换章时接续。 */
 class NextChapterSpeech {
@@ -203,7 +209,6 @@ export class TextToSpeechService {
 
   /** 从既有播放记录恢复书籍归属，发声由播放操作启动。 */
   restoreSelection(book: Book, chapterIndex: number, offset: number, restoreSaved: boolean = true): void {
-    if (!ReadingPluginService.instance.speech.active) return;
     const saved = restoreSaved ? this.savedPosition(book) : null;
     if (saved !== null) {
       const index = book.chapters.findIndex((chapter): boolean =>
@@ -762,7 +767,6 @@ export class TextToSpeechService {
   }
 
   async start(book: Book, chapterIndex: number, offset: number, restore: boolean = false): Promise<void> {
-    if (!ReadingPluginService.instance.speech.active) return;
     const context = this.context;
     if (!AuthService.instance.isLoggedIn || context === null || book.contentType !== 'text' || book.chapters.length === 0) return;
     BackgroundTaskService.resumeAfterUserAction();
@@ -872,7 +876,6 @@ export class TextToSpeechService {
   }
 
   private async resumePlayback(checkCloud: boolean, fromFocus: boolean): Promise<void> {
-    if (!ReadingPluginService.instance.speech.active) return;
     const context = this.context;
     if (!AuthService.instance.isLoggedIn || this.state.playing || this.state.loading || this.book === null || context === null) return;
     const resumeBook = this.book;
@@ -1237,6 +1240,35 @@ export class TextToSpeechService {
     } catch (error) {
       if (this.valid(ticket)) this.fail(error instanceof Error ? error : new Error(String(error)), true);
     }
+  }
+
+  async loadChapterPreview(context: common.UIAbilityContext, book: Book): Promise<SpeechChapterPreview> {
+    const preview = new SpeechChapterPreview();
+    if (this.book?.id === book.id) {
+      preview.chapterIndex = this.state.chapterIndex;
+      preview.rawOffset = this.currentRawOffset();
+    } else {
+      const saved = this.savedPosition(book);
+      const savedIndex = saved === null ? -1 : book.chapters.findIndex((chapter): boolean =>
+        (chapter.originSourceValue || chapter.source.value) === saved.chapterUrl);
+      if (saved !== null && savedIndex >= 0) {
+        preview.chapterIndex = savedIndex;
+        preview.rawOffset = saved.charOffset;
+      } else {
+        const position = await TextReadingProgressService.get(context, book.id);
+        if (position !== null) {
+          const index = book.chapters.findIndex((chapter): boolean => chapter.title === position.chapterTitle);
+          preview.chapterIndex = Math.max(0, Math.min(index >= 0 ? index : position.resourceIndex,
+            book.chapters.length - 1));
+          preview.rawOffset = position.charOffset;
+        }
+      }
+    }
+    const raw = await this.fetchChapter(book, preview.chapterIndex);
+    const document = await ReaderToolsService.render(context, book.id, raw);
+    preview.content = document.content;
+    preview.displayOffset = document.toDisplay(preview.rawOffset);
+    return preview;
   }
 
   private async fetchChapter(book: Book, index: number): Promise<string> {

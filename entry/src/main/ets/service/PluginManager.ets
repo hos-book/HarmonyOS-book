@@ -239,11 +239,7 @@ export class PluginManager {
     const changingRoles = plugin.id === ROLE_SPEECH_PLUGIN && plugin.active !== (active === true);
     if (active === undefined) await this.reading.remove(plugin);
     else await this.reading.setActive(plugin, active);
-    if (plugin === this.reading.speech && !plugin.active) {
-      RoleSpeechService.getInstance().cancel();
-      const speech = TextToSpeechService.getInstance();
-      if (speech.state.selected || speech.state.active) speech.stop(false, true);
-    } else if (changingRoles) {
+    if (changingRoles) {
       RoleSpeechService.getInstance().cancel();
       const speech = TextToSpeechService.getInstance();
       if (speech.state.active) await speech.refreshRoleSpeech(speech.state.playing || speech.state.loading);

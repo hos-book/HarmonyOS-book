@@ -15,6 +15,7 @@ import { ShengqiaoPluginService } from '../service/text/ShengqiaoPluginService';
 import { SHENGQIAO_PROVIDER, ShengqiaoState } from '../model/ShengqiaoPlugin';
 import { VoicePreviewService, VoicePreviewState } from '../service/text/VoicePreviewService';
 import { AppColor, AppFont, AppTheme } from '../theme/Theme';
+import { AppLocale } from '../utils/AppLocale';
 import { WindowUtils } from '../utils/WindowUtils';
 
 @ComponentV2
@@ -188,6 +189,18 @@ export struct VoiceManagementPage {
 
   private toast(message: ResourceStr): void {
     this.getUIContext().getPromptAction().showToast({ message });
+  }
+
+  private showVoiceHelp(): void {
+    const lines: string[] = [];
+    if (this.visibleConfigs.length === 0) {
+      lines.push(AppLocale.text($r('app.string.tts_voice_empty')));
+    }
+    lines.push(AppLocale.text($r('app.string.tts_custom_enabled_hint')));
+    this.getUIContext().showAlertDialog({
+      title: $r('app.string.tts_custom_title'), message: lines.join('\n\n'),
+      confirm: { value: $r('app.string.common_ok'), action: (): void => {} }
+    });
   }
 
   private openImport(mode: string): void {
@@ -435,7 +448,14 @@ export struct VoiceManagementPage {
           Stack({ alignContent: Alignment.BottomEnd }) {
             List({ space: 6 }) {
               ListItem() {
-                Text($r('app.string.tts_custom_title')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).padding({ top: 2, bottom: 2 })
+                Row({ space: 4 }) {
+                  Text($r('app.string.tts_custom_title')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary)
+                  Button({ type: ButtonType.Circle }) {
+                    SymbolGlyph($r('sys.symbol.exclamationmark_circle')).fontSize(18).fontColor([AppTheme.TextSecondary])
+                  }.width(32).height(32).backgroundColor(Color.Transparent)
+                    .accessibilityText($r('app.string.tts_voice_management_hint'))
+                    .onClick((): void => { this.showVoiceHelp(); })
+                }.width('100%')
               }
               ListItem() {
                 Column({ space: 8 }) {
@@ -460,16 +480,10 @@ export struct VoiceManagementPage {
                   }.width('100%')
                 }.padding(10).width('100%').backgroundColor(SecondaryPageTheme.surface()).borderRadius(14)
               }
-              if (this.visibleConfigs.length === 0) {
-                ListItem() { Text($r('app.string.tts_voice_empty')).fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary).padding(20) }
-              }
               LazyForEach(this.source, (config: CustomTtsConfig) => {
                 ListItem() { this.customRow(config) }
               }, (config: CustomTtsConfig): string => `${config.id}:${config.enabled}`)
                 .onMove(this.busy ? undefined : this.moveHandler)
-              ListItem() {
-                Text($r('app.string.tts_custom_enabled_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
-              }
               ListItem() {
                 Row() {
                   Text($r('app.string.tts_system_voice')).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).layoutWeight(1)

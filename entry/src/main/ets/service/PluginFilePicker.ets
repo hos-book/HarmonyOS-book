@@ -7,6 +7,8 @@ import { FileOpenRouting } from '../utils/FileOpenRouting';
 import { PluginDefinition, PluginGroup, PluginManifest, PluginRegistry, MATCHA_PLUGIN, COLOR_PLUGIN, SUBTITLE_PLUGIN } from './PluginRegistry';
 import { transformText } from 'libhsda_core.so';
 
+const LEGACY_EBOOK_SPEECH_PLUGIN: string = 'ebook-speech';
+
 export class PluginPackage {
   readonly entry: PluginDefinition;
   readonly uri: string;
@@ -32,8 +34,11 @@ export class PluginImportItem {
     this.pack = pack;
   }
 
-  async importWith(cacheDir: string, install: (pack: PluginPackage) => Promise<void>): Promise<void> {
-    if (this.pack) return install(this.pack);
+  async importWith(cacheDir: string, install: (pack: PluginPackage) => Promise<void>): Promise<boolean> {
+    if (this.pack) {
+      await install(this.pack);
+      return true;
+    }
     const suffix = this.path.substring(this.path.lastIndexOf('.')).toLowerCase();
     const target = `${cacheDir}/plugin_import_${Date.now()}${suffix}`;
     const output = await fileIo.open(target, fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY);
@@ -45,8 +50,10 @@ export class PluginImportItem {
       } finally { await fileIo.close(output); }
       const uri = fileUri.getUriFromPath(target);
       const pack = await PluginFilePicker.identify(uri);
+      if (pack === null) return false;
       if (!pack) throw new Error('plugin_package');
       await install(pack);
+      return true;
     } finally { await fileIo.unlink(target); }
   }
 }
@@ -81,12 +88,13 @@ export class PluginFilePicker {
     return new PluginPackage(new PluginDefinition(manifest.id, 'open', title, title), uri, [JSON.stringify(manifest)]);
   }
 
-  private static async fromManifest(uri: string, archive: EpubArchive): Promise<PluginPackage> {
+  private static async fromManifest(uri: string, archive: EpubArchive): Promise<PluginPackage | null> {
     const manifest: PluginManifest = JSON.parse(await PluginFilePicker.readText(archive, 'manifest.json'));
     if (manifest.format === 3) {
       manifest.script = await PluginFilePicker.readText(archive, 'main.js');
       return PluginFilePicker.openPack(uri, manifest);
     }
+    if (manifest.format === 2 && manifest.id === LEGACY_EBOOK_SPEECH_PLUGIN) return null;
     const entry = PluginRegistry.resolve(manifest.id);
     if (manifest.format !== 2 || entry.id !== manifest.id) throw new Error('plugin_package');
     // 模型与音色直接复用包内原始目录，交给对应的业务服务读取。
@@ -104,13 +112,14 @@ export class PluginFilePicker {
     return new PluginPackage(entry, uri, documents);
   }
 
-  static async identify(uri: string, items?: PluginImportItem[], fileType: string = ''): Promise<PluginPackage | undefined> {
+  static async identify(uri: string, items?: PluginImportItem[], fileType: string = ''): Promise<PluginPackage | null | undefined> {
     const ext = FileOpenRouting.extension(uri, fileType);
     if (ext === '.jtmodel') return new PluginPackage(PluginRegistry.resolve(COLOR_PLUGIN), uri);
     if (ext === '.jtplugin' && await PluginFilePicker.legacyDocument(uri)) {
       const raw = await PluginFilePicker.readPlugin(uri);
       const header: PluginManifest = JSON.parse(raw);
       if (header.format === 3) return PluginFilePicker.openPack(uri, header);
+      if (header.format === 1 && header.id === LEGACY_EBOOK_SPEECH_PLUGIN) return null;
       const entry = PluginRegistry.resolve(header.id);
       if (entry.archiveResource) throw new Error('plugin_package');
       return new PluginPackage(entry, uri, [raw]);

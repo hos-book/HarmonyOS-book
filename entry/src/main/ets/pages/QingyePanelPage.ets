@@ -2,6 +2,7 @@ import { webview } from '@kit.ArkWeb';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { url } from '@kit.ArkTS';
 import { sendableContextManager } from '@kit.AbilityKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 import { QingyePanelRoute } from '../model/QingyePlugin';
 import { AppAppearance } from '../model/AppAppearance';
 import { OpenPack, OpenPluginService } from '../service/OpenPluginService';
@@ -115,16 +116,16 @@ export struct QingyePanelPage {
     return `(()=>{let serial=0;const pending=new Map();const hooks={back:[],refresh:[],action:[],message:[],audioState:[],ambientState:[]};
  window.__qyReply=(id,value,error)=>{const p=pending.get(id);if(!p)return;pending.delete(id);error?p.reject(Error(error)):p.resolve(JSON.parse(value));};
  window.__qyEvent=(key,arg)=>{for(const f of hooks[key]||[])f(arg);};
- const rpc=(name,...args)=>new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});qyHost.request(id,name,JSON.stringify(args));});
+ const rpc=(name,...args)=>{if((name==='source.openRoute'||name==='plugin.openRoute')&&navigator.userActivation?.isActive!==true)return Promise.resolve(false);return new Promise((resolve,reject)=>{const id=++serial;pending.set(id,{resolve,reject});qyHost.request(id,name,JSON.stringify(args));});};
  const ns=(prefix,methods)=>Object.fromEntries(methods.split(' ').map(k=>[k,(...a)=>rpc(prefix+'.'+k,...a)]));
  const on=(key,f)=>{hooks[key].push(f);return()=>{hooks[key]=hooks[key].filter(x=>x!==f)}};
  const proxy=(u,h)=>u&&u.startsWith(${JSON.stringify(this.origin)})?u:${JSON.stringify(this.origin)}+'__proxy_image?url='+encodeURIComponent(u||'')+'&headers='+encodeURIComponent(JSON.stringify(h||{}));
  window.qingye={initData:${this.initial || '{}'},callPlugin:(name,p={})=>rpc('callPlugin',name,p),invoke:(name,...a)=>rpc(name,...a),close:()=>rpc('close'),onMessage:f=>on('message',f),
  env:ns('env','info'),config:ns('config','get set'),kv:ns('kv','get set delete deletePrefix keys usage getMany setMany deleteMany'),secrets:ns('secrets','get set delete'),
  http:{get:(url,o={})=>rpc('http.request',{...o,url,method:'GET'}),post:(url,body,o={})=>rpc('http.request',{...o,url,body,method:'POST'}),request:o=>rpc('http.request',o),batch:(r,o)=>rpc('http.batch',r,o)},
- source:ns('source','list search exploreMenus explore openBook openSearch invalidate'),reader:ns('reader','getBookContext getAnnotations addAnnotation deleteAnnotation invalidateContent'),
+ source:ns('source','list search exploreMenus explore openBook openSearch invalidate openRoute'),plugin:ns('plugin','openRoute'),reader:ns('reader','getBookContext getAnnotations addAnnotation deleteAnnotation invalidateContent'),
  audio:{player:{...ns('audio.player','play pause resume toggle stop seek seekBy next previous jumpTo setQueue setSpeed setTimer getState'),onStateChange:f=>on('audioState',f)},ambient:{...ns('audio.ambient','play setVolume setMasterVolume pause resume stop setFollowPrimary setTimer getState'),onStateChange:f=>on('ambientState',f)}},
- ui:{...ns('ui','toast openPanel setNavigation loginWeb verifyWeb'),setTitle:title=>rpc('ui.setNavigation',{title}),onBack:f=>on('back',f),onRefresh:f=>on('refresh',f),onAction:f=>on('action',f),proxyImageUrl:proxy,proxyImageUrls:(a,h)=>a.map(u=>proxy(u,h))}};
+ ui:{...ns('ui','toast openPanel setNavigation loginWeb verifyWeb copyText'),setTitle:title=>rpc('ui.setNavigation',{title}),onBack:f=>on('back',f),onRefresh:f=>on('refresh',f),onAction:f=>on('action',f),proxyImageUrl:proxy,proxyImageUrls:(a,h)=>a.map(u=>proxy(u,h))}};
  window.__QINGYE_INIT__=window.qingye.initData;
  const applyTheme=()=>{for(const [k,v] of Object.entries(${JSON.stringify(theme)}))document.documentElement.style.setProperty('--qy-'+k,v)};
  if(document.documentElement)applyTheme();else document.addEventListener('DOMContentLoaded',applyTheme,{once:true});})();`;
@@ -146,6 +147,20 @@ export struct QingyePanelPage {
   }
 
   private async extension(name: string, args: Object[]): Promise<string> {
+    if (name === 'source.openRoute') {
+      if (String(args[0]) !== 'BookSource') return 'false';
+      this.navStack.pushPathByName('ruleSources', null);
+      return 'true';
+    }
+    if (name === 'plugin.openRoute') {
+      if (String(args[0]) !== 'PluginManager') return 'false';
+      this.navStack.pushPathByName('pluginManagement', null);
+      return 'true';
+    }
+    if (name === 'ui.copyText') {
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, String(args[0])));
+      return 'true';
+    }
     if (this.pack && name.startsWith('audio.player.')) return QingyeAudioHost.invoke(this.pack, name, args);
     if (this.pack && name.startsWith('audio.ambient.')) {
       const context = sendableContextManager.convertToUIAbilityContext(sendableContextManager.convertFromContext(this.getUIContext().getHostContext()!));

@@ -47,7 +47,7 @@ export struct OpenPluginDetailPage {
   private link(label: Resource, capability: string, action: string): void {
     Row() {
       Text(label).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).layoutWeight(1)
-      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary]).width(28)
+      SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([AppTheme.TextTertiary]).width(28)
     }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
       .enabled(this.pack?.active === true).opacity(this.pack?.active ? 1 : 0.4)
       .onClick((): void => this.open(capability, action))
@@ -68,7 +68,7 @@ export struct OpenPluginDetailPage {
                 ForEach(this.pack.qy.panels, (panel: QingyePanel) => {
                   Row() {
                     Text(panel.title).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).layoutWeight(1)
-                    SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary]).width(28)
+                    SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([AppTheme.TextTertiary]).width(28)
                   }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
                     .enabled(this.pack?.active === true).onClick((): void => this.openQingye(panel))
                 }, (panel: QingyePanel): string => panel.kind + ':' + panel.id)

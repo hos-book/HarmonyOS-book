@@ -34,6 +34,21 @@ export struct ThemeBundleComponent {
     return this.appearance.themeBundleId === bundle.id;
   }
 
+  private isTrial(bundle: AppThemeBundle): boolean {
+    return this.appearance.trialThemeId === bundle.id;
+  }
+
+  private canTrial(bundle: AppThemeBundle): boolean {
+    return MembershipState.featureEnabled && bundle.id !== ThemeBundles.DefaultId;
+  }
+
+  private trialBundle(bundle: AppThemeBundle): void {
+    this.appearance.startThemeTrial(bundle.id, bundle.accent,
+      bundle.custom ? this.appearance.savedMaterial : bundle.materialStyle);
+    this.showPreview = false;
+    this.showResult($r('app.string.theme_trial_started'));
+  }
+
   private isCustomized(): boolean {
     const bundle: AppThemeBundle = ThemeBundles.resolve(this.appearance.themeBundleId);
     return this.appearance.accent !== bundle.accent;
@@ -72,8 +87,10 @@ export struct ThemeBundleComponent {
     if (this.applying) return;
     this.applying = true;
     try {
-      if (this.isCurrent(bundle)) {
+      if (this.appearance.savedThemeBundleId === bundle.id) {
         await PreferenceService.applyThemeBundle(ThemeBundles.DefaultId);
+      } else if (this.isTrial(bundle)) {
+        this.appearance.endThemeTrial();
       }
       await ThemePackageService.remove(bundle.id);
       this.showPreview = false;
@@ -178,7 +195,8 @@ export struct ThemeBundleComponent {
         }.width('100%').height(112).borderRadius(AppRadius.Sm).clip(true)
         Text(bundle.name).fontSize(AppFont.Caption).fontWeight(FontWeight.Medium)
           .fontColor(AppTheme.TextPrimary).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        Text(this.isCurrent(bundle) ? $r('app.string.theme_bundle_applied') :
+        Text(this.isTrial(bundle) ? $r('app.string.theme_trial_active') :
+          this.isCurrent(bundle) ? $r('app.string.theme_bundle_applied') :
           $r('app.string.theme_bundle_preview_label')).fontSize(10)
           .fontColor(this.isCurrent(bundle) ? AppColor.Brand : AppTheme.TextSecondary)
       }.width('100%').padding(6)
@@ -216,25 +234,37 @@ export struct ThemeBundleComponent {
         if (this.isCurrent(bundle)) {
           Row({ space: 4 }) {
             SymbolGlyph($r('sys.symbol.checkmark_circle')).fontSize(14).fontColor([AppColor.Brand])
-            Text($r('app.string.theme_bundle_applied')).fontSize(AppFont.Caption).fontColor(AppColor.Brand)
+            Text(this.isTrial(bundle) ? $r('app.string.theme_trial_active') : $r('app.string.theme_bundle_applied'))
+              .fontSize(AppFont.Caption).fontColor(AppColor.Brand)
           }
         }
       }.width('100%')
-      Button({ type: ButtonType.Normal }) {
-        Row({ space: AppSpace.Xs }) {
-          if (MembershipState.featureEnabled && bundle.id !== ThemeBundles.DefaultId) { VipFeatureBadge() }
-          if (this.applying && this.applyingId === bundle.id) {
-            InfinityLoadingIndicator({ indicatorSize: 18 })
-          }
-          Text(this.applying && this.applyingId === bundle.id ? $r('app.string.theme_bundle_applying') :
-            $r('app.string.theme_bundle_apply'))
-            .fontSize(AppFont.Body).fontWeight(FontWeight.Medium)
-            .fontColor(bundle.visual.colors.onBrand)
-        }.justifyContent(FlexAlign.Center)
-      }.width('100%').height(44).borderRadius(AppRadius.Sm)
-      .backgroundColor(bundle.visual.colors.brand)
-      .enabled(!this.applying)
-      .onClick(() => this.applyBundle(bundle.id))
+      Row({ space: AppSpace.Sm }) {
+        if (this.canTrial(bundle)) {
+          Button({ type: ButtonType.Normal }) {
+            Text(this.isTrial(bundle) ? $r('app.string.theme_trial_remaining', this.appearance.trialTimeText) :
+              $r('app.string.theme_trial_action'))
+              .fontSize(AppFont.Body).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
+              .maxLines(1).minFontSize(11).maxFontSize(AppFont.Body)
+          }.layoutWeight(1).height(44).borderRadius(AppRadius.Sm).backgroundColor(AppColor.BrandSoft)
+            .enabled(!this.applying && !this.isTrial(bundle)).onClick((): void => this.trialBundle(bundle))
+        }
+        Button({ type: ButtonType.Normal }) {
+          Row({ space: AppSpace.Xs }) {
+            if (MembershipState.featureEnabled && bundle.id !== ThemeBundles.DefaultId) { VipFeatureBadge() }
+            if (this.applying && this.applyingId === bundle.id) {
+              InfinityLoadingIndicator({ indicatorSize: 18 })
+            }
+            Text(this.applying && this.applyingId === bundle.id ? $r('app.string.theme_bundle_applying') :
+              $r('app.string.theme_bundle_apply'))
+              .fontSize(AppFont.Body).fontWeight(FontWeight.Medium)
+              .fontColor(bundle.visual.colors.onBrand).maxLines(1).minFontSize(11).maxFontSize(AppFont.Body)
+          }.justifyContent(FlexAlign.Center)
+        }.layoutWeight(1).height(44).borderRadius(AppRadius.Sm)
+          .backgroundColor(bundle.visual.colors.brand)
+          .enabled(!this.applying)
+          .onClick(() => this.applyBundle(bundle.id))
+      }.width('100%')
       Row({ space: AppSpace.Xs }) {
         Button($r('app.string.theme_editor_export'), { type: ButtonType.Normal })
           .layoutWeight(1).height(40).borderRadius(AppRadius.Sm).fontSize(AppFont.Body)
@@ -266,6 +296,18 @@ export struct ThemeBundleComponent {
           .fontColor(AppTheme.TextPrimary)
         SettingsHintButton({ title: $r('app.string.theme_bundle_title'), message: $r('app.string.theme_bundle_hint') })
       }.width('100%')
+      if (this.appearance.trialThemeId.length > 0) {
+        Row({ space: AppSpace.Sm }) {
+          SymbolGlyph($r('sys.symbol.clock')).fontSize(18).fontColor([AppColor.Brand])
+          Column({ space: 3 }) {
+            Text(ThemeBundles.resolve(this.appearance.trialThemeId).name)
+              .fontSize(AppFont.Body).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
+              .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            Text($r('app.string.theme_trial_restore_hint')).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          Text(this.appearance.trialTimeText).fontSize(20).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
+        }.width('100%').padding(12).backgroundColor(AppColor.BrandSoft).borderRadius(AppRadius.Md)
+      }
       GridRow({ columns: 3, gutter: { x: 10, y: 12 } }) {
         ForEach(this.options, (bundle: AppThemeBundle) => {
           GridCol() {

@@ -159,7 +159,6 @@ class ReaderOnlineTextTurnPreview {
 @ComponentV2
 export struct ReaderPage {
   @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
-  @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local rolesPlugin: ReadingPlugin = ReadingPluginService.instance.roles;
   @Param navStack: NavPathStack = new NavPathStack();
   @Param companionActive: boolean = false;
@@ -1025,7 +1024,7 @@ export struct ReaderPage {
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text')) })
         .onClick((): void => this.openExcerpts()).id('reader-excerpts')
       if (this.isOnlineTextBook()) {
-        if (this.speechPlugin.active && this.rolesPlugin.active) {
+        if (this.rolesPlugin.active) {
           MenuItem({ content: $r('app.string.role_cast_title'),
             symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.person')) })
             .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
@@ -3268,7 +3267,7 @@ export struct ReaderPage {
 
   private readerFloatingStyle(): HdsTabsFloatingStyle | undefined {
     if (!PlatformCompat.floatingTabs) return undefined;
-    const width = Math.max(1, this.readerControlWidthVp() - (this.speechPlugin.active && this.isOnlineTextBook() ? 48 + 8 : 0));
+    const width = Math.max(1, this.readerControlWidthVp() - (this.isOnlineTextBook() ? 48 + 8 : 0));
     return {
       barWidth: { smallWidth: width, mediumWidth: width, largeWidth: width },
       barSideMargin: 0,
@@ -3301,7 +3300,7 @@ export struct ReaderPage {
           .onTabBarClick((index: number): void => this.handleReaderTabClick(index))
           .onContentWillChange((): boolean => false)
         }.layoutWeight(1).height(READER_BAR_HEIGHT).attributeModifier(new ReaderControlClip())
-        if (this.speechPlugin.active && this.isOnlineTextBook()) {
+        if (this.isOnlineTextBook()) {
           ReaderSpeechFloating({ playing: this.speechState.playing && this.speechState.bookId === this.bookId,
             onOpen: (): void => { this.openSpeechPlayer(); } })
         }
@@ -4587,7 +4586,7 @@ export struct ReaderPage {
       autoPageAvailable: this.autoPageAvailable(),
       onAutoPageInterval: (seconds: number): void => this.setAutoPageInterval(seconds),
       onAutoPageToggle: (): void => this.toggleAutoPage(),
-      supportsSpeech: this.speechPlugin.active && this.isOnlineTextBook(),
+      supportsSpeech: this.isOnlineTextBook(),
       onSpeechSettings: (): void => { this.openSpeechSheet(); },
       fontPanel: this.fontPanel, fontWeight: this.previewFontWeight || this.fontWeight,
       fonts: this.importedFonts, fontPath: this.fontPath,

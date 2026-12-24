@@ -127,21 +127,28 @@ export struct PluginManagementPage {
       const uris = await PluginFilePicker.pick(ui, expected, part);
       const items: PluginImportItem[] = [];
       const packs: PluginPackage[] = [];
+      let skipped = 0;
       for (const uri of uris) {
         const pack = await PluginFilePicker.identify(uri, expected ? undefined : items);
-        if (pack) {
+        if (pack === null) {
+          skipped++;
+        } else if (pack) {
           if (expected && pack.entry.id !== expected.id) throw new Error('plugin_id');
           packs.push(pack);
         }
       }
       if (items.length > 0) {
+        if (skipped > 0) this.toast($r('app.string.plugin_narration_builtin'));
         for (const pack of packs) items.push(await PluginFilePicker.selected(pack));
         this.items = items;
         this.selected = items.slice();
         this.showBundle = true;
       } else if (packs.length > 0) {
         await this.manager.install(ui, packs, part);
-        this.toast($r('app.string.comic_plugin_imported'));
+        this.toast(skipped > 0 ? $r('app.string.bundle_result_skipped', packs.length, 0, skipped) :
+          $r('app.string.comic_plugin_imported'));
+      } else if (skipped > 0) {
+        this.toast($r('app.string.plugin_narration_builtin'));
       }
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
@@ -275,7 +282,9 @@ export struct PluginManagementPage {
     const items: PluginImportItem[] = [];
     const pack = await PluginFilePicker.identify(uri, items, fileType);
     if (network && !this.pageVisible) return;
-    if (items.length) {
+    if (pack === null) {
+      this.toast($r('app.string.plugin_narration_builtin'));
+    } else if (items.length) {
       this.items = items;
       this.selected = items.slice();
       this.showBundle = true;
@@ -291,14 +300,18 @@ export struct PluginManagementPage {
     this.showBundle = false;
     const ui = this.ability();
     let failed = 0;
+    let skipped = 0;
     try {
       for (const item of this.selected) {
         this.current++;
         try {
-          await item.importWith(ui.cacheDir, (pack: PluginPackage): Promise<void> => this.manager.install(ui, [pack]));
+          const imported = await item.importWith(ui.cacheDir, (pack: PluginPackage): Promise<void> => this.manager.install(ui, [pack]));
+          if (!imported) skipped++;
         } catch (_error) { failed++; }
       }
-      this.toast($r('app.string.bundle_result', this.selected.length - failed, failed));
+      const imported = this.selected.length - failed - skipped;
+      this.toast(skipped > 0 ? $r('app.string.bundle_result_skipped', imported, failed, skipped) :
+        $r('app.string.bundle_result', imported, failed));
     } finally {
       this.refreshList();
       this.current = 0;
@@ -539,7 +552,7 @@ export struct PluginManagementPage {
                             }
                           })
                         Button({ type: ButtonType.Normal }) {
-                          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary])
+                          SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([AppTheme.TextTertiary])
                         }.width(28).height(40).padding(0).backgroundColor(Color.Transparent)
                           .accessibilityText(this.openById.get(id)?.name ?? '')
                           .onClick((): void => { this.navStack.pushPathByName('openPluginDetail', id); })

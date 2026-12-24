@@ -32,7 +32,7 @@ export class AppThemeSelection {
 
   constructor(themeBundleId: string = 'default', accentColor: string = '',
     materialStyle: number = AppAppearance.systemMaterial) {
-    this.schemaVersion = AppAppearance.current.useLegacyThemeOverrides ? 1 : 2;
+    this.schemaVersion = AppAppearance.current.savedLegacyThemeOverrides ? 1 : 2;
     this.themeBundleId = themeBundleId;
     this.accentColor = accentColor;
     this.materialStyle = materialStyle;

@@ -16,7 +16,10 @@ export class AppAppearance {
   }
 
   /** 2 强、3 均衡、4 弱、6 跟随系统；兼容旧超薄/超厚偏好。 */
-  @Trace material: number = AppAppearance.systemMaterial;
+  @Trace savedMaterial: number = AppAppearance.systemMaterial;
+
+  get material(): number { return this.trialThemeId.length > 0 ? this.trialMaterial : this.savedMaterial; }
+  set material(value: number) { this.savedMaterial = value; }
 
   /** 设备能力由材质入口处理，不将低算力设备强行提升到均衡档。 */
   get effectiveMaterial(): number {
@@ -26,17 +29,60 @@ export class AppAppearance {
   @Trace inkMode: boolean = false;
   @Trace darkMode: boolean = false;
   @Trace themeRevision: number = 0;
-  @Trace useLegacyThemeOverrides: boolean = true;
+  @Trace savedLegacyThemeOverrides: boolean = true;
+  get useLegacyThemeOverrides(): boolean { return this.trialThemeId.length === 0 && this.savedLegacyThemeOverrides; }
+  set useLegacyThemeOverrides(value: boolean) { this.savedLegacyThemeOverrides = value; }
   /** 空字符串表示使用默认玫瑰红。 */
-  @Trace accent: string = '';
+  @Trace savedAccent: string = '';
+  get accent(): string { return this.trialThemeId.length > 0 ? this.trialAccent : this.savedAccent; }
+  set accent(value: string) { this.savedAccent = value; }
   /** 当前套装；继续与阅读纸张和桌面应用图标独立保存。 */
   @Trace private selectedThemeBundleId: string = 'default';
+  @Trace trialThemeId: string = '';
+  @Trace trialSeconds: number = 0;
+  @Trace private trialAccent: string = '';
+  @Trace private trialMaterial: number = AppAppearance.systemMaterial;
+  private trialDeadline: number = 0;
+  private trialTimer: number = -1;
 
-  get themeBundleId(): string {
+  get savedThemeBundleId(): string {
     return MembershipState.current.canDisplaySavedTheme ? this.selectedThemeBundleId : 'default';
   }
 
+  get themeBundleId(): string {
+    return this.trialThemeId.length > 0 ? this.trialThemeId : this.savedThemeBundleId;
+  }
+
   set themeBundleId(value: string) { this.selectedThemeBundleId = value; }
+
+  get trialTimeText(): string {
+    return Math.floor(this.trialSeconds / 60).toString().padStart(2, '0') + ':' +
+      (this.trialSeconds % 60).toString().padStart(2, '0');
+  }
+
+  startThemeTrial(id: string, accent: string, material: number): void {
+    this.endThemeTrial();
+    this.trialAccent = accent;
+    this.trialMaterial = material;
+    this.trialDeadline = Date.now() + 5 * 60 * 1000;
+    this.trialSeconds = 300;
+    this.trialThemeId = id;
+    this.trialTimer = setInterval((): void => this.refreshThemeTrial(), 1000);
+  }
+
+  refreshThemeTrial(): void {
+    if (this.trialThemeId.length === 0) return;
+    const remaining: number = Math.ceil((this.trialDeadline - Date.now()) / 1000);
+    if (remaining <= 0) this.endThemeTrial();
+    else this.trialSeconds = remaining;
+  }
+
+  endThemeTrial(): void {
+    if (this.trialTimer !== -1) clearInterval(this.trialTimer);
+    this.trialTimer = -1;
+    this.trialThemeId = '';
+    this.trialSeconds = 0;
+  }
 
   static normalizeMaterial(value: number): number {
     if (value === AppAppearance.systemMaterial) return AppAppearance.systemMaterial;

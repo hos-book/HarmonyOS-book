@@ -50,7 +50,7 @@ import { ChapterDataSource } from '../utils/ChapterDataSource';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { PlayerDragState, PlayerDragTransition } from '../utils/PlayerDragTransition';
 import { OneShotTransitionIds } from '../utils/OneShotTransition';
-import { TextToSpeechService } from '../service/text/TextToSpeechService';
+import { SpeechChapterPreview, TextToSpeechService } from '../service/text/TextToSpeechService';
 import { AuthService } from '../service/AuthService';
 import { TextToSpeechState, SpeechVoice } from '../model/TextToSpeechState';
 import { ChapterCacheIndicator } from '../components/ChapterCacheIndicator';
@@ -199,6 +199,7 @@ export struct PlayerPage {
   private speechScroller: Scroller = new Scroller();
   @Local speechParagraphs: string[] = [];
   @Local speechParagraphIndex: number = 0;
+  @Local speechChapterPreview: SpeechChapterPreview | null = null;
   private speechParagraphOffsets: number[] = [];
   private speechChapterKey: string = '';
   private speechListReady: boolean = false;
@@ -292,7 +293,7 @@ export struct PlayerPage {
   @Local highQualityCover: boolean = false;
   @Local audioSubtitlesEnabled: boolean = false;
   @Local showLyrics: boolean = false;
-  @Local speechTextVisible: boolean = false;
+  @Local speechTextVisible: boolean = true;
   @Local membership: MembershipState = MembershipState.current;
   @Local savingSubtitleMode: boolean = false;
 
@@ -703,6 +704,7 @@ export struct PlayerPage {
       this.book = b;
       this.chapterDataSource.setChapters(PreferenceService.orderedChapters(b));
       this.loadSourceName(b);
+      this.loadSpeechPreview(this.context, b);
       return;
     }
     this.sourceUnavailable = await BookSourcePromptService.needsSwitch(b);
@@ -788,6 +790,25 @@ export struct PlayerPage {
     return this.book !== null && this.speechState.bookId === this.book.id;
   }
 
+  private hasSpeechChapterContent(): boolean {
+    return this.speechMatchesBook() && this.speechState.contentLength > 0;
+  }
+
+  private async loadSpeechPreview(context: common.UIAbilityContext, book: Book): Promise<void> {
+    this.syncSpeechParagraphs();
+    if (this.hasSpeechChapterContent() || book.chapters.length === 0) return;
+    try {
+      const preview = await TextToSpeechService.getInstance().loadChapterPreview(context, book);
+      if (this.isLeaving) return;
+      this.speechChapterPreview = preview;
+      this.syncSpeechParagraphs();
+    } catch (_error) {
+      if (!this.isLeaving && !this.playbackLoading() && !this.hasSpeechChapterContent()) {
+        this.showToast($r('app.string.tts_content_error'));
+      }
+    }
+  }
+
   private playbackLoading(): boolean {
     if (this.preparingPlayback) return true;
     return this.isSpeechBook() ? this.speechMatchesBook() && this.speechState.loading :
@@ -805,7 +826,8 @@ export struct PlayerPage {
 
   private playbackChapter(): Chapter | null {
     if (!this.isSpeechBook()) return this.audioMatchesBook() ? this.playerState.currentChapter : null;
-    return this.speechMatchesBook() ? this.book?.chapters[this.speechState.chapterIndex] ?? null : null;
+    const index = this.speechMatchesBook() ? this.speechState.chapterIndex : this.speechChapterPreview?.chapterIndex;
+    return index === undefined ? null : this.book?.chapters[index] ?? null;
   }
 
   private setPlaybackSpeed(speed: number): void {
@@ -1216,7 +1238,8 @@ export struct PlayerPage {
         if (this.speechState.playing || this.speechState.loading) speech.pause();
         else if (await this.requestSpeechLogin()) await speech.resume();
       } else if (this.book !== null && await this.requestSpeechLogin()) {
-        await speech.start(this.book, 0, 0, true);
+        await speech.start(this.book, this.speechChapterPreview?.chapterIndex ?? 0,
+          this.speechChapterPreview?.rawOffset ?? 0, true);
       }
       return;
     }
@@ -2322,11 +2345,17 @@ export struct PlayerPage {
   @Monitor('speechState.bookId', 'speechState.chapterIndex', 'speechState.charOffset',
     'speechState.playbackOffset', 'speechState.contentLength')
   private syncSpeechParagraphs(): void {
-    if (!this.speechMatchesBook()) return;
-    const key = `${this.speechState.bookId}:${this.speechState.chapterIndex}:${this.speechState.contentLength}`;
+    if (!this.isSpeechBook()) return;
+    const live = this.hasSpeechChapterContent();
+    const preview = this.speechChapterPreview;
+    const index = this.speechMatchesBook() ? this.speechState.chapterIndex : preview?.chapterIndex;
+    const key = live ? `${this.bookId}:${index}:${this.speechState.contentLength}` :
+      `${this.bookId}:${index}:preview:${index === preview?.chapterIndex ? preview?.content.length ?? 0 : 0}`;
     const chapterChanged = key !== this.speechChapterKey;
     if (chapterChanged) {
-      const content = LocalTextImage.speechContent(TextToSpeechService.getInstance().currentChapterContent());
+      const raw = live ? TextToSpeechService.getInstance().currentChapterContent() :
+        index === preview?.chapterIndex ? preview?.content ?? '' : '';
+      const content = LocalTextImage.speechContent(raw);
       const paragraphs: string[] = [];
       const offsets: number[] = [];
       let offset = 0;
@@ -2340,15 +2369,20 @@ export struct PlayerPage {
       this.speechParagraphOffsets = offsets;
       this.speechParagraphs = paragraphs;
     }
-    let index = 0;
+    const playbackOffset = this.speechDisplayOffset();
+    let paragraphIndex = 0;
     for (let next = 0; next < this.speechParagraphOffsets.length; next++) {
-      if (this.speechParagraphOffsets[next] > this.speechState.playbackOffset) break;
-      index = next;
+      if (this.speechParagraphOffsets[next] > playbackOffset) break;
+      paragraphIndex = next;
     }
-    if (chapterChanged || this.speechParagraphIndex !== index) {
-      this.speechParagraphIndex = index;
+    if (chapterChanged || this.speechParagraphIndex !== paragraphIndex) {
+      this.speechParagraphIndex = paragraphIndex;
     }
     this.positionSpeechParagraph(!chapterChanged);
+  }
+
+  private speechDisplayOffset(): number {
+    return this.hasSpeechChapterContent() ? this.speechState.playbackOffset : this.speechChapterPreview?.displayOffset ?? 0;
   }
 
   private speechTextController(index: number): TextController {
@@ -2396,7 +2430,7 @@ export struct PlayerPage {
     this.getUIContext().postFrameCallback(new PlayerLayoutReadyFrame((): void => {
       if (generation !== this.speechPositionGeneration) return;
       this.speechPositionQueued = false;
-      if (this.isLeaving || !this.speechListReady || this.speechManualBrowsing || !this.speechMatchesBook()) return;
+      if (this.isLeaving || !this.speechListReady || this.speechManualBrowsing) return;
       try {
         const index = this.speechParagraphIndex;
         const item = this.speechScroller.getItemRect(index);
@@ -2410,7 +2444,7 @@ export struct PlayerPage {
         }
         const text = this.speechParagraphs[index];
         let offset = Math.max(0, Math.min(text.length - 1,
-          this.speechState.playbackOffset - this.speechParagraphOffsets[index]));
+          this.speechDisplayOffset() - this.speechParagraphOffsets[index]));
         const code = text.charCodeAt(offset);
         if (offset > 0 && code >= 0xDC00 && code <= 0xDFFF) offset--;
         const end = offset + (text.charCodeAt(offset) >= 0xD800 && text.charCodeAt(offset) <= 0xDBFF ? 2 : 1);

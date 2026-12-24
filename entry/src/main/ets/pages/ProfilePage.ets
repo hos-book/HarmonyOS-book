@@ -4,6 +4,7 @@ import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator
 import { MedalService } from '../service/MedalService';
 import { HdsCompat } from '../utils/HdsCompat';
 import { AppColor, AppRadius, AppSpace, AppFont, AppTheme, AppTitleBar } from '../theme/Theme';
+import { CoverTheme } from '../theme/CoverTheme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeAvatarArtwork } from '../components/ThemeSceneArtwork';
 import { WinterArtwork } from '../components/WinterArtwork';
@@ -41,7 +42,7 @@ class ProfileItem {
 
 const MEDAL_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.medal'), $r('app.string.achievement_title'),
   'achievements', Color.Transparent);
-const THEME_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.star_fill'), $r('app.string.membership_title'),
+const THEME_ITEM: ProfileItem = new ProfileItem($r('sys.symbol.book'), $r('app.string.membership_title'),
   'membership', Color.Transparent);
 const TRANSFER_ITEMS: ProfileItem[] = [
   new ProfileItem($r('sys.symbol.doc_text_badge_arrow_up'), $r('app.string.profile_local_import'), 'import', '#34C759'),
@@ -340,7 +341,7 @@ export struct ProfilePage {
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)
-        .padding({ left: AppSpace.Sm, right: ROW_INDENT, top: 20, bottom: 20 })
+        .padding({ left: AppSpace.Sm, right: ROW_INDENT, top: 14, bottom: 14 })
         if (this.auth.logging || this.auth.restoring) {
           InfinityLoadingIndicator({ indicatorSize: 24 })
             .margin({ right: ROW_INDENT })
@@ -362,7 +363,7 @@ export struct ProfilePage {
         Button($r('app.string.membership_subscription_title'))
           .height(32).fontSize(13).padding({ left: 14, right: 14 }).flexShrink(0).backgroundColor('#D5B887').fontColor('#55432C')
           .fontWeight(FontWeight.Medium).onClick((): void => { this.showMembership = true; })
-        }.width('100%').padding({ left: 20, right: 20, top: 14, bottom: 14 })
+        }.width('100%').padding({ left: 20, right: 20, top: 10, bottom: 10 })
       }
     }.width('100%')
     // 自选背景仅降低底色不透明度，前景内容与跟随主题时的卡片外观独立保留。
@@ -447,7 +448,11 @@ export struct ProfilePage {
     Row({ space: 4 }) {
       Text(item.label).fontSize(this.compact ? 14 : 15).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
         .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (item.id === 'achievements' && this.auth.isLoggedIn && this.medalService.ready &&
+      if (item.id === 'membership') {
+        Image(CoverTheme.placeholder(this.appearance.themeBundleId))
+          .width(this.compact ? 31 : 36).height(this.compact ? 41 : 48)
+          .objectFit(ImageFit.Contain).borderRadius(2).rotate({ angle: 8 }).accessibilityLevel('no')
+      } else if (item.id === 'achievements' && this.auth.isLoggedIn && this.medalService.ready &&
         this.medalService.accountId === this.auth.openID && this.medalService.selectedMedalId !== '') {
         Image(this.medalService.selected()?.badge)
           .width(this.compact ? 42 : 52).height(this.compact ? 42 : 52).objectFit(ImageFit.Contain)
@@ -455,7 +460,7 @@ export struct ProfilePage {
       } else {
         Stack() {
           SymbolGlyph(item.icon)
-            .fontSize(item.id === 'membership' ? (this.compact ? '28vp' : '32vp') : (this.compact ? '36vp' : '42vp'))
+            .fontSize(this.compact ? '36vp' : '42vp')
             .fontColor([this.featureIconColor(ink)]).accessibilityLevel('no')
         }.width(this.compact ? 36 : 42).height(this.compact ? 36 : 42)
       }

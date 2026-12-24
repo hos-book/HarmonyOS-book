@@ -525,11 +525,31 @@
     },
     {
       "name": "theme_bundle_hint",
-      "value": "The default theme is free, and other theme packages continue to use membership benefits. The theme maker uniformly edits color matching, page and player backgrounds, bottom tabs, function icons, default book covers and materials; it supports light and dark previews and a complete set of import and export. After applying the full set of switches, the reader continues to use the independent settings."
+      "value": "The default theme is free. Other themes offer a free five-minute trial and full application with membership. The theme maker edits colors, page and player backgrounds, bottom tabs, function icons, default book covers and materials, with light and dark previews and package import and export. Reader settings remain independent."
     },
     {
       "name": "theme_bundle_apply",
-      "value": "Application suite"
+      "value": "Apply theme"
+    },
+    {
+      "name": "theme_trial_action",
+      "value": "Try for 5 min"
+    },
+    {
+      "name": "theme_trial_active",
+      "value": "Trial active"
+    },
+    {
+      "name": "theme_trial_remaining",
+      "value": "%s left"
+    },
+    {
+      "name": "theme_trial_started",
+      "value": "Five-minute theme trial started"
+    },
+    {
+      "name": "theme_trial_restore_hint",
+      "value": "Your previous theme returns when the trial ends"
     },
     {
       "name": "theme_bundle_applied",

@@ -1512,14 +1512,14 @@ export class PreferenceService {
 
   static async setMaterialStyle(value: number): Promise<void> {
     return PreferenceService.enqueueAppearanceSave((): AppThemeSelection =>
-      new AppThemeSelection(AppAppearance.current.themeBundleId, AppAppearance.current.accent,
+      new AppThemeSelection(AppAppearance.current.savedThemeBundleId, AppAppearance.current.savedAccent,
         AppAppearance.normalizeMaterial(value)));
   }
 
   static async setAccentColor(value: string): Promise<void> {
     return PreferenceService.enqueueAppearanceSave((): AppThemeSelection =>
-      new AppThemeSelection(AppAppearance.current.themeBundleId, AppAppearance.normalizeAccent(value),
-        AppAppearance.current.material));
+      new AppThemeSelection(AppAppearance.current.savedThemeBundleId, AppAppearance.normalizeAccent(value),
+        AppAppearance.current.savedMaterial));
   }
 
   static async applyThemeBundle(id: string): Promise<void> {
@@ -1527,16 +1527,17 @@ export class PreferenceService {
     await PreferenceService.enqueueAppearanceSave((): AppThemeSelection => {
       const bundle = ThemeBundles.resolve(id);
       const selection = new AppThemeSelection(bundle.id, bundle.accent,
-        bundle.custom ? AppAppearance.current.material : bundle.materialStyle);
+        bundle.custom ? AppAppearance.current.savedMaterial : bundle.materialStyle);
       selection.schemaVersion = 2;
       return selection;
     }, id !== ThemeBundles.DefaultId);
+    AppAppearance.current.endThemeTrial();
   }
 
   static async resetThemeBundleOverrides(): Promise<void> {
     return PreferenceService.enqueueAppearanceSave((): AppThemeSelection => {
-      const bundle = ThemeBundles.resolve(AppAppearance.current.themeBundleId);
-      return new AppThemeSelection(bundle.id, bundle.accent, AppAppearance.current.material);
+      const bundle = ThemeBundles.resolve(AppAppearance.current.savedThemeBundleId);
+      return new AppThemeSelection(bundle.id, bundle.accent, AppAppearance.current.savedMaterial);
     });
   }
 
@@ -2415,10 +2416,10 @@ export class PreferenceService {
     snapshot.lastPlayed = lastPlayed && typeof lastPlayed.bookId === 'string' &&
       !lastPlayed.bookId.startsWith('import_') ? lastPlayed : null;
     snapshot.colorMode = await PreferenceService.getColorMode();
-    snapshot.materialStyle = AppAppearance.current.material;
-    snapshot.accentColor = AppAppearance.current.accent;
-    snapshot.themeSelection = new AppThemeSelection(AppAppearance.current.themeBundleId,
-      AppAppearance.current.accent, AppAppearance.current.material);
+    snapshot.materialStyle = AppAppearance.current.savedMaterial;
+    snapshot.accentColor = AppAppearance.current.savedAccent;
+    snapshot.themeSelection = new AppThemeSelection(AppAppearance.current.savedThemeBundleId,
+      AppAppearance.current.savedAccent, AppAppearance.current.savedMaterial);
     snapshot.defaultTab = await PreferenceService.getDefaultTab();
     snapshot.autoPlayOnLaunch = await PreferenceService.getAutoPlayOnLaunch();
     snapshot.audioInterruptMode = await PreferenceService.getAudioInterruptMode();

@@ -128,7 +128,7 @@ export struct ModelManagementRow {
         } else {
           Button({ type: ButtonType.Normal }) {
             SymbolGlyph(this.inline ? (this.expanded ? $r('sys.symbol.chevron_up') : $r('sys.symbol.chevron_down')) :
-              $r('sys.symbol.chevron_right')).fontSize(14).fontColor([AppTheme.TextTertiary])
+              $r('sys.symbol.chevron_right')).fontSize(this.inline ? 14 : 20).fontColor([AppTheme.TextTertiary])
           }.width(28).height(40).padding(0).backgroundColor(Color.Transparent)
             .accessibilityText(this.label).onClick((): void => this.open())
         }

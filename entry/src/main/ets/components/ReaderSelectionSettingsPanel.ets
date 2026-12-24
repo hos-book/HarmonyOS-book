@@ -11,7 +11,6 @@ import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSou
 
 @ComponentV2
 export struct ReaderSelectionSettingsPanel {
-  @Local speechPlugin: ReadingPlugin = ReadingPluginService.instance.speech;
   @Local jianjianPlugin: ReadingPlugin = ReadingPluginService.instance.jianjian;
   @Local order: string[] = ReaderSelectionSettings.order(GeneralSettings.current.selectionMenuOrder);
   @Local hidden: string[] = ReaderSelectionSettings.hidden(GeneralSettings.current.selectionMenuHidden);
@@ -77,8 +76,7 @@ export struct ReaderSelectionSettingsPanel {
                 }).id('selection-enabled-' + key)
             }.width('100%').height(48)
             }.id('selection-row-' + key).borderRadius(8)
-              .visibility((key === 'summarize' && !this.jianjianPlugin.active) ||
-                (key === 'listen' && !this.speechPlugin.active) ? Visibility.None : Visibility.Visible)
+              .visibility(key === 'summarize' && !this.jianjianPlugin.active ? Visibility.None : Visibility.Visible)
           }, (key: string): string => key)
             .onMove(this.saving ? undefined : this.moveHandler)
           ListItem() {

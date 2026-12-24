@@ -1,6 +1,5 @@
 export const SOURCE_RANKINGS_PLUGIN: string = 'source-rankings';
 export const JIANJIAN_PLUGIN: string = 'jianjian';
-export const EBOOK_SPEECH_PLUGIN: string = 'ebook-speech';
 export const ROLE_SPEECH_PLUGIN: string = 'role-speech';
 
 export class JianjianPromptSet {

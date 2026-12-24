@@ -1107,12 +1107,12 @@ napi_value MobiMetadata(napi_env env, napi_callback_info info) {
 napi_value MobiRecordSpans(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 3);
+        auto lengths = ReaderArray<uint32_t>(env, args[1], napi_uint32_array);
+        auto flags = Uint(env, args[2]);
         auto data = Typed(env, args[0], napi_uint8_array);
-        auto lengths = Typed(env, args[1], napi_uint32_array);
         return PackedOffsets(env, hsda_mobi_record_spans(
             static_cast<const uint8_t *>(data.data), data.length,
-            static_cast<const uint32_t *>(lengths.data), lengths.length,
-            Uint(env, args[2])));
+            lengths.data(), lengths.size(), flags));
     });
 }
 
@@ -1169,10 +1169,10 @@ napi_value MobiFilePositions(napi_env env, napi_callback_info info) {
     return Call(env, [&]() {
         auto args = Args(env, info, 3);
         auto html = Text(env, args[0]);
-        auto positions = Typed(env, args[1], napi_float64_array);
+        auto positions = ReaderArray<double>(env, args[1], napi_float64_array);
         return PackedOffsets(env, hsda_mobi_file_positions(
             reinterpret_cast<const uint16_t *>(html.data()), html.size(),
-            static_cast<const double *>(positions.data), positions.length,
+            positions.data(), positions.size(),
             Boolean(env, args[2])));
     });
 }

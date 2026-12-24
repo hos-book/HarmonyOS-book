@@ -1,4 +1,4 @@
-import { EBOOK_SPEECH_PLUGIN, JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
+import { JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
 import { RANKING_PLUGIN } from './ranking/RankingPlugin';
 import { SOURCE_RANKINGS_PLUGIN } from '../model/ReadingPlugin';
 
@@ -61,14 +61,12 @@ export class PluginRegistry {
         $r('app.string.reading_plugin_assistant_hint'))
     ]),
     new PluginGroup('audio', $r('app.string.model_group_audio'), [
-      new PluginDefinition(EBOOK_SPEECH_PLUGIN, 'reading', $r('app.string.reading_plugin_speech'),
-        $r('app.string.reading_plugin_speech_hint')),
       new PluginDefinition(ROLE_SPEECH_PLUGIN, 'reading', $r('app.string.role_speech_title'),
-        $r('app.string.reading_plugin_roles_hint'), EBOOK_SPEECH_PLUGIN),
+        $r('app.string.reading_plugin_roles_hint')),
       new PluginDefinition(MATCHA_PLUGIN, 'voices', $r('app.string.matcha_title'),
-        $r('app.string.matcha_description'), EBOOK_SPEECH_PLUGIN),
+        $r('app.string.matcha_description')),
       new PluginDefinition(BRIDGE_PLUGIN, 'bridge', $r('app.string.shengqiao_title'),
-        $r('app.string.shengqiao_description'), EBOOK_SPEECH_PLUGIN),
+        $r('app.string.shengqiao_description')),
       new PluginDefinition(SUBTITLE_PLUGIN, 'model', $r('app.string.model_pack_subtitle'),
         $r('app.string.model_pack_subtitle_hint'))
     ]),

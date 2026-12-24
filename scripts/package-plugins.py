@@ -9,7 +9,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'plugins'
 OUTPUT = ROOT / 'output/plugin-packages/v2'
-NARRATION = 'ebook-speech'
 
 
 def package(name, plugin_id, group, sources, dependency='', version='1'):
@@ -46,10 +45,9 @@ def main():
     OUTPUT.mkdir(parents=True, exist_ok=True)
     packages = [
         package('简简', 'jianjian', 'reading', ['简简.jtplugin']),
-        package('电子书朗读', NARRATION, 'audio', ['电子书朗读.jtplugin']),
-        package('多角色朗读', 'role-speech', 'audio', ['多角色朗读.jtplugin'], NARRATION),
-        package('情感音色', 'matcha', 'audio', ['情感音色-八合一.zip'], NARRATION),
-        package('声桥', 'shengqiao', 'audio', ['坤坤-声桥.jtplugin'], NARRATION),
+        package('多角色朗读', 'role-speech', 'audio', ['多角色朗读.jtplugin']),
+        package('情感音色', 'matcha', 'audio', ['情感音色-八合一.zip']),
+        package('声桥', 'shengqiao', 'audio', ['坤坤-声桥.jtplugin']),
         package('智能字幕', 'audio-subtitle-v1', 'audio', ['AI字幕.zip']),
         package('漫画去水印', 'comic-cleanup', 'comics', ['漫画去水印.jtplugin', '包子去水印.jtplugin']),
         package('漫画上色', 'comic-color-v1', 'comics', ['AI上色.jtmodel']),
