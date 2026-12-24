@@ -1,0 +1,36 @@
+{
+  "format": 3,
+  "id": "example.jianting.bookshelf",
+  "name": "木纹书架",
+  "version": "1.0.0",
+  "capabilities": [
+    "bookshelf"
+  ],
+  "bookshelf": {
+    "sections": [
+      "recent",
+      "books"
+    ],
+    "layout": "grid",
+    "columns": 3,
+    "gap": 14,
+    "ratio": 0.71,
+    "width": 92,
+    "radius": 4,
+    "border": "#C59B6B",
+    "shadow": 8,
+    "plank": "#965831",
+    "background": "#F6E5CD",
+    "gradient": "#D2A36E",
+    "color": "#422515",
+    "accent": "#924420",
+    "fields": [
+      "title",
+      "author"
+    ],
+    "progress": "badge",
+    "recentTitle": "上次读到",
+    "pressScale": 0.94,
+    "spring": true
+  }
+}

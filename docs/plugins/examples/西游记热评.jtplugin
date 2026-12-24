@@ -1,0 +1,33 @@
+{
+  "format": 3,
+  "id": "example.jianting.hotComment",
+  "name": "西游记热评",
+  "version": "1.0.0",
+  "capabilities": [
+    "hotComment"
+  ],
+  "annotations": [
+    {
+      "book": "西游记",
+      "chapterIndex": 0,
+      "items": [
+        {
+          "type": "comment",
+          "id": "hotComment-1",
+          "capability": "hotComment",
+          "author": "小舟",
+          "text": "最打动我的是猴王第一次想到生老病死。",
+          "likes": "26"
+        },
+        {
+          "type": "comment",
+          "id": "hot-2",
+          "capability": "hotComment",
+          "author": "临风",
+          "text": "花果山是故乡，水帘洞是他自己闯出的家。",
+          "likes": "58"
+        }
+      ]
+    }
+  ]
+}

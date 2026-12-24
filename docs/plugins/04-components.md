@@ -6,10 +6,10 @@
 |---|---|---|---|
 | title、text | 全部 | 省略 | 标题、正文 |
 | button | 全部 | 动作名 | 打开下一页 |
-| book | ranking、bookSource | 搜索词 | 进入聚合搜索 |
+| book | ranking、bookSource | 搜索词 | 提供简听 bookId 时进入详情，其余进入聚合搜索 |
 | importSource | bookSource | 省略 | 运行 source(jt) 并导入书源 |
 | sources | bookSource | 省略 | 打开书源管理 |
-| comment | paragraphComment、chapterComment | 省略 | 展示评论和附注 |
+| comment | paragraphComment、chapterComment、hotComment | 省略 | 展示段评、章评和热评 |
 | track | music | HTTPS 链接 | 进入简听现有播放器 |
 | episode | video | HTTPS 链接 | 进入简听视频播放器 |
 

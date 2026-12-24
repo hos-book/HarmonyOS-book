@@ -1,5 +1,32 @@
 # 09 · 章评
 
+[返回开发指南](README.md) · [下载西游记章评](examples/西游记章评.jtplugin) · [评论共用规范](16-comments.md)
+
+## 制作一条章评
+
+将下面的内容保存为 `我的章评.jtplugin`。在插件中心导入并启用，打开《西游记》目录第一项，翻到章末点击「查看全部」。章评独立于段评显示开关。
+
+```json
+{
+  "format": 3,
+  "id": "example.reader.chapter",
+  "name": "我的章评",
+  "version": "1.0.0",
+  "capabilities": ["chapterComment"],
+  "annotations": [{
+    "book": "西游记",
+    "chapterIndex": 0,
+    "items": [
+      {"type":"comment","capability":"chapterComment","id":"c1","author":"小舟","text":"这一回从石猴出世写到出海寻师。","likes":"23"}
+    ]
+  }]
+}
+```
+
+相同章节的评论放在同一个 items 数组里，每条使用独立 id。适配另一章时，向 annotations 追加一个分组，填写新的 chapterIndex 或完整章名 chapter。
+
+## 脚本版的私有数据格式
+
 书籍章评 1.2.0 支持 [renderSource 书源评论回调](08-paragraph.md#读取书源评论)。书源评论在点击章末入口后按需读取；插件还可通过下方方式独立提供评论。
 
 启用 [书籍章评](../../plugins/书籍章评.jtplugin)。在插件页提交采集结果，或把数据写入插件脚本的 library 数组：

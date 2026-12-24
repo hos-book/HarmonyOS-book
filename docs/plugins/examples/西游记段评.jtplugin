@@ -1,0 +1,26 @@
+{
+  "format": 3,
+  "id": "example.jianting.paragraphComment",
+  "name": "西游记段评",
+  "version": "1.0.0",
+  "capabilities": [
+    "paragraphComment"
+  ],
+  "annotations": [
+    {
+      "book": "西游记",
+      "chapterIndex": 0,
+      "items": [
+        {
+          "type": "comment",
+          "id": "paragraphComment-1",
+          "capability": "paragraphComment",
+          "author": "小舟",
+          "text": "开头先写天地，再写石猴，视野一下就打开了。",
+          "likes": "26",
+          "paragraph": 0
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,32 @@
 # 08 · 段评
 
+[返回开发指南](README.md) · [下载西游记段评](examples/西游记段评.jtplugin) · [评论共用规范](16-comments.md)
+
+## 制作一条段评
+
+将下面的内容保存为 `我的段评.jtplugin`。在插件中心导入并启用，开启阅读设置中的段评，然后打开《西游记》目录第一项，点击首个非空段落后的气泡。
+
+```json
+{
+  "format": 3,
+  "id": "example.reader.paragraph",
+  "name": "我的段评",
+  "version": "1.0.0",
+  "capabilities": ["paragraphComment"],
+  "annotations": [{
+    "book": "西游记",
+    "chapterIndex": 0,
+    "items": [
+      {"type":"comment","capability":"paragraphComment","id":"p1","paragraph":0,"author":"小舟","text":"开篇先写天地，再写石猴。"}
+    ]
+  }]
+}
+```
+
+改编时，先将 book 改成书架中的书名，再将 paragraph 改成目标段落的零起始序号。希望按文字匹配时，用 `"anchor":"整段原文"` 替换 `"paragraph":0`。
+
+## 脚本版的私有数据格式
+
 [书籍段评](../../plugins/书籍段评.jtplugin) 支持作者在 library 内放入已采集的数据，也支持用户在插件页一次提交整组 JSON。书名和章名使用简听中的实际名称。
 
 ```json

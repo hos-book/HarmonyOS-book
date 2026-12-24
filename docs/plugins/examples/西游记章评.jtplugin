@@ -1,0 +1,25 @@
+{
+  "format": 3,
+  "id": "example.jianting.chapterComment",
+  "name": "西游记章评",
+  "version": "1.0.0",
+  "capabilities": [
+    "chapterComment"
+  ],
+  "annotations": [
+    {
+      "book": "西游记",
+      "chapterIndex": 0,
+      "items": [
+        {
+          "type": "comment",
+          "id": "chapterComment-1",
+          "capability": "chapterComment",
+          "author": "小舟",
+          "text": "从石猴出世到出海寻师，这一回写尽了好奇心。",
+          "likes": "26"
+        }
+      ]
+    }
+  ]
+}

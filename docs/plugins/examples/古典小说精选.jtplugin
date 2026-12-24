@@ -1,0 +1,46 @@
+{
+  "format": 3,
+  "id": "example.jianting.ranking",
+  "name": "古典小说精选",
+  "version": "1.0.0",
+  "capabilities": [
+    "ranking"
+  ],
+  "ranking": {
+    "title": "古典小说精选",
+    "columns": 1,
+    "gap": 12,
+    "children": [
+      {
+        "type": "book",
+        "id": "classic-0",
+        "badge": "第 1 名",
+        "text": "西游记",
+        "detail": "吴承恩 · 师徒四人西行取经",
+        "target": "西游记",
+        "background": "#F8F1E7",
+        "color": "#442918"
+      },
+      {
+        "type": "book",
+        "id": "classic-1",
+        "badge": "第 2 名",
+        "text": "红楼梦",
+        "detail": "曹雪芹 · 大观园里的悲欢聚散",
+        "target": "红楼梦",
+        "background": "#F8F1E7",
+        "color": "#442918"
+      },
+      {
+        "type": "book",
+        "id": "classic-2",
+        "badge": "第 3 名",
+        "text": "三国演义",
+        "detail": "罗贯中 · 汉末群雄逐鹿中原",
+        "target": "三国演义",
+        "background": "#F8F1E7",
+        "color": "#442918"
+      }
+    ]
+  }
+}
