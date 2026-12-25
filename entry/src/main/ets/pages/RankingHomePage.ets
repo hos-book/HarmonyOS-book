@@ -243,7 +243,7 @@ struct RankingDeckCard {
   @Param cancelToken: number = 0;
   @Param flowToken: number = 0;
   @Param lastOrder: number = 4;
-  @Event onArrived: (token: number) => void = () => {};
+  @Event onArrived: (token: number, order: number) => void = () => {};
   @Event onGathered: (token: number) => void = () => {};
   @Event onPullLayerReady: (token: number, card: BoardDeckCardData) => void = () => {};
   @Event onReturned: (token: number) => void = () => {};
@@ -285,14 +285,18 @@ struct RankingDeckCard {
     if (this.pullToken <= 0 || this.cancelToken > 0) return;
     const motion: number = ++this.motionToken;
     const flow: number = this.flowToken;
-    this.flying = true;
-    this.getUIContext().animateTo({ duration: FLOW_PULL_CARD_MS,
-      delay: this.card.order * FLOW_PULL_STAGGER_MS, curve: FLOW_PULL_CURVE,
-      onFinish: (): void => {
-        if (!this.alive || motion !== this.motionToken) return;
-        this.flying = false;
-        if (this.card.order === this.lastOrder) this.onArrived(flow);
-      } }, (): void => { this.arrived = true; });
+    // 每张牌轮到时才提升层级并启动动画，待发牌保持原来的堆叠位置。
+    const order: number = this.card.order;
+    setTimeout((): void => {
+      if (!this.alive || motion !== this.motionToken) return;
+      this.flying = true;
+      this.getUIContext().animateTo({ duration: FLOW_PULL_CARD_MS, curve: FLOW_PULL_CURVE,
+        onFinish: (): void => {
+          if (!this.alive || motion !== this.motionToken) return;
+          this.flying = false;
+          this.onArrived(flow, order);
+        } }, (): void => { this.arrived = true; });
+    }, order * FLOW_PULL_STAGGER_MS);
   }
 
   @Monitor('cancelToken')
@@ -3060,16 +3064,12 @@ export struct RankingHomePage {
         this.boardDeckPullToken++;
       }, FLOW_DECK_HOLD_MS);
     }));
-    if (this.boardFlowCenterRank === 1) {
-      setTimeout((): void => {
-        if (!this.alive || token !== this.boardFlowToken) return;
-        this.startBoardFocusFade(token);
-      }, 32 + FLOW_PULL_CARD_MS + FLOW_PULL_SETTLE_MS);
-    }
   }
 
-  private finishBoardDeckPull(token: number): void {
+  private onBoardDeckCardArrived(token: number, order: number): void {
     if (!this.alive || token !== this.boardFlowToken || !this.boardPodiumPulling) return;
+    if (order === 0 && this.boardFlowCenterRank === 1) this.startBoardFocusFade(token);
+    if (order !== this.boardDeckCards.length - 1) return;
     // 落位停顿期间先在飞行层下方显示完整的 TOP 封面，再交接排名角标。
     this.boardFanVisible = true;
     setTimeout((): void => {
@@ -4931,7 +4931,7 @@ export struct RankingHomePage {
               this.beginBoardDeckFlow(token);
             }, FLOW_GATHER_HOLD_MS);
           },
-          onArrived: (token: number): void => this.finishBoardDeckPull(token),
+          onArrived: (token: number, order: number): void => this.onBoardDeckCardArrived(token, order),
           onReturned: (token: number): void => {
             if (!this.alive || token !== this.boardFlowToken) return;
             this.boardDeckVisible = false;

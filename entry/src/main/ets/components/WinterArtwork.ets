@@ -4,30 +4,18 @@ export struct WinterArtwork {
   @Require @Param scene: string;
   @Require @Param source: ResourceStr;
   @Require @Param artHeight: number;
-  @Local breath: number = 0;
-  @Local accent: number = 0;
+  @Local playing: boolean = false;
   @Local wide: boolean = false;
 
-  private play(visible: boolean): void {
-    if (!visible) {
-      this.getUIContext().animateTo({ duration: 0 }, (): void => {
-        this.breath = 0;
-        this.accent = 0;
-      });
-      return;
-    }
-    this.getUIContext().animateTo({ duration: 2100, curve: Curve.EaseInOut,
-      iterations: -1, playMode: PlayMode.Alternate }, (): void => {
-      this.breath = 1;
-    });
-    this.getUIContext().animateTo({ duration: this.scene === 'record' ? 950 : 1650,
-      curve: Curve.EaseInOut, iterations: -1, playMode: PlayMode.Alternate }, (): void => {
-      this.accent = 1;
-    });
+  // 只给插画局部图层绑定往复动画，轮播继续独立响应翻牌手势。
+  private loopMotion(duration: number): AnimateParam {
+    return { duration: this.playing ? duration : 0, curve: Curve.EaseInOut,
+      iterations: this.playing ? -1 : 1, playMode: PlayMode.Alternate };
   }
 
   @Builder
-  patch(x: string, y: string, radius: number, pivot: string, lift: number, angle: number, stretch: number) {
+  patch(x: string, y: string, radius: number, pivot: string, lift: number, stretch: number,
+    startAngle: number, endAngle: number, duration: number) {
     Stack() {
       Image(this.source).width('100%').height('100%').objectFit(ImageFit.Fill)
       Column().width('100%').height('100%')
@@ -36,30 +24,32 @@ export struct WinterArtwork {
         .blendMode(BlendMode.DST_IN)
     }.width('100%').height('100%')
     .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
-    .scale({ x: 1, y: 1 + stretch, centerX: x, centerY: pivot })
-    .rotate({ angle: angle, centerX: x, centerY: pivot })
-    .translate({ y: -this.artHeight * lift })
+    .scale({ x: 1, y: this.playing ? 1 + stretch : 1, centerX: x, centerY: pivot })
+    .rotate({ angle: this.playing ? endAngle : startAngle, centerX: x, centerY: pivot })
+    .translate({ y: this.playing ? -this.artHeight * lift : 0 })
+    .animation(this.loopMotion(duration))
   }
 
   @Builder
   illustration() {
     Stack() {
       if (this.scene === 'profile') {
-        this.patch('79%', '32%', 0.33, '54%', this.breath * 0.008, 0, this.breath * 0.025)
+        this.patch('79%', '32%', 0.33, '54%', 0.008, 0.025, 0, 0, 2100)
         Column().width('100%').height('100%')
           .radialGradient({ center: ['92.8%', '19%'], radius: this.artHeight * 0.19,
             colors: [['#FFFFF6BC', 0], ['#A0FFC451', 0.35], ['#00FFAB36', 1]] })
-          .opacity(0.12 + this.accent * 0.82)
+          .opacity(this.playing ? 0.94 : 0.12)
+          .animation(this.loopMotion(1650))
       } else {
         Image(this.source).width('100%').height('100%').objectFit(ImageFit.Fill)
         this.patch(this.scene === 'record' ? '47%' : '50%', '43%', 0.53, '71%',
-          this.breath * 0.009, 0, this.breath * 0.026)
+          0.009, 0.026, 0, 0, 2100)
         if (this.scene === 'home') {
-          this.patch('75%', '32%', 0.27, '56%', 0, this.accent * 4 - 2, 0)
+          this.patch('75%', '32%', 0.27, '56%', 0, 0, -2, 2, 1650)
         } else if (this.scene === 'shelf') {
-          this.patch('27%', '48%', 0.15, '60%', this.accent * 0.022, this.accent * 5, this.accent * 0.09)
+          this.patch('27%', '48%', 0.15, '60%', 0.022, 0.09, 0, 5, 1650)
         } else if (this.scene === 'record') {
-          this.patch('75%', '41%', 0.27, '59%', 0, this.accent * 5 - 2.5, 0)
+          this.patch('75%', '41%', 0.27, '59%', 0, 0, -2.5, 2.5, 950)
         }
       }
       if (this.wide) {
@@ -94,7 +84,7 @@ export struct WinterArtwork {
       this.wide = this.scene !== 'profile' && Number(size.width) > this.artHeight * 3.2;
     })
     .onVisibleAreaChange([0], (visible: boolean, ratio: number): void => {
-      this.play(visible && ratio > 0);
+      this.playing = visible && ratio > 0;
     })
   }
 }
