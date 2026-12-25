@@ -18,7 +18,7 @@ export struct RankingSettingsComponent {
     const context = this.getUIContext().getHostContext();
     if (!context) return;
     try {
-      this.categories = await RankingPreferences.load(context.filesDir);
+      this.categories = await RankingPreferences.load(context);
       this.failed = false;
     }
     catch (_error) { this.failed = true; }

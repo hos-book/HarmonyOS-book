@@ -23,6 +23,7 @@ export struct PhysicalBookCover {
   @Param antialiasEdges: boolean = false;
   @Param interpolationQuality: ImageInterpolation = ImageInterpolation.Medium;
   @Param showImage: boolean = true;
+  @Param floatingShelfShadow: boolean = false;
   @BuilderParam coverContent: () => void = this.defaultCoverContent;
   @BuilderParam overlayContent: () => void = this.emptyContent;
 
@@ -84,7 +85,8 @@ export struct PhysicalBookCover {
       }.width(PAPER_EDGE_WIDTH).height('100%').padding({ top: 1, bottom: 0.8 }).accessibilityLevel('no')
     }.width(this.imgWidth).height(this.useFixedHeight ? this.imgHeight : undefined)
       .aspectRatio(this.useFixedHeight ? undefined : PHYSICAL_BOOK_COVER_RATIO)
-      .shadow({ radius: 2.5, color: '#26000000', offsetX: 0.8, offsetY: 1.8 })
+      .shadow(this.floatingShelfShadow ? { radius: 8, color: '#38000000', offsetX: 0.8, offsetY: 4 } :
+        { radius: 2.5, color: '#26000000', offsetX: 0.8, offsetY: 1.8 })
       .hitTestBehavior(HitTestMode.None)
   }
 }

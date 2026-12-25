@@ -77,9 +77,6 @@ export class LocalRuleSourceImportParser {
   }
 
   private static parseSource(record: Record<string, Object>): LocalRuleSource | undefined {
-    if (record['engine'] === 'qyplugin' && String(record['bookSourceUrl']).startsWith('plugin://')) {
-      return LocalRuleSourceImportParser.fromDefinition(JSON.stringify(record));
-    }
     return LocalRuleSourceImportParser.fromDefinition(LightSourceDefinition.appDefinition(JSON.stringify(record)));
   }
 

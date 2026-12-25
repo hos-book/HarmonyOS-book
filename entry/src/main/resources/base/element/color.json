@@ -1,5 +1,9 @@
 {
   "color": [
+    { "name": "primary_page_background", "value": "#F1F3F5" },
+    { "name": "content_type_tab_selected", "value": "#E3E6EA" },
+    { "name": "shelf_content_type_tab_selected", "value": "#29858A91" },
+    { "name": "primary_page_bottom_mask", "value": "#88F1F3F5" },
     { "name": "aggregate_rank_gold", "value": "#8A5316" },
     { "name": "aggregate_rank_gold_soft", "value": "#F4DCAB" },
     { "name": "aggregate_rank_silver", "value": "#4E6178" },

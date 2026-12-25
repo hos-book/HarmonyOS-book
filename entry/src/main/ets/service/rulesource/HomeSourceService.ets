@@ -5,7 +5,6 @@ import { LocalRuleControl, LocalRulePanel } from '../../model/LocalRulePanel';
 import { BookSourceService, ExploreFetchResult } from '../BookSourceService';
 import { PreferenceService } from '../PreferenceService';
 import { SourceDataService } from '../SourceDataService';
-import { RankingPlugin } from '../ranking/RankingPlugin';
 import { ReadingPluginService } from '../ReadingPluginService';
 import { LocalRulePanelService } from './LocalRulePanelService';
 import { LocalRuleSourceRepository } from './LocalRuleSourceRepository';
@@ -256,9 +255,8 @@ export class HomeSourceService {
 
   static async preferredUrl(): Promise<string> {
     const url = await PreferenceService.getHomeSourceUrl();
-    if (url === HomeSourceService.RANKINGS_URL && !RankingPlugin.active) return '';
     if (url === HomeSourceService.SOURCE_RANKINGS_URL && !ReadingPluginService.instance.sourceRankings.active) return '';
-    return url;
+    return url || HomeSourceService.RANKINGS_URL;
   }
 
   static async getSelectedSource(preferredUrl?: string): Promise<LocalRuleSource | undefined> {

@@ -7,8 +7,7 @@ import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { openMainBookDetail } from '../utils/MainBookNavigation';
 import { ImmersiveSummaryTag } from '../components/ImmersiveSummaryTag';
 import { RecordDissolveEffect } from '../components/RecordDissolveEffect';
-import { DailyQuoteService } from '../service/DailyQuoteService';
-import { DailyQuote } from '../model/DailyQuote';
+import { ContentTypeSpringTabs } from '../components/ContentTypeSpringTabs';
 import { ReadingJourneyService, ReadingJourneySummary } from '../service/ReadingJourneyService';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
@@ -16,7 +15,6 @@ import { ImmersiveMenu } from '../utils/ImmersiveMenu';
 import { common } from '@kit.AbilityKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { HdsNavigation, HdsNavigationTitleMode } from '@kit.UIDesignKit';
-import { curves } from '@kit.ArkUI';
 import { AppColor, AppMaterial, AppFont, AppRadius, AppSpace, HomeTheme, AppTheme, AppTitleBar } from '../theme/Theme';
 import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
@@ -137,7 +135,6 @@ class ListeningRecordDataSource implements IDataSource {
 }
 
 const MINI_TITLE_BAR_HEIGHT: number = 56;
-const HISTORY_FILTER_SPRING: ICurve = curves.springMotion(0.34, 0.68);
 
 @ComponentV2
 export struct ReadingStatsPage {
@@ -154,9 +151,6 @@ export struct ReadingStatsPage {
   @Local statsReady: boolean = false;
   @Local playerTransition: PlayerDragState = PlayerDragTransition.getInstance().state;
   @Local detailCoverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
-  @Local dailyQuoteText: ResourceStr = $r('app.string.daily_quote_initial');
-  @Local dailyQuoteSource: string = '';
-  @Local dailyQuoteCardWidth: number = 0;
   @Local statsError: boolean = false;
   @Local streak: number = 0;
   @Local totalSeconds: number = 0;
@@ -315,7 +309,6 @@ export struct ReadingStatsPage {
       this.pageVisible = true;
       this.loadRecordEditLock();
       this.loadStats();
-      this.loadDailyQuote();
       this.scheduleDayRefresh();
     }, 220);
   }
@@ -328,36 +321,8 @@ export struct ReadingStatsPage {
       this.dayTimer = -1;
       if (!this.recoveryActive) return;
       this.loadStats();
-      this.loadDailyQuote();
       this.scheduleDayRefresh();
     }, Math.max(1000, nextDay.getTime() - now.getTime()));
-  }
-
-  private loadDailyQuote(): void {
-    if (this.onlyUnfavorited || !this.pageVisible) return;
-    const context = this.getUIContext().getHostContext();
-    if (!context) return;
-    try {
-      this.applyDailyQuote(DailyQuoteService.next(context));
-    } catch (_error) { /* 资源异常时保留当前诗句，不影响记录和统计。 */ }
-  }
-
-  private applyDailyQuote(quote: DailyQuote): void {
-    this.dailyQuoteText = quote.text;
-    this.dailyQuoteSource = [quote.author, quote.source].filter((value: string): boolean => value.length > 0).join(' · ');
-  }
-
-  @Computed
-  private get dailyQuoteInline(): boolean {
-    if (this.dailyQuoteSource.length === 0) return true;
-    const ui = this.getUIContext();
-    const measure = ui.getMeasureUtils();
-    const quoteWidth = measure.measureText({ textContent: this.dailyQuoteText, fontSize: 15 });
-    const indentWidth = measure.measureText({ textContent: '　　', fontSize: 15 });
-    const authorWidth = measure.measureText({
-      textContent: $r('app.string.daily_quote_attribution', this.dailyQuoteSource), fontSize: AppFont.Caption
-    });
-    return ui.px2vp(quoteWidth + indentWidth + authorWidth) + 12 <= this.dailyQuoteCardWidth;
   }
 
   private async loadStats(): Promise<void> {
@@ -1005,10 +970,6 @@ export struct ReadingStatsPage {
     return this.containerWidth < 360 ? 200 : 216;
   }
 
-  private historyFilterItemWidth(): number {
-    return (this.historyFilterWidth() - 6) / 4;
-  }
-
   private contentFilterOptions(): MenuOptions {
     const options: MenuOptions = {
       placement: Placement.BottomRight,
@@ -1108,7 +1069,9 @@ export struct ReadingStatsPage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      ThemeBackgroundComponent({ warmMid: 0.42, scene: ThemeBackgroundScene.Record, appScene: AppBackgroundScene.Record })
+      if (!this.inTab) {
+        ThemeBackgroundComponent({ warmMid: 0.42, scene: ThemeBackgroundScene.Record, appScene: AppBackgroundScene.Record })
+      }
 
       HdsNavigation() {
         Refresh({ refreshing: $$this.refreshing, builder: this.refreshIndicator() }) {
@@ -1120,20 +1083,6 @@ export struct ReadingStatsPage {
                   artHeight: AppTheme.pageBackground('record').layerHeight(this.containerWidth, this.containerHeight) })
               }
             } else if (!this.onlyUnfavorited) {
-              ListItem() {
-                if (this.illustratedRecord) {
-                  Column({ space: 6 }) {
-                    Text(this.dailyQuoteText).fontSize(16).lineHeight(25).textAlign(TextAlign.Center)
-                      .fontColor(AppTheme.TextPrimary)
-                    if (this.dailyQuoteSource.length > 0) {
-                      Text($r('app.string.daily_quote_attribution', this.dailyQuoteSource))
-                        .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
-                    }
-                  }.width('100%').padding({ left: AppSpace.Md, right: AppSpace.Md, bottom: AppSpace.Sm })
-                } else {
-                  this.buildDailyQuoteCard()
-                }
-              }.margin({ bottom: AppSpace.Sm })
               ListItem() { this.buildSummaryCard() }
               if (!this.illustratedRecord || this.chartExpanded) {
                 ListItem() { this.buildRecordOverview() }.margin({ bottom: 20 })
@@ -1199,7 +1148,7 @@ export struct ReadingStatsPage {
           .contentEndOffset(this.inTab ? WindowUtils.getFloatingTabBottomVp() :
             WindowUtils.getBottomSafeVp() + AppSpace.Xl)
         }
-        .onRefreshing(() => { this.loadStats(); this.loadDailyQuote(); })
+        .onRefreshing(() => { this.loadStats(); })
         .width('100%')
         .height('100%')
         .backgroundColor(Color.Transparent)
@@ -1257,6 +1206,7 @@ export struct ReadingStatsPage {
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(this.inTab ? $r('app.color.primary_page_background') : Color.Transparent)
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
       this.containerWidth = Number(size.width);
       this.containerHeight = Number(size.height);
@@ -1342,34 +1292,15 @@ export struct ReadingStatsPage {
 
   @Builder
   buildHistoryFilter() {
-    // 固定局部尺寸驱动弹簧滑块，不随列表滚动追踪全局坐标或回写状态。
-    Stack({ alignContent: Alignment.Start }) {
-      Row().width(this.historyFilterItemWidth()).height(34).borderRadius(17)
-        .backgroundColor($r('app.color.shelf_filter_selected_background'))
-        .border({ width: 1, color: $r('app.color.shelf_filter_selected_border'), radius: 17 })
-        .translate({ x: this.contentFilter * this.historyFilterItemWidth() })
-        .animation({ curve: HISTORY_FILTER_SPRING })
-        .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
-      Row({ space: 0 }) {
-        ForEach([0, 1, 2, 3], (index: number) => {
-          Button(this.contentFilterLabel(index), { type: ButtonType.Capsule })
-            .layoutWeight(1).height(34).padding({ left: 4, right: 4 })
-            .fontSize(this.containerWidth < 360 ? 12 : 13)
-            .fontWeight(index === this.contentFilter ? FontWeight.Medium : FontWeight.Regular)
-            .fontColor(index === this.contentFilter ? HomeTheme.Accent : AppTheme.TextSecondary)
-            .backgroundColor(Color.Transparent)
-            .scale({ x: index === this.contentFilter ? 1.04 : 1, y: index === this.contentFilter ? 1.04 : 1 })
-            .animation({ curve: HISTORY_FILTER_SPRING })
-            .stateEffect(false).hoverEffect(HoverEffect.None)
-            .accessibilitySelected(index === this.contentFilter)
-            .onClick((): void => this.chooseContentFilter(index))
-        }, (index: number): string => `record-filter-${index}`)
-      }.width('100%').height(34)
-    }.width(this.historyFilterWidth()).height(40).padding(3).flexShrink(0)
-      .attributeModifier(AppMaterial.modifier(AppMaterial.SurfaceClean, Color.Transparent))
-      .border({ width: 1, color: $r('app.color.shelf_filter_border'), radius: 20 })
-      .borderRadius(20).clip(true).enabled(!this.deletingRecords)
-      .id('record-type-filter')
+    ContentTypeSpringTabs({
+      labels: [this.contentFilterLabel(0), this.contentFilterLabel(1), this.contentFilterLabel(2), this.contentFilterLabel(3)],
+      selectedIndex: this.contentFilter,
+      controlWidth: this.historyFilterWidth(),
+      controlHeight: 34,
+      labelSize: this.containerWidth < 360 ? 12 : 13,
+      interactive: !this.deletingRecords,
+      onSelect: (index: number): void => this.chooseContentFilter(index)
+    }).id('record-type-filter')
   }
 
   @Builder
@@ -1412,38 +1343,6 @@ export struct ReadingStatsPage {
     .alignItems(HorizontalAlign.Start)
     .padding({ top: 2, bottom: 16 })
     .onClick(() => { if (this.statsError) this.loadStats(); })
-  }
-
-  @Builder
-  buildDailyQuoteCard() {
-    Column({ space: 6 }) {
-      Text($r('app.string.daily_quote_title'))
-        .fontSize(14).fontWeight(FontWeight.Medium).fontColor(AppColor.Brand)
-      if (this.dailyQuoteInline) {
-        Row({ space: 12 }) {
-          Text(this.dailyQuoteText).fontSize(15).lineHeight(23).textIndent('30fp')
-            .fontColor(AppTheme.TextPrimary).layoutWeight(1)
-          if (this.dailyQuoteSource.length > 0) {
-            Text($r('app.string.daily_quote_attribution', this.dailyQuoteSource))
-              .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
-              .textAlign(TextAlign.End).flexShrink(0)
-          }
-        }.width('100%').alignItems(VerticalAlign.Center)
-      } else {
-        Column({ space: 2 }) {
-          Text(this.dailyQuoteText).fontSize(15).lineHeight(23).textIndent('30fp')
-            .fontColor(AppTheme.TextPrimary).width('100%')
-          Text($r('app.string.daily_quote_attribution', this.dailyQuoteSource))
-            .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
-            .width('100%').textAlign(TextAlign.End)
-        }.width('100%')
-      }
-    }
-    .width('100%').alignItems(HorizontalAlign.Start)
-    .padding({ top: 0, bottom: 4 })
-    .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
-      this.dailyQuoteCardWidth = Number(size.width);
-    })
   }
 
   @Builder

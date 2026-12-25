@@ -6692,14 +6692,6 @@
       "value": "汇集已启用书源的发现内容。启用后可在首页来源菜单选择书源聚合榜单。"
     },
     {
-      "name": "ranking_plugin_title",
-      "value": "全网榜单"
-    },
-    {
-      "name": "ranking_plugin_hint",
-      "value": "启用后可在首页来源菜单选择全网榜单，浏览各平台排行，点击作品后匹配已导入的书源。"
-    },
-    {
       "name": "ranking_settings_title",
       "value": "全网榜单设置"
     },
@@ -10062,6 +10054,22 @@
     {
       "name": "jtp_chapter",
       "value": "章评"
+    },
+    {
+      "name": "jtp_bookshelf",
+      "value": "书架样式"
+    },
+    {
+      "name": "jtp_hot",
+      "value": "热评"
+    },
+    {
+      "name": "jtp_shelf_hint",
+      "value": "启用后，在书架右上角的「书架视图」选择此样式。"
+    },
+    {
+      "name": "jtp_comment_hint",
+      "value": "启用后，在匹配的书籍章节查看评论。"
     },
     {
       "name": "jtp_books",

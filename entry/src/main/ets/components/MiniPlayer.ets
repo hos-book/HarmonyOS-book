@@ -133,6 +133,7 @@ export struct MiniPlayer {
           // 单行收展时以栏高为直径，封面和进度环始终保持正圆。
           .width(this.circleOnly ? this.materialHeight : this.verticalStyle && !this.compactControls ? 32 : 44)
           .height(this.circleOnly ? this.materialHeight : this.verticalStyle && !this.compactControls ? 32 : 44)
+          .translate({ x: this.circleOnly || (this.verticalStyle && !this.compactControls) ? 0 : -2 })
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
 
           if (!this.circleOnly) {

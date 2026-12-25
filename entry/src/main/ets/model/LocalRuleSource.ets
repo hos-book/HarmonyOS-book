@@ -164,11 +164,11 @@ export class LocalRuleSource implements BookSource {
 
   canExecute(): boolean {
     return this.bookSourceUrl.trim().length > 0 &&
-      (!this.engine || this.engine === 'light' || this.engine === 'light-native' || this.engine === 'qyplugin');
+      (!this.engine || this.engine === 'light' || this.engine === 'light-native');
   }
 
   hasSearchCapability(): boolean {
-    if (this.engine === 'light-native' || this.engine === 'qyplugin') return this.nativeSearch;
+    if (this.engine === 'light-native') return this.nativeSearch;
     if (this.engine && this.engine !== 'light') return false;
     return this.searchUrl.trim().length > 0;
   }

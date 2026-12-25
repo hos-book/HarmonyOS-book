@@ -51,7 +51,6 @@ def main():
         package('智能字幕', 'audio-subtitle-v1', 'audio', ['AI字幕.zip']),
         package('漫画去水印', 'comic-cleanup', 'comics', ['漫画去水印.jtplugin', '包子去水印.jtplugin']),
         package('漫画上色', 'comic-color-v1', 'comics', ['AI上色.jtmodel']),
-        package('全网榜单', 'network-rankings', 'discovery', ['全网榜单.jtplugin']),
         package('书源聚合榜单', 'source-rankings', 'discovery', ['书源聚合榜单.jtplugin']),
     ]
     with zipfile.ZipFile(OUTPUT / '简听全量插件包.zip', 'w', compression=zipfile.ZIP_STORED) as bundle:

@@ -4,8 +4,11 @@ import { ImmersiveMenu } from '../utils/ImmersiveMenu';
 import { HdsCompat } from '../utils/HdsCompat';
 import { GeneralSettings } from '../model/GeneralSettings';
 import { curves, FrameCallback, LengthMetrics } from '@kit.ArkUI';
+import { text } from '@kit.ArkGraphics2D';
 import { ImmersiveTabComponent } from '../components/ImmersiveTabComponent';
 import { HomeSearchEntry } from '../components/HomeSearchEntry';
+import { OpenPack, OpenPluginService, PluginInput, PluginRoute } from '../service/OpenPluginService';
+import { OpenPluginPage } from './OpenPluginPage';
 import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
@@ -14,11 +17,7 @@ import {
 import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppCurve, HomeTheme, AppTheme } from '../theme/Theme';
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from '../components/ThemeIconComponent';
-import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
-import { AppBackgroundScene } from '../model/AppBackground';
-import { AppBackgroundService } from '../service/AppBackgroundService';
-import { AppAppearance } from '../model/AppAppearance';
 import { WindowUtils } from '../utils/WindowUtils';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
 import { PlatformCompat } from '../utils/PlatformCompat';
@@ -31,7 +30,6 @@ import { BrowseBookRow } from '../components/BrowseBookRow';
 import { HomeBookRow, FEATURED_ROW_HEIGHT, FEATURED_COVER_WIDTH, FEATURED_COVER_HEIGHT } from '../components/HomeBookRow';
 import { PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
 import { OneShotCoverState, OneShotTransitionCoordinator } from '../utils/OneShotTransition';
-import { RankingPosterBackground } from '../components/RankingPosterBackground';
 import { HomeCoverCarousel, homeCoverCarouselHeight } from '../components/HomeCoverCarousel';
 import { BookPosterSkeleton } from '../components/BookPosterCarousel';
 import { HomeCategorySheet } from '../components/HomeCategorySheet';
@@ -50,7 +48,6 @@ import { LocalRuleSource, LocalSourceSummary } from '../model/LocalRuleSource';
 import { EVT_HOME_SOURCE_CHANGED, EVT_FAVORITES_CHANGED, PreferenceService } from '../service/PreferenceService';
 import { HomeSourceCategory, HomeSourceContent, HomeSourceService } from '../service/rulesource/HomeSourceService';
 import { RankingHomePage } from './RankingHomePage';
-import { RankingPlugin } from '../service/ranking/RankingPlugin';
 import { ReadingPluginService } from '../service/ReadingPluginService';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
 
@@ -306,6 +303,53 @@ struct HomeLoadingSkeleton {
 
 @ComponentV2
 export struct HomePage {
+  @Require @Param navStack: NavPathStack;
+  @Local pluginService: OpenPluginService = OpenPluginService.instance;
+  @Local rankingId: string = '';
+
+  @Computed
+  get customRankings(): OpenPack[] {
+    return this.pluginService.providers('ranking');
+  }
+
+  @Computed
+  get selectedRanking(): OpenPack | undefined {
+    return this.customRankings.find((pack: OpenPack): boolean => pack.id === this.rankingId);
+  }
+
+  private rankingRoute(id: string): PluginRoute {
+    const input = new PluginInput();
+    input.capability = 'ranking';
+    return new PluginRoute(id, input);
+  }
+
+  @LocalBuilder
+  private rankingMenu() {
+    Menu() {
+      MenuItem({ content: $r('app.string.home_source_setting') })
+        .onClick((): void => {
+          this.rankingId = '';
+          this.homeSourceMenuVisible = true;
+          this.loadHomeSourceMenu();
+        })
+      MenuItem({ content: $r('app.string.ranking_home') })
+        .onClick((): void => {
+          this.rankingId = '';
+          PreferenceService.setHomeSourceUrl(HomeSourceService.RANKINGS_URL);
+        })
+      if (this.aggregateAvailable) {
+        MenuItem({ content: $r('app.string.source_rankings_title') })
+          .onClick((): void => {
+            this.rankingId = '';
+            PreferenceService.setHomeSourceUrl(HomeSourceService.SOURCE_RANKINGS_URL);
+          })
+      }
+      ForEach(this.customRankings, (pack: OpenPack) => {
+        MenuItem({ content: pack.name }).selected(this.rankingId === pack.id)
+          .onClick((): void => { this.rankingId = pack.id; })
+      }, (pack: OpenPack): string => pack.id)
+    }
+  }
   @Param visible: boolean = true;
   @Param active: boolean = true;
   @Param tabSliding: boolean = false;
@@ -321,12 +365,10 @@ export struct HomePage {
     return this.visible && this.active &&
       !(this.tabSliding && (this.rankingMode || this.homeBlocks.length > 0 || this.categoryBooks.length > 0));
   }
-  @Local appBackgrounds: AppBackgroundService = AppBackgroundService.instance;
   @Param bottomTabInset: number = 0;
   @Param miniPlayerVisible: boolean = false;
   @Local rankingMode: boolean = false;
   @Local aggregateMode: boolean = false;
-  @Local networkAvailable: boolean = false;
   @Local aggregateAvailable: boolean = false;
   @Local homeResolved: boolean = false;
   private rankingBackHandler: (() => boolean) | undefined = undefined;
@@ -338,7 +380,6 @@ export struct HomePage {
   @Event onHistoryJump: (session: ReadingSession, location: SessionLocation) => void = () => {};
   @Local homeBlocks: HomeBlockSection[] = [];
   @Local carouselBooks: SearchResult[] = [];
-  @Local carouselCover: string = '';
   @Local loadingHome: boolean = false;
   @Local homeError: ResourceStr = '';
   @Local homeSourceName: string = '';
@@ -448,11 +489,15 @@ export struct HomePage {
   };
 
   aboutToAppear(): void {
+    text.FontCollection.getGlobalInstance().loadFontSync('SourceHanSerifCN',
+      $rawfile('fonts/SourceHanSerifCN-Bold.otf'));
+    this.pluginService.initialize(this.getUIContext().getHostContext()!);
     this.homeAlive = true;
     this.statusBarColorListener();
     WindowUtils.addReaderColorListener(this.statusBarColorListener);
     WindowUtils.addSafeAreaListener(this.safeAreaChangeHandler);
     this.onBackHandlerChange((): boolean => {
+      if (this.selectedRanking) { this.rankingId = ''; return true; }
       if (this.rankingMode) return this.rankingBackHandler?.() ?? false;
       if (this.selectedCategoryIndex === -1) return false;
       this.switchCategory(-1);
@@ -578,6 +623,7 @@ export struct HomePage {
   }
 
   private async selectHomeSource(index: number): Promise<void> {
+    this.rankingId = '';
     const source: LocalSourceSummary | undefined = this.homeSources[index];
     if (this.savingHomeSource || source === undefined) return;
     this.homeSourceIndex = index;
@@ -670,17 +716,11 @@ export struct HomePage {
     try {
       const context = this.getUIContext().getHostContext();
       if (context) {
-        await Promise.all([
-          ReadingPluginService.instance.initialize(context).catch((error: Error): void => {
-            hilog.error(DOMAIN, TAG, 'Source rankings initialization failed: %{public}s', String(error));
-          }),
-          RankingPlugin.open(context.filesDir).catch((error: Error): void => {
-            hilog.error(DOMAIN, TAG, 'Network rankings initialization failed: %{public}s', String(error));
-          })
-        ]);
+        await ReadingPluginService.instance.initialize(context).catch((error: Error): void => {
+          hilog.error(DOMAIN, TAG, 'Source rankings initialization failed: %{public}s', String(error));
+        });
       }
       if (generation !== this.homeGen) return;
-      this.networkAvailable = RankingPlugin.active;
       this.aggregateAvailable = ReadingPluginService.instance.sourceRankings.active;
       const preferred = await HomeSourceService.preferredUrl();
       if (generation !== this.homeGen) return;
@@ -1176,7 +1216,6 @@ export struct HomePage {
     if (carousel.length !== this.carouselBooks.length ||
       carousel.some((book: SearchResult, index: number): boolean => book !== this.carouselBooks[index])) {
       this.carouselBooks = carousel;
-      this.carouselCover = carousel[0]?.coverUrl ?? '';
     }
     this.homeBlockDataSource.setBlocks(blocks);
   }
@@ -1288,7 +1327,7 @@ export struct HomePage {
 
   @Computed
   get searchRowOffset(): number {
-    return this.rankingMode ? 0 : Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset);
+    return this.selectedRanking || this.rankingMode ? 0 : Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset);
   }
 
   @Computed
@@ -1412,7 +1451,7 @@ export struct HomePage {
     const contentHeight = rows * HOME_SOURCE_MENU_ITEM_HEIGHT + Math.max(0, rows - 1) * AppSpace.Sm;
     return Math.min(contentHeight, Math.max(HOME_SOURCE_MENU_ITEM_HEIGHT,
       this.homeSourceMenuHeight - HOME_SOURCE_MENU_ITEM_HEIGHT - SEARCH_FIELD_HEIGHT - AppSpace.Xs * 4 -
-      (this.aggregateAvailable && this.networkAvailable ? HOME_SOURCE_MENU_ITEM_HEIGHT + AppSpace.Xs : 0)));
+      (this.aggregateAvailable ? HOME_SOURCE_MENU_ITEM_HEIGHT + AppSpace.Xs : 0)));
   }
 
   private async changeHomeSourceMenuColumns(columns: number): Promise<void> {
@@ -1482,7 +1521,6 @@ export struct HomePage {
 
   /** 完整来源列表只用于切源菜单，不进入首页初始化或底栏切换路径。 */
   private async loadHomeSourceMenu(): Promise<void> {
-    this.networkAvailable = RankingPlugin.active;
     this.aggregateAvailable = ReadingPluginService.instance.sourceRankings.active;
     this.filterHomeSources('', false);
     if (this.loadingHomeSources) return;
@@ -1568,6 +1606,7 @@ export struct HomePage {
         this.homeSourceMenuVisible = false;
         try {
           await PreferenceService.setHomeSourceUrl(url);
+          this.rankingId = '';
         } catch (_error) {
           this.showHomeSourceToast($r('app.string.rule_source_operation_failed'));
         }
@@ -1577,19 +1616,13 @@ export struct HomePage {
   @LocalBuilder
   buildHomeSourceMenu() {
     Column({ space: AppSpace.Xs }) {
-      if (this.aggregateAvailable && this.networkAvailable) {
+      if (this.aggregateAvailable) {
         Row() {
           this.rankingChoice($r('app.string.source_rankings_title'), HomeSourceService.SOURCE_RANKINGS_URL, this.aggregateMode)
         }.width('100%')
       }
       Row({ space: AppSpace.Xs }) {
-        if (this.networkAvailable) {
-          this.rankingChoice($r('app.string.ranking_home'), HomeSourceService.RANKINGS_URL, this.rankingMode && !this.aggregateMode)
-        } else if (this.aggregateAvailable) {
-          this.rankingChoice($r('app.string.source_rankings_title'), HomeSourceService.SOURCE_RANKINGS_URL, this.aggregateMode)
-        } else {
-          Blank()
-        }
+        this.rankingChoice($r('app.string.ranking_home'), HomeSourceService.RANKINGS_URL, this.rankingMode && !this.aggregateMode)
         Button({ type: ButtonType.Circle }) {
           ThemeIconComponent({ role: this.homeSourceMenuColumns === 1 ? ThemeIconRole.Grid : ThemeIconRole.List,
             symbol: this.homeSourceMenuColumns === 1 ? $r('sys.symbol.square_grid_2x2') : $r('sys.symbol.list_bullet'),
@@ -1706,6 +1739,15 @@ export struct HomePage {
           if (this.homeSourceMenuVisible) this.loadHomeSourceMenu();
         })
 
+      if (this.customRankings.length > 0) {
+        Text(this.selectedRanking?.name || $r('app.string.jtp_ranking'))
+          .fontSize(13).fontColor(AppColor.Brand).height(SEARCH_FIELD_HEIGHT)
+          .constraintSize({ maxWidth: '30%' }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          .padding({ left: AppSpace.Sm, right: AppSpace.Sm }).borderRadius(AppRadius.Pill)
+          .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveThin))
+          .bindMenu(this.rankingMenu)
+      }
+
     }
     .width('100%')
     .height(SEARCH_FIELD_ROW_HEIGHT)
@@ -1753,25 +1795,22 @@ export struct HomePage {
     Column().width(0).height(0)
   }
 
-  private hasAppBackground(): boolean {
-    if (AppTheme.resolve().packaged) return AppTheme.pageBackground('home').mode !== 'theme';
-    if (!AppAppearance.current.useLegacyThemeOverrides) return false;
-    return this.appBackgrounds.revision >= 0 &&
-      this.appBackgrounds.resolve(AppBackgroundScene.Home).preset !== 'theme';
-  }
-
   build() {
     Stack() {
-      if (!AppTheme.ShowCoverBackdrop || this.hasAppBackground()) {
-        ThemeBackgroundComponent({ appScene: AppBackgroundScene.Home })
-      }
       if (!this.homeResolved) {
         InfinityLoadingIndicator({ indicatorSize: 28 })
+      } else if (this.selectedRanking) {
+        Column() {
+          this.buildSearchTitleBar()
+          ForEach([this.rankingId], (id: string) => {
+            OpenPluginPage({ route: this.rankingRoute(id), navStack: this.navStack,
+              embedded: true, bottomInset: this.bottomTabInset }).layoutWeight(1)
+          }, (id: string): string => id)
+        }.width('100%').height('100%').padding({ top: this.topSafeVp })
       } else if (this.rankingMode) {
         RankingHomePage({ visible: this.visible, active: this.homeActive, bottomTabInset: this.bottomTabInset,
           aggregate: this.aggregateMode,
           tabSliding: this.tabSliding,
-          customBackground: this.hasAppBackground(),
           headerBuilder: (): void => this.buildSearchTitleBar(), sourceRevision: this.rankingRevision,
           onImportLocal: this.onImportLocal,
           onOpenReader: this.onOpenReader, onOpenHistory: this.onOpenHistory, onHistoryJump: this.onHistoryJump,
@@ -1783,6 +1822,7 @@ export struct HomePage {
         this.buildSourceHome()
       }
     }.width('100%').height('100%').id('home-page-layout')
+      .backgroundColor($r('app.color.primary_page_background'))
       .onSizeChange((_oldSize: SizeOptions, newSize: SizeOptions): void => {
         const width: number = Number(newSize.width);
         const height: number = Number(newSize.height);
@@ -1801,22 +1841,6 @@ export struct HomePage {
   @Builder
   buildSourceHome() {
     Stack({ alignContent: Alignment.TopStart }) {
-      Stack({ alignContent: Alignment.TopStart }) {
-        if (AppTheme.ShowCoverBackdrop && !this.hasAppBackground()) {
-          RankingPosterBackground({ cover: this.carouselCover,
-            suspended: !this.homeActive || this.openingCarouselBook || this.coverState.detailBookId.length > 0,
-            imageHeight: this.contentHeight + this.topSafeVp + this.bottomSafeVp })
-        }
-      }
-        .width('100%')
-        .height('100%')
-        .backgroundColor(!AppTheme.ShowCoverBackdrop || this.hasAppBackground() ? Color.Transparent : HomeTheme.BgNeutral)
-        .clip(true)
-        .hitTestBehavior(HitTestMode.None)
-        .accessibilityLevel('no')
-        .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
-          [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
-
       // 固定视口的原生渐变模糊，搜索和轮播整体从其后方经过。
       HdsNavigation() {
         Refresh({ refreshing: $$this.isRefreshing, builder: this.emptyRefreshIndicator() }) {
@@ -2072,6 +2096,7 @@ export struct HomePage {
             ListItem() {
               Text($r('app.string.home_more_recommendations'))
                 .fontSize(AppFont.Title)
+                .fontFamily('SourceHanSerifCN')
                 .fontWeight(FontWeight.Bold)
                 .fontColor(AppTheme.TextPrimary)
                 .width('100%')
@@ -2384,7 +2409,6 @@ export struct HomePage {
                 books: this.carouselBooks,
                 active: this.homeActive && this.selectedCategoryIndex === -1 && !this.carouselTransitioning &&
                   !this.isSearchCollapsed && !this.openingCarouselBook,
-                onCoverChange: (cover: string): void => { this.carouselCover = cover; },
                 onBookTap: (book: SearchResult, nodeId: string, radius: number): void => {
                   this.openCarouselBook(book, nodeId, radius).catch((_error: Error): void => {});
                 }

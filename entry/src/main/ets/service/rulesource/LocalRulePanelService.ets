@@ -7,7 +7,6 @@ import { SourceDataService } from '../SourceDataService';
 import { EVT_HOME_SOURCE_CHANGED } from '../PreferenceService';
 import { LightSourceBridge } from './light/LightSourceBridge';
 import { LightSourceRequest } from './light/LightSourceRequestPolicy';
-import { QingyeSourceBridge } from './QingyeSourceBridge';
 
 export class RuleSourceLoginCheckError extends Error {
   constructor(message: string) {
@@ -19,7 +18,6 @@ export class LocalRulePanelService {
   static async load(source: LocalRuleSource, login: boolean,
     _variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<LocalRulePanel> {
     if (!source.canExecute()) throw new Error(AppLocale.text($r('app.string.localized_local_rule_dispatcher_004')));
-    if (source.engine === 'qyplugin') return login ? new LocalRulePanel() : QingyeSourceBridge.panel(source);
     const panel = await LightSourceBridge.panel(source, login, request);
     if (login && panel.loginState === 'saved' &&
       panel.controls.some((item: LocalRuleControl): boolean => item.action === 'light-native-check')) {

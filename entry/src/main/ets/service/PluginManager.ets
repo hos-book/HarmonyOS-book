@@ -13,8 +13,6 @@ import { PluginPackage } from './PluginFilePicker';
 import { OpenPluginService } from './OpenPluginService';
 import { PluginDefinition, PluginGroup, COLOR_PLUGIN, SUBTITLE_PLUGIN } from './PluginRegistry';
 import { ReadingPluginService } from './ReadingPluginService';
-import { RankingPlugin } from './ranking/RankingPlugin';
-import { RankingPreferences } from './ranking/RankingPreferences';
 import { AudioSubtitleService } from './subtitle/AudioSubtitleService';
 import { MatchaModelService } from './text/MatchaModelService';
 import { MatchaTtsService } from './text/MatchaTtsService';
@@ -32,8 +30,6 @@ export class PluginManager {
   private readonly models: AiModelPackService = AiModelPackService.instance;
   @Trace private colorUsage: AiModelPackUsage = new AiModelPackUsage();
   @Trace private subtitleUsage: AiModelPackUsage = new AiModelPackUsage();
-  @Trace private rankingVersion: number = 0;
-  @Trace private rankingActive: boolean = false;
   private alive: boolean = false;
 
   async initialize(context: common.UIAbilityContext): Promise<void> {
@@ -41,8 +37,6 @@ export class PluginManager {
     await OpenPluginService.instance.initialize(context);
     await this.reading.initialize(context);
     await this.comics.initialize(context);
-    await RankingPlugin.open(context.filesDir);
-    this.refreshRanking();
     await this.voices.initialize(context);
     await this.bridge.initialize(context);
     await this.models.recover(context);
@@ -54,18 +48,12 @@ export class PluginManager {
     this.models.cancel();
   }
 
-  private refreshRanking(): void {
-    this.rankingVersion = RankingPlugin.version();
-    this.rankingActive = RankingPlugin.active;
-  }
-
   private refreshUsage(context: common.Context): void {
     this.colorUsage = this.models.usage(context, COLOR_PLUGIN);
     this.subtitleUsage = this.models.usage(context, SUBTITLE_PLUGIN);
   }
 
   refreshStatus(context: common.Context): void {
-    this.refreshRanking();
     this.refreshUsage(context);
   }
 
@@ -89,7 +77,6 @@ export class PluginManager {
     switch (entry.kind) {
       case 'reading': return this.reader(entry.id).pack !== null;
       case 'open': return true;
-      case 'ranking': return this.rankingVersion > 0;
       case 'bridge': return this.bridge.state.installed;
       case 'voices': return this.voices.state.models.length > 0 || this.voices.state.busy;
       case 'cleanup': return this.comicParts().length > 0;
@@ -112,7 +99,6 @@ export class PluginManager {
     switch (entry.kind) {
       case 'reading': return this.reader(entry.id).active;
       case 'open': return OpenPluginService.instance.packs.some((pack) => pack.id === entry.id && pack.active);
-      case 'ranking': return this.rankingActive;
       case 'bridge': return this.bridge.state.active;
       case 'voices': return this.voices.state.models.some((model: MatchaInstalledModel): boolean => model.enabled);
       case 'cleanup': return this.comics.state.hasActive;
@@ -123,7 +109,6 @@ export class PluginManager {
   version(entry: PluginDefinition): string {
     switch (entry.kind) {
       case 'reading': return String(this.reader(entry.id).pack?.version ?? 0);
-      case 'ranking': return String(this.rankingVersion);
       case 'bridge': return this.bridge.state.version;
       default: return '1';
     }
@@ -165,16 +150,12 @@ export class PluginManager {
     const voiceFiles: string[] = [];
     for (const pack of packs) {
       const entry = pack.entry;
-      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0], pack.uri);
+      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0]);
       else if (entry.kind === 'voices') voiceFiles.push(pack.uri);
       else if (entry.kind === 'model') await this.changeModel(context, entry.id, pack.uri);
       else if (entry.kind === 'reading') {
         await this.reading.install(JSON.parse(pack.documents[0]));
         if (entry.id === SOURCE_RANKINGS_PLUGIN) emitter.emit(EVT_HOME_SOURCE_CHANGED);
-      } else if (entry.kind === 'ranking') {
-        await RankingPreferences.changePlugin(context.filesDir, pack.documents[0]);
-        this.refreshRanking();
-        emitter.emit(EVT_HOME_SOURCE_CHANGED);
       } else if (entry.kind === 'bridge') {
         const speech = TextToSpeechService.getInstance();
         await speech.initialize(context);
@@ -204,11 +185,6 @@ export class PluginManager {
     if (entry.kind === 'reading') {
       await this.changeReading(this.reader(entry.id), active);
       if (entry.id === SOURCE_RANKINGS_PLUGIN) emitter.emit(EVT_HOME_SOURCE_CHANGED);
-    } else if (entry.kind === 'ranking') {
-      if (active === undefined) await RankingPreferences.changePlugin(context.filesDir);
-      else await RankingPreferences.setPluginActive(active);
-      this.refreshRanking();
-      emitter.emit(EVT_HOME_SOURCE_CHANGED);
     } else if (entry.kind === 'cleanup') {
       for (const plugin of this.comicParts()) {
         if (part && plugin.id !== part) continue;

@@ -222,12 +222,11 @@
   platforms
   script
   secrets
-  # Qingye plugin manifest, storage, panel RPC and media wire fields.
+  # Shared plugin and media wire fields.
   externalImports
   operation
   loading
   showBundle
-  qy
   runtime
   main
   permissions

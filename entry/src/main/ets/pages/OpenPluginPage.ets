@@ -22,6 +22,9 @@ class BookQuery {
 
 @ComponentV2
 export struct OpenPluginPage {
+  @Param embedded: boolean = false;
+  @Param bottomInset: number = 0;
+  @Local refreshing: boolean = false;
   @Require @Param route: PluginRoute;
   @Require @Param navStack: NavPathStack;
   @Local loading: boolean = true;
@@ -119,7 +122,7 @@ export struct OpenPluginPage {
   }
 
   private async load(): Promise<void> {
-    this.loading = true;
+    this.loading = !this.refreshing;
     this.failed = false;
     this.episode = null;
     try {
@@ -131,7 +134,7 @@ export struct OpenPluginPage {
       this.items.setItems(this.layout.children);
       this.empty = this.layout.children.length === 0;
     } catch (_error) { this.failed = true; }
-    finally { this.loading = false; }
+    finally { this.loading = false; this.refreshing = false; }
   }
 
   private async toggleHistory(): Promise<void> {
@@ -157,6 +160,7 @@ export struct OpenPluginPage {
 
   private async dispatch(node: PluginNode): Promise<void> {
     if (node.type === 'shelf') await this.chooseBook(node);
+    else if (node.type === 'book' && node.bookId) this.navStack.pushPathByName('detail', node.bookId);
     else if (node.type === 'book') this.navStack.pushPathByName('search', new BookQuery(node.target));
     else if (node.type === 'sources') this.navStack.pushPathByName('ruleSources', null);
     else if (node.type === 'button') this.open(node.target);
@@ -195,7 +199,7 @@ export struct OpenPluginPage {
 
   build() {
     Column({ space: this.expanded ? 0 : AppSpace.Sm }) {
-      if (!this.expanded) {
+      if (!this.expanded && !this.embedded) {
         Row({ space: AppSpace.Sm }) {
           Button({ type: ButtonType.Circle }) {
             SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(24).fontColor([AppTheme.TextPrimary])
@@ -228,19 +232,22 @@ export struct OpenPluginPage {
         } else if (this.empty) {
           Text($r('app.string.jtp_empty')).fontColor(AppTheme.TextSecondary)
         } else {
+          Refresh({ refreshing: $$this.refreshing }) {
           Grid() {
             LazyForEach(this.items, (node: PluginNode) => {
               GridItem() { this.card(node) }
             }, (node: PluginNode): string => node.id)
-            GridItem() { Row().height(WindowUtils.getBottomSafeVp() + AppSpace.Md) }
+            GridItem() { Row().height(this.bottomInset + WindowUtils.getBottomSafeVp() + AppSpace.Md) }
               .columnStart(0).columnEnd(this.layout.columns - 1)
           }.columnsTemplate('repeat(' + this.layout.columns + ', 1fr)')
             .columnsGap(this.layout.gap).rowsGap(this.layout.gap)
-            .layoutWeight(1).width('100%')
+            .height('100%').width('100%')
             .backgroundColor(this.layout.background || Color.Transparent)
+          }.layoutWeight(1).width('100%').pullToRefresh(this.route.input.capability === 'ranking')
+            .onRefreshing((): void => { this.load(); })
         }
       }
-    }.width('100%').height('100%').padding({ top: this.expanded ? 0 : WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
+    }.width('100%').height('100%').padding({ top: this.expanded || this.embedded ? 0 : WindowUtils.getStatusBarHeightVp() + AppSpace.Sm,
       left: this.expanded ? 0 : AppSpace.Md, right: this.expanded ? 0 : AppSpace.Md })
       .bindSheet(this.showingComments!!, this.discussionSheet(), {
         height: '72%', detents: ['72%', SheetSize.LARGE], dragBar: true, showClose: false

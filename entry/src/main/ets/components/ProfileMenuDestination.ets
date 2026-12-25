@@ -7,6 +7,7 @@ import { ThemeBackgroundComponent } from './ThemeBackgroundComponent';
 @ComponentV2
 export struct ProfileMenuDestination {
   @Param pageBackground: ResourceColor = $r('sys.color.background_primary');
+  @Param useThemeBackground: boolean = true;
   @Param centeredRoot: boolean = false;
   @Event onBackRequested: () => boolean = (): boolean => false;
   @Event onPageShown: () => void = (): void => {};
@@ -21,7 +22,7 @@ export struct ProfileMenuDestination {
   build() {
     NavDestination() {
       Stack() {
-        if (SecondaryPageTheme.active) {
+        if (this.useThemeBackground && SecondaryPageTheme.active) {
           ThemeBackgroundComponent({ appScene: AppBackgroundScene.Profile })
         }
         this.content()

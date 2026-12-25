@@ -76,14 +76,27 @@ pub fn groups(value: &JsonValue) -> Option<JsonValue> {
     }
     let mut grouped: BTreeMap<usize, JsonValue> = BTreeMap::new();
     let mut chapter = JsonValue::new_array();
+    let mut hot = Vec::new();
     let mut chapter_pages = JsonValue::new_array();
     let mut pages = BTreeMap::new();
     for batch in value["batches"].members() {
-        for node in batch["items"].members() {
+        let local = batch["annotations"].members().filter(|group| {
+            group["book"] == value["book"] &&
+            (group["author"].is_null() || group["author"] == value["author"]) &&
+            (if group["chapterIndex"].is_null() { group["chapter"] == value["chapter"] }
+                else { group["chapterIndex"] == value["chapterIndex"] })
+        }).flat_map(|group| group["items"].members());
+        for node in batch["items"].members().chain(local) {
+            if !node["capability"].is_null() && node["capability"] != batch["capability"] { continue; }
             if node["type"] != "comment" { continue; }
             let Some(body) = text(node, "text") else { continue };
             let plugin = batch["id"].as_str()?;
-            let item = message(plugin, node, body);
+            let mut item = message(plugin, node, body);
+            if batch["capability"] == "hotComment" {
+                item["hot"] = true.into();
+                hot.push(item);
+                continue;
+            }
             if batch["capability"] == "chapterComment" ||
                 (batch["capability"] == "combined" && node["scope"] == "chapter") {
                 cursor(&mut chapter_pages, plugin, &node["next"]);
@@ -108,6 +121,28 @@ pub fn groups(value: &JsonValue) -> Option<JsonValue> {
             url: ""
         });
         action["messages"] = object!{items: items, empty: false, cursors: pages.remove(&end)?};
+    }
+    if !hot.is_empty() {
+        hot.sort_by_key(|item| std::cmp::Reverse(item["likes"].as_str()
+            .and_then(|s| s.parse::<u64>().ok()).unwrap_or(0)));
+        let mut featured = JsonValue::new_array();
+        for item in hot.iter().take(2) {
+            featured.push(object!{user: item["author"].clone(), text: item["text"].clone(),
+                likes: item["likes"].clone()}).ok()?;
+        }
+        for row in tail["hots"].members() { featured.push(row.clone()).ok()?; }
+        let mut merged = JsonValue::new_array();
+        for item in hot.iter().chain(chapter.members()) {
+            if !merged.members().any(|old| old["id"] == item["id"]) {
+                merged.push(item.clone()).ok()?;
+            }
+        }
+        chapter = merged;
+        if tail.is_null() {
+            tail = object!{offset: offset, label: "", title: "", url: "", chapterCount: chapter.len().to_string()};
+        }
+        tail["hots"] = featured;
+        tail["preview"] = chapter[0]["text"].clone();
     }
     if chapter.len() > 0 {
         if tail.is_null() {

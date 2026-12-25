@@ -92,6 +92,9 @@ export struct ReaderCommentSheet {
   @Local message: string = '';
   @Local itemCount: number = 0;
   @Local pluginSelected: boolean = false;
+  @Local hotOnly: boolean = false;
+  @Local hotCount: number = 0;
+  private hotItems: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
   @Local page: ReaderCommentMessages = new ReaderCommentMessages();
   @Local paging: boolean = false;
   @Local pageFailed: boolean = false;
@@ -120,7 +123,10 @@ export struct ReaderCommentSheet {
     this.alive = true;
     if (this.comment.messages) {
       this.page = this.comment.messages;
-      this.pluginSelected = !this.comment.url;
+      const hot = this.page.items.filter((item: ReaderCommentMessage): boolean => item.hot === true);
+      this.hotItems.setItems(hot);
+      this.hotCount = hot.length;
+      this.pluginSelected = !this.comment.url || hot.length > 0;
       this.showPage();
     }
     this.prepare();
@@ -139,7 +145,7 @@ export struct ReaderCommentSheet {
   }
 
   private async loadMore(): Promise<void> {
-    if (this.paging || !this.pluginSelected) return;
+    if (this.hotOnly || this.paging || !this.pluginSelected) return;
     this.pageFailed = false;
     this.paging = true;
     try {
@@ -401,7 +407,7 @@ export struct ReaderCommentSheet {
       LazyForEach(messages, (item: ReaderCommentMessage) => {
         ListItem() { this.commentRow(item) }
       }, (item: ReaderCommentMessage): string => item.id)
-      if (this.pluginSelected && (this.visibleCount < this.page.items.length || this.page.cursors?.length || this.paging)) {
+      if (!this.hotOnly && this.pluginSelected && (this.visibleCount < this.page.items.length || this.page.cursors?.length || this.paging)) {
         ListItem() {
           Button(this.paging ? $r('app.string.reader_comment_loading') :
             (this.pageFailed ? $r('app.string.common_retry') : $r('app.string.jt_more')))
@@ -419,7 +425,7 @@ export struct ReaderCommentSheet {
     Button(label).fontSize(14).height(34).layoutWeight(1)
       .fontColor(this.pluginSelected === plugin ? AppColor.Brand : $r('sys.color.font_secondary'))
       .backgroundColor(this.pluginSelected === plugin ? AppColor.BrandSoft : Color.Transparent)
-      .onClick((): void => { this.pluginSelected = plugin; })
+      .onClick((): void => { this.hotOnly = false; this.pluginSelected = plugin; })
   }
 
   build() {
@@ -429,10 +435,15 @@ export struct ReaderCommentSheet {
           .fontSize(18).fontWeight(FontWeight.Medium)
           .fontColor($r('sys.color.font_primary'))
         if (this.pluginSelected || this.itemCount > 0) {
-          Text(String(this.pluginSelected ? this.page.items.length : this.itemCount))
+          Text(String(this.hotOnly ? this.hotCount : (this.pluginSelected ? this.page.items.length : this.itemCount)))
             .fontSize(12).fontColor(AppColor.Brand).margin({ left: 8 })
         }
         Blank()
+        if (this.hotCount > 0) {
+          Button(this.hotOnly ? $r('app.string.reader_comment_all') : $r('app.string.jtp_hot'))
+            .fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
+            .onClick((): void => { this.pluginSelected = true; this.hotOnly = !this.hotOnly; })
+        }
         Button($r('app.string.common_close')).fontSize(14).fontColor(AppColor.Brand)
           .height(40)
           .backgroundColor(Color.Transparent).onClick((): void => this.onClose())
@@ -479,7 +490,9 @@ export struct ReaderCommentSheet {
               }
             })
         }
-        if (this.pluginSelected) {
+        if (this.hotOnly) {
+          this.messageList(this.hotItems)
+        } else if (this.pluginSelected) {
           this.messageList(this.pluginItems)
         } else if (this.itemCount > 0) {
           this.messageList(this.items)

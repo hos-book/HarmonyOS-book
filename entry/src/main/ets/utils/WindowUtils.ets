@@ -293,21 +293,25 @@ export class WindowUtils {
   }
 
   // 与 MainPage 中常量保持一致
-  private static readonly FLOATING_TAB_HEIGHT: number = 60;
+  private static readonly FLOATING_TAB_HEIGHT: number = 54;
   private static readonly FLOATING_GAP: number = 12;
-  private static readonly FLOATING_BOTTOM: number = 4;
+  private static readonly FLOATING_BOTTOM: number = 2;
+  private static readonly FLOATING_INITIAL_BOTTOM: number = 28;
+
+  static getFloatingTabMarginVp(): number {
+    return WindowUtils.bottomPx > 0 ? WindowUtils.bottomPx / WindowUtils.density : WindowUtils.FLOATING_INITIAL_BOTTOM;
+  }
 
   /**
    * TabContent 底部需要为浮动 Tab 栏让出的高度(vp)。
-   * 计算公式: bottomSafe + FLOATING_BOTTOM + FLOATING_TAB_HEIGHT + FLOATING_GAP
-   * 说明: FloatingTabBar 内部用 padding-bottom = bottomSafe 把自身抬到导航条之上,
-   *       所以业务页留出的高度也要包含 bottomSafe,否则最后一行会被手势条遮住一截。
+   * 内容避让由导航栏底距、栏高与滚动余量组成。
    */
   static getFloatingTabBottomVp(bottomSafeVp?: number): number {
     const safeBottom = bottomSafeVp !== undefined ? bottomSafeVp : WindowUtils.getBottomSafeVp();
-    return safeBottom +
+    const margin = PlatformCompat.floatingTabs ? WindowUtils.getFloatingTabMarginVp() :
+      safeBottom + WindowUtils.FLOATING_BOTTOM;
+    return margin +
            (PlatformCompat.supports(24) && AppAppearance.current.verticalBottomTabs ? 72 : 0) +
-           WindowUtils.FLOATING_BOTTOM +
            WindowUtils.FLOATING_TAB_HEIGHT +
            WindowUtils.FLOATING_GAP;
   }

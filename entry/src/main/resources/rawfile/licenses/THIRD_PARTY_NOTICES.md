@@ -1,5 +1,10 @@
 # 第三方软件声明
 
+## Source Han Serif CN Bold
+
+- 上游项目：https://github.com/adobe-fonts/source-han-serif
+- 许可证：SIL Open Font License 1.1，许可全文见 `fonts/LICENSE.SourceHanSerif.txt`。
+
 ## @devzeng/quickjs / ohos_quickjs
 
 - 上游项目：https://github.com/hhtczengjing/ohos_quickjs

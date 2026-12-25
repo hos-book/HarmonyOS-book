@@ -10,7 +10,6 @@ import { LocalRuleExploreResult } from '../../model/LocalRulePanel';
 import { LightSourceBridge } from './light/LightSourceBridge';
 import { LightSourceRequest } from './light/LightSourceRequestPolicy';
 import { DiagnosticLogService } from '../DiagnosticLogService';
-import { QingyeSourceBridge } from './QingyeSourceBridge';
 
 export class LocalRuleDispatcher {
   static async readerAction(source: LocalRuleSource, address: string, variables: Record<string, string>,
@@ -31,7 +30,6 @@ export class LocalRuleDispatcher {
     request?: LightSourceRequest): Promise<LocalRuleExploreResult> {
     LocalRuleDispatcher.requireSource(source);
     if (!source.enabledExplore) throw new Error(AppLocale.text($r('app.string.localized_local_rule_dispatcher_002')));
-    if (source.engine === 'qyplugin') return QingyeSourceBridge.explore(source, address, page);
     return LightSourceBridge.explore(source, address, page, resultLimit, request);
   }
 
@@ -54,7 +52,6 @@ export class LocalRuleDispatcher {
     page: number = 1, variables: Record<string, string> = {}, request?: LightSourceRequest,
     validationOnly: boolean = false): Promise<SearchResult[]> {
     LocalRuleDispatcher.requireSource(source);
-    if (source.engine === 'qyplugin') return QingyeSourceBridge.search(source, keyword, page);
     return LightSourceBridge.search(source, keyword, page, request, false, validationOnly);
   }
 
@@ -90,7 +87,6 @@ export class LocalRuleDispatcher {
     variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<BookInfo | null> {
     if (request?.isCancelled()) return null;
     LocalRuleDispatcher.requireSource(source);
-    if (source.engine === 'qyplugin') return QingyeSourceBridge.detail(source, bookUrl, variables);
     return LightSourceBridge.detail(source, bookUrl, variables, request);
   }
 
@@ -98,7 +94,6 @@ export class LocalRuleDispatcher {
     variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<TocItem[]> {
     if (request?.isCancelled()) return [];
     LocalRuleDispatcher.requireSource(source);
-    if (source.engine === 'qyplugin') return QingyeSourceBridge.toc(source, tocUrl, variables);
     return LightSourceBridge.toc(source, tocUrl, variables, request);
   }
 
@@ -106,7 +101,6 @@ export class LocalRuleDispatcher {
     variables: Record<string, string> = {}, request?: LightSourceRequest,
     deferReaderImages: boolean = false): Promise<LocalRuleContentResult> {
     LocalRuleDispatcher.requireSource(source);
-    if (source.engine === 'qyplugin') return QingyeSourceBridge.content(source, chapterUrl, variables);
     return LightSourceBridge.content(source, chapterUrl, variables, request, deferReaderImages);
   }
 
@@ -126,7 +120,6 @@ export class LocalRuleDispatcher {
     page: number, variables: Record<string, string> = {}, request?: LightSourceRequest,
     searchSimplifiedTraditional: boolean = false): Promise<SearchResult[]> {
     LocalRuleDispatcher.requireSource(source);
-    if (source.engine === 'qyplugin') return QingyeSourceBridge.search(source, keyword, page);
     return LightSourceBridge.search(source, keyword, page, request, searchSimplifiedTraditional);
   }
 

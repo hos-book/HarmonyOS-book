@@ -1,5 +1,4 @@
 import { JIANJIAN_PLUGIN, ROLE_SPEECH_PLUGIN } from '../model/ReadingPlugin';
-import { RANKING_PLUGIN } from './ranking/RankingPlugin';
 import { SOURCE_RANKINGS_PLUGIN } from '../model/ReadingPlugin';
 
 export const MATCHA_PLUGIN: string = 'matcha';
@@ -8,7 +7,7 @@ export const CLEANUP_PLUGIN: string = 'comic-cleanup';
 export const SUBTITLE_PLUGIN: string = 'audio-subtitle-v1';
 export const COLOR_PLUGIN: string = 'comic-color-v1';
 
-export type PluginKind = 'reading' | 'ranking' | 'bridge' | 'voices' | 'cleanup' | 'model' | 'open';
+export type PluginKind = 'reading' | 'bridge' | 'voices' | 'cleanup' | 'model' | 'open';
 
 export class PluginManifest {
   script: string = '';
@@ -78,9 +77,7 @@ export class PluginRegistry {
     ]),
     new PluginGroup('discovery', $r('app.string.model_group_discovery'), [
       new PluginDefinition(SOURCE_RANKINGS_PLUGIN, 'reading', $r('app.string.source_rankings_title'),
-        $r('app.string.source_rankings_hint')),
-      new PluginDefinition(RANKING_PLUGIN, 'ranking', $r('app.string.ranking_plugin_title'),
-        $r('app.string.ranking_plugin_hint'))
+        $r('app.string.source_rankings_hint'))
     ])
   ];
 

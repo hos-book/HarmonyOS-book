@@ -409,7 +409,6 @@ export struct PluginManagementPage {
     const lines = [AppLocale.text($r('app.string.jtp_version'), pack.version)];
     const hosts = pack.host ? [pack.host] : [];
     hosts.push(...(pack.commentHosts ?? []));
-    hosts.push(...(pack.qy?.domains ?? []));
     if (hosts.length) lines.push(AppLocale.text($r('app.string.jtp_host'), hosts.join(', ')));
     if (pack.storage) lines.push(AppLocale.text($r('app.string.jtp_storage')));
     this.getUIContext().showAlertDialog({

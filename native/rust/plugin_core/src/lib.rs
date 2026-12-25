@@ -1,9 +1,9 @@
 use json::{object, JsonValue};
 mod discussion;
 mod media;
-mod qingye;
 
-const CAPABILITIES: [&str; 6] = [
+const CAPABILITIES: [&str; 8] = [
+    "bookshelf", "hotComment",
     "ranking", "paragraphComment", "chapterComment", "bookSource", "music", "video",
 ];
 
@@ -38,10 +38,44 @@ fn manifest(value: &JsonValue) -> Option<JsonValue> {
         }
         comment_hosts.push(name).ok()?;
     }
+    let shelf = if capabilities.members().any(|key| key == "bookshelf") {
+        let style = &value["bookshelf"];
+        let mut sections = JsonValue::new_array();
+        for section in style["sections"].members() {
+            match section.as_str()? {
+                "recent" | "folders" | "books" | "groups" | "decoration" => sections.push(section.clone()).ok()?,
+                _ => return None,
+            }
+        }
+        if sections.len() == 0 { return None; }
+        object!{
+            sections: sections, layout: style["layout"].as_str().unwrap_or("grid"),
+            columns: style["columns"].as_u32().unwrap_or(3).clamp(1, 6),
+            gap: style["gap"].as_u32().unwrap_or(12),
+            ratio: style["ratio"].as_f64().filter(|v| *v > 0.0).unwrap_or(0.72),
+            width: style["width"].as_u32().unwrap_or(104),
+            radius: style["radius"].as_u32().unwrap_or(6),
+            shadow: style["shadow"].as_u32().unwrap_or(4),
+            border: color(&style["border"]), plank: color(&style["plank"]),
+            background: color(&style["background"]), gradient: color(&style["gradient"]),
+            image: https(&style["image"]), decoration: https(&style["decoration"]),
+            color: color(&style["color"]), accent: color(&style["accent"]),
+            fields: if style["fields"].is_array() { style["fields"].clone() }
+                else { json::array!["title", "author"] },
+            progress: style["progress"].as_str().unwrap_or("bar"),
+            recentTitle: style["recentTitle"].as_str().unwrap_or(""),
+            pressScale: style["pressScale"].as_f64().unwrap_or(0.96),
+            spring: style["spring"].as_bool().unwrap_or(true)
+        }
+    } else { JsonValue::Null };
+    let script = text(value,"script").unwrap_or("");
+    if script.is_empty() && shelf.is_null() && !value["ranking"].is_object() &&
+        !value["annotations"].is_array() { return None; }
     Some(object!{
         id: id, name: text(value,"name")?, version: text(value,"version")?,
         commentHosts: comment_hosts,
-        capabilities: capabilities, script: text(value,"script")?, active: false,
+        capabilities: capabilities, script: script, active: false, bookshelf: shelf,
+        ranking: value["ranking"].clone(), annotations: value["annotations"].clone(),
         host: host, storage: value["storage"].as_bool().unwrap_or(false), data: ""
     })
 }
@@ -63,7 +97,7 @@ fn page(value: &JsonValue) -> Option<JsonValue> {
             ("bookSource", "sources") => "ruleSources",
             ("bookSource", "importSource") => "importSource",
             ("ranking" | "bookSource", "book") => text(node,"target")?,
-            ("paragraphComment" | "chapterComment", "comment") => "",
+            ("paragraphComment" | "chapterComment" | "hotComment", "comment") => "",
             ("music","track") | ("video","episode") => {
                 let url = text(node,"target")?;
                 if !url.starts_with("https://") { return None; }
@@ -73,6 +107,7 @@ fn page(value: &JsonValue) -> Option<JsonValue> {
         };
         let mut entry = object!{
             id: id, type: kind, text: text(node,"text")?, target: target,
+            bookId: node["bookId"].as_str().unwrap_or(""),
             detail: node["detail"].as_str().unwrap_or(""),
             cover: https(&node["cover"]), badge: node["badge"].as_str().unwrap_or(""),
             background: color(&node["background"]), color: color(&node["color"]),
@@ -110,10 +145,6 @@ pub fn transform(input: &[u16], operation: u32) -> Option<Vec<u16>> {
         12 => media::playlist(&value)?,
         13 => discussion::append(&value)?,
         14 => discussion::account(&value)?,
-        15 => qingye::manifest(&value)?,
-        16 => qingye::source_result(&value)?,
-        17 => qingye::setting(&value)?,
-        18 => qingye::audio_book(&value)?,
         _ => return None,
     };
     Some(result.dump().encode_utf16().collect())

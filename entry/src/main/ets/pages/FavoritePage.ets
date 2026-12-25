@@ -4,6 +4,8 @@ import { ContentTypeColor } from '../theme/ContentTypeColor';
 import { ShelfCollectionView } from '../components/ShelfCollectionView';
 import { ShelfTimelineView, ShelfTimelineBook } from '../components/ShelfTimelineView';
 import { StellarShelfView } from '../components/StellarShelfView';
+import { OpenPack, OpenPluginService, ShelfStyle } from '../service/OpenPluginService';
+import { PluginShelfStrip } from '../components/PluginShelfStrip';
 import { ReadingJourneyService, ReadingJourneySummary } from '../service/ReadingJourneyService';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
 import { ShelfCollectionBookPicker } from '../components/ShelfCollectionBookPicker';
@@ -31,7 +33,8 @@ import { openMainBookDetail } from '../utils/MainBookNavigation';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
 import { ImmersiveMenu } from '../utils/ImmersiveMenu';
-import { CapsuleSegmentButtonV2, ColorMetrics, LengthMetrics, SegmentButtonV2Items, SymbolGlyphModifier } from '@kit.ArkUI';
+import { LengthMetrics, SymbolGlyphModifier } from '@kit.ArkUI';
+import { ContentTypeSpringTabs } from '../components/ContentTypeSpringTabs';
 import { common, ApplicationStateChangeCallback } from '@kit.AbilityKit';
 import { emitter } from '@kit.BasicServicesKit';
 import {
@@ -49,10 +52,8 @@ import {
   AppMaterial,
   HomeTheme
 } from '../theme/Theme';
-import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
-import { AppBackgroundScene } from '../model/AppBackground';
-import { ThemeBackgroundScene, ThemeButtonRole } from '../model/AppThemeVisual';
+import { ThemeButtonRole } from '../model/AppThemeVisual';
 import { Book, Chapter } from '../model/Book';
 import { PlayerStartParams } from '../model/PlayerState';
 import { TocItem } from '../model/BookSource';
@@ -74,14 +75,14 @@ import { WindowUtils } from '../utils/WindowUtils';
 import { BookDataSource } from '../utils/BookDataSource';
 import { ShelfReaderOpenState, ShelfReaderRouteParams } from '../utils/ShelfReaderTransition';
 import { ShelfBatchActions, SHELF_BATCH_ACTIONS_HEIGHT } from '../components/ShelfBatchActions';
-import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RATIO, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
+import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
 import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSource';
 import { ShelfUpdateService, ShelfUpdateReport, BookUpdateInfo } from '../service/ShelfUpdateService';
 import { DownloadService } from '../service/DownloadService';
 import { TextReadingPosition } from '../model/TextReading';
 import { TextReadingProgressService, EVT_TEXT_READING_PROGRESS_CHANGED } from '../service/text/TextReadingProgressService';
 
-const BOOKSHELF_COVER_RATIO: number = PHYSICAL_BOOK_COVER_RATIO;
+const BOOKSHELF_COVER_RATIO: number = 3 / 4;
 const MINI_TITLE_BAR_HEIGHT: number = 56;
 const SHELF_FILTER_TOP_OFFSET: number = MINI_TITLE_BAR_HEIGHT;
 const SHELF_FILTER_ROW_HEIGHT: number = 48;
@@ -175,6 +176,18 @@ export struct FavoritePage {
   @Local sourceCoverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
   @Local readerOpening: ShelfReaderOpenState = new ShelfReaderOpenState();
   @Local bookColumns: number = 3;
+  @Local shelfPlugins: OpenPluginService = OpenPluginService.instance;
+  @Local shelfPluginId: string = '';
+
+  @Computed
+  get shelfStyles(): OpenPack[] {
+    return this.shelfPlugins.providers('bookshelf').filter((pack: OpenPack): boolean => !!pack.bookshelf);
+  }
+
+  @Computed
+  get pluginStyle(): ShelfStyle | undefined {
+    return this.shelfStyles.find((pack: OpenPack): boolean => pack.id === this.shelfPluginId)?.bookshelf;
+  }
   @Local favoriteBooks: Book[] = [];
   @Local showShelfSource: boolean = GeneralSettings.current.showShelfSource;
   @Local sourceNames: Map<string, string> = new Map();
@@ -550,17 +563,8 @@ export struct FavoritePage {
   }
 
   @Computed
-  get shelfFilterItems(): SegmentButtonV2Items {
-    return new SegmentButtonV2Items([
-      { text: this.shelfFilterText($r('app.string.shelf_filter_all_count'), this.shelfGroupBooks.length) },
-      { text: this.shelfFilterText($r('app.string.shelf_filter_audio_count'), this.shelfAudioCount) },
-      { text: this.shelfFilterText($r('app.string.shelf_filter_text_count'), this.shelfTextCount) },
-      { text: this.shelfFilterText($r('app.string.shelf_filter_comic_count'), this.shelfGroupBooks.filter((book: Book): boolean => book.contentType === 'comic').length) }
-    ]);
-  }
-
-  private shelfFilterText(label: Resource, count: number): string {
-    return this.getUIContext().getHostContext()?.resourceManager.getStringSync(label.id, count) ?? count.toString();
+  get shelfFilterLabels(): Resource[] {
+    return [this.shelfFilterLabel(0), this.shelfFilterLabel(1), this.shelfFilterLabel(2), this.shelfFilterLabel(3)];
   }
 
   @Computed
@@ -772,7 +776,7 @@ export struct FavoritePage {
       onClose: (): void => { if (!this.addingCollectionBooks) this.showCollectionPicker = false; } })
   }
 
-  private collectionFilterLabel(index: number): Resource {
+  private shelfFilterLabel(index: number): Resource {
     if (index === 1) return $r('app.string.shelf_filter_audio_count', this.shelfAudioCount);
     if (index === 2) return $r('app.string.shelf_filter_text_count', this.shelfTextCount);
     if (index === 3) return $r('app.string.shelf_filter_comic_count',
@@ -785,7 +789,7 @@ export struct FavoritePage {
     Row({ space: 6 }) {
       ForEach([0, 1, 2, 3], (index: number) => {
         Button({ type: ButtonType.Capsule, stateEffect: true }) {
-          Text(this.collectionFilterLabel(index)).fontSize(11)
+          Text(this.shelfFilterLabel(index)).fontSize(11)
             .fontWeight(this.shelfFilter === index ? FontWeight.Medium : FontWeight.Regular)
             .fontColor(this.shelfFilter === index ? AppColor.Brand : AppTheme.TextSecondary)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -850,8 +854,11 @@ export struct FavoritePage {
       if (this.collectionInitialData !== undefined) this.applyCollectionInitialData(this.collectionInitialData);
     } else {
       const viewRevision: number = this.viewModeRevision;
-      PreferenceService.getShelfViewMode().then((mode: number): void => {
+      this.shelfPlugins.initialize(this.context);
+      PreferenceService.getShelfViewMode().then(async (mode: number): Promise<void> => {
+        const plugin = await PreferenceService.getShelfPlugin();
         if (this.alive && viewRevision === this.viewModeRevision) {
+          this.shelfPluginId = plugin;
           this.viewMode = mode;
           if (mode === 3 && !this.loading) this.refreshCollectionRecent();
         }
@@ -1656,21 +1663,22 @@ export struct FavoritePage {
     return isReading ? $r('app.string.shelf_read_not_started') : $r('app.string.shelf_listen_not_started');
   }
 
-  private selectViewMode(mode: number): void {
+  private selectViewMode(mode: number, plugin: string = ''): void {
     this.shelfMenuVisible = false;
-    if (this.viewMode === mode) return;
+    if (this.viewMode === mode && this.shelfPluginId === plugin) return;
     this.viewModeRevision++;
     if (mode === 4 && this.showShelfSearch) {
       this.applyShelfSearch('');
       this.showShelfSearch = false;
     }
     this.getUIContext().animateTo({ duration: 220, curve: Curve.FastOutSlowIn }, () => {
+      this.shelfPluginId = plugin;
       this.viewMode = mode;
     });
     if (mode === 3) this.refreshCollectionRecent();
     else this.onHistoryUpdated({});
     this.viewModeSaveTask = this.viewModeSaveTask.then((): Promise<void> =>
-      PreferenceService.setShelfViewMode(mode)).catch((): void => {});
+      PreferenceService.setShelfViewMode(mode, plugin)).catch((): void => {});
   }
 
   private toggleCollectionOverview(): void {
@@ -2000,15 +2008,25 @@ export struct FavoritePage {
           this.shelfMenuIcon(this.viewButtonRole(mode))
           Text(this.viewLabel(mode)).fontSize(AppFont.Body)
             .fontColor(AppTheme.TextPrimary).layoutWeight(1)
-          if (mode === this.viewMode) {
+          if (mode === this.viewMode && !this.pluginStyle) {
             SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18)
               .fontColor([AppTheme.IconPrimary]).flexShrink(0)
           }
         }.width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
           .borderRadius(AppRadius.Sm)
-          .accessibilitySelected(mode === this.viewMode)
+          .accessibilitySelected(mode === this.viewMode && !this.pluginStyle)
           .onClick((): void => this.selectViewMode(mode))
       }, (mode: number): string => mode.toString())
+      ForEach(this.shelfStyles, (pack: OpenPack) => {
+        Row({ space: AppSpace.Sm }) {
+          Text(pack.name).fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary).layoutWeight(1).maxLines(1)
+          if (pack.id === this.shelfPluginId) {
+            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(18).fontColor([AppColor.Brand])
+          }
+        }.width('100%').height(48).padding({ left: AppSpace.Sm, right: AppSpace.Sm })
+          .accessibilitySelected(pack.id === this.shelfPluginId)
+          .onClick((): void => this.selectViewMode(0, pack.id))
+      }, (pack: OpenPack): string => pack.id + ':' + pack.version)
     }.width('100%').padding(AppSpace.Xxs)
   }
 
@@ -2021,7 +2039,9 @@ export struct FavoritePage {
 
   private shelfMenuLabels(): ResourceStr[] {
     if (this.shelfMenuSection === 'view') {
-      return [this.viewLabel(0), this.viewLabel(1), this.viewLabel(3), this.viewLabel(5)];
+      const labels: ResourceStr[] = [this.viewLabel(0), this.viewLabel(1), this.viewLabel(3), this.viewLabel(5)];
+      this.shelfStyles.forEach((pack: OpenPack): void => { labels.push(pack.name); });
+      return labels;
     }
     if (this.shelfMenuSection === 'status') {
       return [this.statusFilterLabel(0), this.statusFilterLabel(1), this.statusFilterLabel(2)];
@@ -2061,11 +2081,9 @@ export struct FavoritePage {
       rowWidth += ui.px2vp(ui.fp2px(18)) + AppSpace.Sm;
       if (this.shelfMenuSection === 'view') rowWidth += AppSpace.Xxs * 2;
     }
-    const titleWidth: number = ui.px2vp(measure.measureText({
+    const headerWidth: number = this.shelfMenuSection === 'main' ? 0 : ui.px2vp(measure.measureText({
       textContent: this.shelfMenuTitle(), fontSize: AppFont.BodyL, fontWeight: FontWeight.Medium
-    }));
-    const headerWidth: number = titleWidth + 36 + AppSpace.Xs + AppSpace.Xxs * 2 +
-      (this.shelfMenuSection === 'main' ? 0 : 36 + AppSpace.Xxs);
+    })) + 36 + AppSpace.Xs + AppSpace.Xxs * 2;
     const contentWidth: number = Math.ceil(Math.max(rowWidth, headerWidth) + AppSpace.Xxs * 2);
     return ImmersiveMenu.width(this.shelfWidth, contentWidth);
   }
@@ -2085,25 +2103,20 @@ export struct FavoritePage {
   @LocalBuilder
   private buildShelfMenu() {
     Column() {
-      Row({ space: AppSpace.Xxs }) {
-        if (this.shelfMenuSection !== 'main') {
+      if (this.shelfMenuSection !== 'main') {
+        Row({ space: AppSpace.Xxs }) {
           Button({ type: ButtonType.Circle }) {
             SymbolGlyph($r('sys.symbol.chevron_left')).fontSize(18)
               .fontColor([AppTheme.IconPrimary])
           }.width(36).height(36).backgroundColor(Color.Transparent)
             .accessibilityText($r('app.string.common_back'))
             .onClick((): void => { this.shelfMenuSection = 'main'; })
-        }
-        Text(this.shelfMenuTitle()).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
-          .fontColor(AppTheme.TextPrimary).layoutWeight(1)
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.xmark')).fontSize(16).fontColor([AppTheme.IconPrimary])
-        }.width(36).height(36).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.common_close'))
-          .onClick((): void => { this.shelfMenuVisible = false; })
-      }.width('100%').height(44).padding({ left: AppSpace.Xs, right: AppSpace.Xxs })
+          Text(this.shelfMenuTitle()).fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
+            .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+        }.width('100%').height(44).padding({ left: AppSpace.Xs, right: AppSpace.Xxs })
+      }
       if (this.shelfMenuSection === 'view') {
-        this.buildViewMenu()
+        Scroll() { this.buildViewMenu() }.constraintSize({ maxHeight: 360 }).scrollBar(BarState.Off)
       } else if (this.shelfMenuSection === 'status') {
         this.buildStatusFilterMenu()
       } else if (this.shelfMenuSection === 'group') {
@@ -3022,6 +3035,8 @@ export struct FavoritePage {
           onShelfTouch: (active: boolean): void => this.onRecentTouch(active),
           onContentScroll: (offset: number, state: ScrollState): void => this.handleShelfScroll(offset, state),
           onScrollStopped: (): void => this.finishShelfScroll() })
+      } else if (this.pluginStyle) {
+        this.buildPluginShelf(this.pluginStyle)
       } else if (this.viewMode === 0) {
         // 三列书卡复用 List 的首尾边界，内容不足一屏时回弹后仍停留在安全起点。
         List({ scroller: this.listScroller }) {
@@ -3111,10 +3126,6 @@ export struct FavoritePage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (this.collectionGroup === undefined && this.viewMode !== 4) {
-        ThemeBackgroundComponent({ scene: ThemeBackgroundScene.Shelf, appScene: AppBackgroundScene.Shelf })
-      }
-
       if (this.collectionGroup !== undefined) {
         Stack({ alignContent: Alignment.Top }) {
           this.buildShelfBody()
@@ -3251,6 +3262,7 @@ export struct FavoritePage {
     }
     .width('100%')
     .height('100%')
+    .backgroundColor(this.collectionGroup === undefined ? $r('app.color.primary_page_background') : Color.Transparent)
     .expandSafeArea([SafeAreaType.SYSTEM], this.collectionGroup === undefined ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
     .id(this.collectionGroup === undefined ? SHELF_LAYOUT_ID : 'shelf-collection-layout')
     .bindSheet($$this.showBatchDelete, this.buildBatchDeleteSheet(), {
@@ -3549,57 +3561,13 @@ export struct FavoritePage {
           .onSubmit((value: string): void => this.applyShelfSearch(value))
       }
       if (this.viewMode !== 3) {
-      Stack({ alignContent: Alignment.Center }) {
-        CapsuleSegmentButtonV2({
-          items: this.shelfFilterItems,
+        ContentTypeSpringTabs({
+          labels: this.shelfFilterLabels,
           selectedIndex: this.shelfFilter,
-          $selectedIndex: (index: number): void => this.selectShelfFilter(index),
-          itemFontSize: LengthMetrics.fp(13),
-          itemSelectedFontSize: LengthMetrics.fp(13),
-          itemFontWeight: FontWeight.Regular,
-          itemSelectedFontWeight: FontWeight.Medium,
-          itemFontColor: ColorMetrics.resourceColor(AppTheme.TextSecondary),
-          itemSelectedFontColor: ColorMetrics.resourceColor(HomeTheme.Accent),
-          itemSelectedBackgroundColor: ColorMetrics.resourceColor($r('app.color.shelf_filter_selected_background')),
-          itemBorderRadius: LengthMetrics.vp(17),
-          itemMinHeight: LengthMetrics.vp(34),
-          itemShadow: { radius: 0, color: Color.Transparent },
-          buttonBackgroundColor: ColorMetrics.resourceColor($r('app.color.shelf_filter_background')),
-          buttonBackgroundBlurStyle: PlatformCompat.immersiveMaterial ? undefined : BlurStyle.COMPONENT_ULTRA_THIN,
-          buttonBorderRadius: LengthMetrics.vp(20),
-          buttonMinHeight: LengthMetrics.vp(40),
-          buttonPadding: LengthMetrics.vp(3),
-          backgroundSystemMaterial: AppMaterial.FloatingControl
+          shelfMaterial: true,
+          interactive: !this.removingBook && !this.showBatchDelete,
+          onSelect: (index: number): void => this.selectShelfFilter(index)
         })
-        .width('100%')
-
-        // 描边层与原生按钮的等宽选项及 3vp 内边距对齐，整棵装饰子树不参与触摸命中。
-        Row() {
-          ForEach([0, 1, 2, 3], (index: number) => {
-            Row()
-              .layoutWeight(1)
-              .height(34)
-              .borderRadius(17)
-              .border({ width: 1, color: $r('app.color.shelf_filter_selected_border') })
-              .opacity(this.shelfFilter === index ? 1 : 0)
-              .animation({ duration: 180, curve: Curve.EaseInOut })
-          }, (index: number) => index.toString())
-        }
-        .width('100%')
-        .height(40)
-        .padding(3)
-        .hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS)
-        .accessibilityLevel('no-hide-descendants')
-
-        Row()
-          .width('100%')
-          .height(40)
-          .borderRadius(20)
-          .border({ width: 1, color: $r('app.color.shelf_filter_border') })
-          .hitTestBehavior(HitTestMode.BLOCK_DESCENDANTS)
-          .accessibilityLevel('no-hide-descendants')
-      }
-      .width('100%').height(40)
       }
 
     }
@@ -3672,13 +3640,167 @@ export struct FavoritePage {
       .bindContextMenu(this.bookActions(book), ResponseType.RightClick, this.bookMenuOptions())
   }
 
+  private pluginPercent(book: Book): number {
+    const index = book.contentType === 'text' || book.contentType === 'comic' ?
+      this.textProgressMap.get(book.id)?.resourceIndex : this.chapterIdxMap[book.id];
+    const total = this.getChapterCount(book);
+    return index === undefined || total === 0 ? 0 : Math.min(100, Math.round(100 * (index + 1) / total));
+  }
+
+  @Builder
+  private pluginCover(book: Book, design: ShelfStyle) {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      PhysicalBookCover({ url: book.cover, title: book.title, author: book.author,
+        localPlaceholder: book.id.startsWith('import_'), showImage: !this.isMissingCachedBook(book),
+        overlayContent: (): void => this.buildTileCoverOverlay(book) })
+      if (design.progress === 'badge') {
+        Text(this.pluginPercent(book) + '%').fontSize(11).fontColor(Color.White)
+          .backgroundColor(design.accent || AppColor.Brand).padding(4).borderRadius(5)
+      }
+    }.width('100%').aspectRatio(design.ratio).borderRadius(design.radius).clip(true)
+      .border({ width: this.selectedBookIds.has(book.id) ? 2 : (design.border ? 1 : 0),
+        color: this.selectedBookIds.has(book.id) ? AppColor.Brand : design.border || Color.Transparent })
+      .shadow({ radius: design.shadow, offsetY: 3, color: '#55000000' }).hitTestBehavior(HitTestMode.None)
+  }
+
+  @Builder
+  private pluginInfo(book: Book, design: ShelfStyle) {
+    Column({ space: 3 }) {
+      ForEach(design.fields, (field: string) => {
+        Text(field === 'title' ? book.title : field === 'author' ? book.author :
+          field === 'latest' ? book.latestChapterTitle || '' : this.shelfProgressText(book))
+          .fontSize(field === 'title' ? 14 : 11).fontWeight(field === 'title' ? FontWeight.Medium : FontWeight.Regular)
+          .fontColor(design.color || AppTheme.TextPrimary).maxLines(1).width('100%')
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      }, (field: string): string => field)
+      if (design.progress === 'bar') {
+        Progress({ value: this.pluginPercent(book), total: 100, type: ProgressType.Linear })
+          .color(design.accent || AppColor.Brand).width('100%')
+      } else if (design.progress === 'percent') {
+        Text(this.pluginPercent(book) + '%').fontSize(12).fontColor(design.accent || AppColor.Brand)
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private pluginCard(book: Book, design: ShelfStyle, row: boolean) {
+    Stack() {
+      Column({ space: 5 }) {
+        if (row) {
+          Row({ space: design.gap }) {
+            Column() { this.pluginCover(book, design) }.width(design.width)
+            Column() { this.pluginInfo(book, design) }.layoutWeight(1)
+          }.width('100%')
+        } else {
+          this.pluginCover(book, design)
+          this.pluginInfo(book, design)
+        }
+      }.width('100%').bindContextMenu(this.bookActions(book), ResponseType.LongPress, this.bookMenuOptions())
+        .onTouch((event: TouchEvent): void => this.handleShelfTouch(book.id, event))
+        .onClick((): void => {
+          if (!this.showBookActions && !this.resolvingTocId) this.handleBookTap(book, '');
+        })
+    }.width('100%').bindContextMenu(this.bookActions(book), ResponseType.RightClick, this.bookMenuOptions())
+      .scale({ x: this.pressedShelfBookId === book.id ? design.pressScale : 1,
+        y: this.pressedShelfBookId === book.id ? design.pressScale : 1 })
+      .animation({ duration: 140, curve: Curve.EaseOut })
+  }
+
+  @Builder
+  private pluginPlank(design: ShelfStyle) {
+    if (design.plank) {
+      Column() {
+        Row().width('100%').height(3).backgroundColor('#55FFFFFF')
+        Row().width('100%').height(5)
+        Row().width('100%').height(2).backgroundColor('#50000000')
+      }.width('100%').backgroundColor(design.plank).borderRadius(2)
+        .shadow({ radius: 6, color: '#60000000', offsetY: 4 })
+    }
+  }
+
+  @Builder
+  private pluginSection(section: string, design: ShelfStyle) {
+    Column({ space: design.gap }) {
+      if (section === 'recent' && this.collectionRecent.length > 0 && this.historyEnabled) {
+        Text(design.recentTitle || $r('app.string.collection_recent')).fontWeight(FontWeight.Bold)
+          .fontColor(design.color || AppTheme.TextPrimary)
+        PluginShelfStrip({ books: this.collectionRecent.map((entry: ShelfRecentBook): Book => entry.book),
+          design: design, card: (book: Book): void => this.pluginCard(book, design, false) })
+      } else if (section === 'decoration' && design.decoration) {
+        Image(design.decoration).width('100%').objectFit(ImageFit.Contain)
+      } else if (section === 'groups' || section === 'folders') {
+        ForEach(this.timelineGroups, (group: ShelfCollectionGroup) => {
+          Row({ space: 8 }) {
+            if (section === 'folders') {
+              SymbolGlyph($r('sys.symbol.folder')).fontSize(20).fontColor([design.accent || AppColor.Brand])
+            }
+            Text(group.id === BookPresentation.UNGROUPED ? $r('app.string.shelf_group_none') : group.id)
+              .fontColor(design.color || AppTheme.TextPrimary).fontWeight(FontWeight.Medium).layoutWeight(1)
+            Text(String(group.books.length)).fontColor(design.color || AppTheme.TextSecondary)
+            SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor([design.color || AppTheme.IconPrimary])
+          }.height(44).width('100%').onClick((): void => this.openCollectionGroup(group.id))
+          if (section === 'groups') {
+            PluginShelfStrip({ books: group.books, design: design,
+              card: (book: Book): void => this.pluginCard(book, design, false) })
+            this.pluginPlank(design)
+          }
+        }, (group: ShelfCollectionGroup): string => JSON.stringify([group.id, group.books.map((b: Book): string => b.id)]))
+      } else if (section === 'books') {
+        PluginShelfStrip({ books: this.filteredShelfBooks, design: design,
+          card: (book: Book): void => this.pluginCard(book, design, false) })
+        this.pluginPlank(design)
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start).padding({ bottom: design.gap })
+  }
+
+  @Builder
+  private buildPluginShelf(design: ShelfStyle) {
+    Stack() {
+      Row().width('100%').height('100%').linearGradient({ angle: 165,
+        colors: [[design.background || Color.Transparent, 0], [design.gradient || design.background || Color.Transparent, 1]] })
+      if (design.image) {
+        Image(design.image).width('100%').height('100%').objectFit(ImageFit.Cover)
+      }
+      List({ scroller: this.listScroller }) {
+        ListItemGroup({ header: this.buildShelfContentInset() }) {}
+        ForEach(design.sections, (section: string) => {
+          if (section === 'books' && design.layout !== 'horizontal') {
+            ListItemGroup({ space: design.gap }) {
+              LazyForEach(this.bookDataSource, (book: Book) => {
+                ListItem() {
+                  Column({ space: 8 }) {
+                    RecordDissolveEffect({ snapshotId: this.shelfCoverId(book, false) + '-dissolve',
+                      itemHeight: undefined, particleBudget: this.dissolveParticleBudget,
+                      lightweight: this.lightweightShelfDelete, active: this.dissolvingBookIds.has(book.id),
+                      content: (): void => this.pluginCard(book, design, design.layout === 'list'),
+                      onFinished: (): void => this.completeShelfDissolve(book.id) })
+                    this.pluginPlank(design)
+                  }.width('100%')
+                }.onVisibleAreaChange([0], (_visible: boolean, ratio: number): void =>
+                  this.markShelfBookVisible(book.id, ratio))
+              }, (book: Book): string => JSON.stringify([book.id, book.title, book.cover, book.latestChapterTitle]))
+            }
+          } else {
+            ListItemGroup({ header: this.pluginSection(section, design) }) {}
+          }
+        }, (section: string): string => this.shelfPluginId + ':' + section)
+      }.lanes(design.layout === 'grid' ? Math.min(design.columns, this.bookColumns) : 1, design.gap)
+        .padding({ left: AppSpace.Md, right: AppSpace.Md }).width('100%').height('100%')
+        .contentEndOffset(this.shelfContentEndOffset()).scrollBar(BarState.Off)
+        .onDidScroll((offset: number, state: ScrollState): void => this.handleShelfScroll(offset, state))
+        .onScrollStop((): void => this.finishShelfScroll())
+        .edgeEffect(design.spring ? EdgeEffect.Spring : EdgeEffect.None)
+    }.width('100%').height('100%')
+  }
+
   @Builder
   buildBookTile(book: Book) {
     Stack() {
-    Column({ space: AppSpace.Xs }) {
+    Column() {
       Stack({ alignContent: Alignment.TopStart }) {
         PhysicalBookCover({ url: book.cover, title: book.title, author: book.author,
           localPlaceholder: book.id.startsWith('import_'), showImage: !this.isMissingCachedBook(book),
+          imgHeight: '100%', useFixedHeight: true, floatingShelfShadow: true,
           overlayContent: (): void => this.buildTileCoverOverlay(book) })
       }.width('100%').aspectRatio(BOOKSHELF_COVER_RATIO)
         .border({ width: this.isManaging && this.selectedBookIds.has(book.id) ? 2 : 0,
@@ -3691,6 +3813,8 @@ export struct FavoritePage {
 
       Text(book.title)
         .fontSize(AppFont.Body)
+        .fontWeight(600)
+        .margin({ top: 8 })
         .fontColor(AppTheme.TextPrimary)
         .maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -3698,6 +3822,7 @@ export struct FavoritePage {
         .copyOption(CopyOptions.None)
       Text(this.getProgressText(book))
         .fontSize(AppFont.Caption)
+        .margin({ top: 4 })
         .fontColor(AppTheme.TextTertiary)
         .maxLines(1)
         .width('100%')

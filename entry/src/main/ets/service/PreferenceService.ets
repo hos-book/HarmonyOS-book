@@ -1428,17 +1428,6 @@ export class PreferenceService {
     book.chaptersDescending = await PreferenceService.getTocOrder(book.id);
   }
 
-  static async getRankingPluginActive(): Promise<boolean> {
-    const store = await PreferenceService.ensureStore();
-    return await store.get('ranking_plugin_active', true) === true;
-  }
-
-  static async setRankingPluginActive(active: boolean): Promise<void> {
-    const store = await PreferenceService.ensureStore();
-    await store.put('ranking_plugin_active', active);
-    await store.flush();
-  }
-
   static async getRankingCategories(): Promise<string> {
     const s = await PreferenceService.ensureStore();
     const value = await s.get('ranking_categories_v1', '');
@@ -1679,8 +1668,14 @@ export class PreferenceService {
     }
   }
 
-  static async setShelfViewMode(mode: number): Promise<void> {
+  static async getShelfPlugin(): Promise<string> {
     const store = await PreferenceService.ensureStore();
+    return String(await store.get('shelf_plugin', ''));
+  }
+
+  static async setShelfViewMode(mode: number, plugin: string = ''): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    await store.put('shelf_plugin', plugin);
     await store.put('shelf_view_mode', mode === 2 ? 3 : (mode === 1 || mode === 3 || mode === 4 || mode === 5 ? mode : 0));
     await store.flush();
   }
@@ -1915,7 +1910,7 @@ export class PreferenceService {
     await s.flush();
   }
 
-  /** 首页默认听书源，以导入源 URL 持久化。 */
+  /** 以 URL 持久化用户选定的首页来源。 */
   static async getHomeSourceUrl(): Promise<string> {
     const store = await PreferenceService.ensureStore();
     const value = await store.get(KEY_HOME_SOURCE_URL, '');

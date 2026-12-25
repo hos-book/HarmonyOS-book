@@ -1,7 +1,8 @@
+import { common } from '@kit.AbilityKit';
 import { RankingBoard, RankingPlatform } from '../../model/Ranking';
 import { PreferenceService } from '../PreferenceService';
 import { RankingService } from './RankingService';
-import { RankingPlugin } from './RankingPlugin';
+import { NetworkRankingService } from './NetworkRankingService';
 import { ReadingPluginService } from '../ReadingPluginService';
 import { HomeSourceService } from '../rulesource/HomeSourceService';
 
@@ -18,15 +19,14 @@ export class RankingCategorySetting {
 
 /** 按作品类型保存分区顺序及显示开关。 */
 export class RankingPreferences {
-  private static listeners: Set<(installed?: boolean) => void> = new Set();
+  private static listeners: Set<() => void> = new Set();
 
-  static async load(dir: string, aggregate?: boolean): Promise<RankingCategorySetting[]> {
-    if (aggregate !== true) await RankingPlugin.open(dir);
+  static async load(context: common.Context, aggregate?: boolean): Promise<RankingCategorySetting[]> {
     const raw = await PreferenceService.getRankingCategories();
     const plugin = ReadingPluginService.instance.sourceRankings;
-    const useSources = aggregate ?? (plugin.active && (!RankingPlugin.active ||
-      await PreferenceService.getHomeSourceUrl() === HomeSourceService.SOURCE_RANKINGS_URL));
-    const platforms: RankingPlatform[] = [];
+    const useSources = aggregate ?? (plugin.active &&
+      await PreferenceService.getHomeSourceUrl() === HomeSourceService.SOURCE_RANKINGS_URL);
+    let platforms: RankingPlatform[] = [];
     if (useSources && plugin.active) {
       const available = RankingService.platforms().slice(1);
       for (const id of plugin.pack?.channels ?? []) {
@@ -34,7 +34,7 @@ export class RankingPreferences {
         if (channel) platforms.push(channel);
       }
     } else {
-      platforms.push(...(RankingPlugin.platforms() ?? []));
+      platforms = await NetworkRankingService.platforms(context);
     }
     const result: RankingCategorySetting[] = [];
     for (const token of raw.split(',')) {
@@ -57,17 +57,7 @@ export class RankingPreferences {
       `${p.enabled ? '' : '!'}${p.id}`).join(','));
     RankingPreferences.listeners.forEach((listener: () => void): void => listener());
   }
-  static subscribe(listener: (installed?: boolean) => void): void { RankingPreferences.listeners.add(listener); }
-  static async setPluginActive(active: boolean): Promise<void> {
-    await RankingPlugin.setActive(active);
-    RankingPreferences.listeners.forEach((listener: (installed?: boolean) => void): void => listener(true));
-  }
-
-  static async changePlugin(dir: string, raw?: string): Promise<void> {
-    if (raw === undefined) await RankingPlugin.remove(dir);
-    else await RankingPlugin.install(dir, raw);
-    RankingPreferences.listeners.forEach((listener: (installed?: boolean) => void): void => listener(true));
-  }
+  static subscribe(listener: () => void): void { RankingPreferences.listeners.add(listener); }
   static async loadBoardOrder(): Promise<string[]> {
     return (await PreferenceService.getRankingBoardOrder()).split(',').filter((id: string): boolean => id.length > 0);
   }

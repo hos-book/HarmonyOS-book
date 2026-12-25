@@ -5,7 +5,6 @@ import { ImmersiveTabComponent } from '../components/ImmersiveTabComponent';
 import { FrameCallback, LengthMetrics, curves } from '@kit.ArkUI';
 import { CoverImage } from '../components/CoverImage';
 import { BookRatingBadge } from '../components/BookRatingBadge';
-import { RankingPosterBackground } from '../components/RankingPosterBackground';
 import { AppColor, AppMaterial, HomeTheme, AppSpace, AppRadius, AppTheme, AppCurve, AppMotion } from '../theme/Theme';
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from '../components/ThemeIconComponent';
@@ -19,7 +18,7 @@ import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSou
 import { RankingBoardOrderComponent } from '../components/RankingBoardOrderComponent';
 import { SearchCache } from '../utils/SearchCache';
 import { RankingService } from '../service/ranking/RankingService';
-import { RankingPlugin } from '../service/ranking/RankingPlugin';
+import { NetworkRankingService } from '../service/ranking/NetworkRankingService';
 import { RankingFeedbackService } from '../service/ranking/RankingFeedbackService';
 import { SourceRankingLoader } from '../service/rulesource/SourceRankingLoader';
 import { HomeBlockSection, SearchResult } from '../model/BookSource';
@@ -2022,33 +2021,12 @@ struct RankingSearchChrome {
 
 
 @ComponentV2
-struct RankingHeaderBackdrop {
-  @Require @Param motion: RankingHeaderMotion;
-  @Param cover: string = '';
-  @Param imageHeight: number = 0;
-  @Param suspended: boolean = false;
-
-  build() {
-    Stack({ alignContent: Alignment.Top }) {
-      RankingPosterBackground({ cover: this.cover, imageHeight: this.imageHeight, suspended: this.suspended })
-      Column().width('100%').height(this.imageHeight)
-        .linearGradient({ angle: 180, colors: [[Color.Transparent, 0.25], [HomeTheme.BgNeutral, 1]] })
-    }.width('100%').height(this.imageHeight)
-      .translate({ y: -this.motion.offset }).clip(true).hitTestBehavior(HitTestMode.None)
-      .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT],
-        [SafeAreaEdge.TOP, SafeAreaEdge.START, SafeAreaEdge.END])
-      .accessibilityLevel('no')
-  }
-}
-
-@ComponentV2
 export struct RankingHomePage {
   @Param visible: boolean = true;
   @Param active: boolean = true;
   @Param tabSliding: boolean = false;
   @Local feedbackSettings: GeneralSettings = GeneralSettings.current;
   private feedback: RankingFeedbackService = new RankingFeedbackService();
-  @Param customBackground: boolean = false;
   /** 底部占用高度（系统避让区 + 底栏），由 MainPage 逐层透传，供详情卡片避让。 */
   @Param bottomTabInset: number = 0;
   /** 详情态确认后由页面打开阅读器；resourceIndex 用于目录点章，返回时回调 onReturn。 */
@@ -2208,7 +2186,6 @@ export struct RankingHomePage {
   @Local fanDragging: boolean = false;
   @Local posterCount: number = 0;
   @Local posterVisible: boolean = false;
-  @Local posterCover: string = '';
   @Local contentHeight: number = 800;
   private headerOffset: number = 0;
   @Local headerMotion: RankingHeaderMotion = new RankingHeaderMotion();
@@ -2233,10 +2210,10 @@ export struct RankingHomePage {
   @Local cardVisible: boolean = false;
   @Local cardBook: RankingBook = new RankingBook();
   @Local cardBookId: string = '';
-  private readonly rankingSettingsListener = (installed: boolean = false): void => {
-    if (!installed) this.reloadCategories();
+  private readonly rankingSettingsListener = (): void => {
+    this.reloadCategories();
   };
-  private pluginBoards: RankingBoard[] = [];
+  private networkBoards: RankingBoard[] = [];
   private sourceBlocks: HomeBlockSection[] = [];
   private boardOrder: string[] = [];
   private defaultBoards: RankingBoard[] = [];
@@ -2244,7 +2221,7 @@ export struct RankingHomePage {
   private async reloadCategories(): Promise<void> {
     const context = this.getUIContext().getHostContext();
     if (!context) return;
-    const settings = await RankingPreferences.load(context.filesDir, this.aggregate);
+    const settings = await RankingPreferences.load(context, this.aggregate);
     this.boardOrder = await RankingPreferences.loadBoardOrder();
     if (!this.alive) return;
     const enabled = settings.filter((item: RankingCategorySetting): boolean => item.enabled);
@@ -2257,7 +2234,7 @@ export struct RankingHomePage {
 
   private applyBoards(): void {
     this.defaultBoards = !this.aggregate ?
-      RankingPlugin.ordered(this.pluginBoards, this.platforms.slice(1)) :
+      NetworkRankingService.ordered(this.networkBoards, this.platforms.slice(1)) :
       RankingService.boards(this.sourceBlocks, this.platforms.slice(1), this.defaultBoards);
     this.boards = RankingPreferences.orderBoards(this.defaultBoards, this.boardOrder);
     this.syncBoards();
@@ -2414,10 +2391,10 @@ export struct RankingHomePage {
       await this.reloadCategories();
       if (!current()) return;
       if (!this.aggregate) {
-        if (!nextBatch) this.pluginBoards = [];
-        await RankingPlugin.load(channel, board?.id ?? '', current, (batch: RankingBoard[]): void => {
+        if (!nextBatch) this.networkBoards = [];
+        await NetworkRankingService.load(channel, board?.id ?? '', current, (batch: RankingBoard[]): void => {
           const ids = new Set(batch.map((item: RankingBoard): string => item.id));
-          this.pluginBoards = this.pluginBoards.filter((item: RankingBoard): boolean => !ids.has(item.id)).concat(batch);
+          this.networkBoards = this.networkBoards.filter((item: RankingBoard): boolean => !ids.has(item.id)).concat(batch);
           if (this.active && !this.boardTransitioning && !this.boardFlowActive) this.applyBoards();
         });
         return;
@@ -4335,7 +4312,6 @@ export struct RankingHomePage {
           const book = this.posterItems.find((entry: RankingBook): boolean => entry.id === id);
           if (book !== undefined) this.openCardFromPoster(book, nodeId);
         },
-        onCoverChange: (cover: string): void => { this.posterCover = cover; },
         onVerticalScroll: (offset: number): void => this.scrollFromPoster(offset),
         onVerticalFling: (velocity: number): void => this.flingFromPoster(velocity) })
       .onVisibleAreaChange([0, 0.5, 1], (visible: boolean, ratio: number): void => { this.posterVisible = visible && ratio >= 0.5; })
@@ -4459,8 +4435,6 @@ export struct RankingHomePage {
   get headerRange(): number { return RANKING_SEARCH_HEIGHT + this.posterHeight(); }
 
   @Computed
-  get posterBackgroundHeight(): number { return this.topSafe + this.headerRange + 48; }
-
   get searchViewportHeight(): number {
     return Math.max(0, RANKING_SEARCH_HEIGHT - this.headerOffset);
   }
@@ -5183,13 +5157,6 @@ export struct RankingHomePage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      if (AppTheme.ShowCoverBackdrop && !this.customBackground) {
-        RankingHeaderBackdrop({ motion: this.headerMotion, cover: this.posterCover,
-          imageHeight: this.posterBackgroundHeight,
-          suspended: !this.active || this.activeBoard !== undefined || this.boardTransitioning || this.cardVisible })
-          .opacity(this.homeChromeOpacity())
-          .visibility(this.homeLayerVisibility())
-      }
       HdsNavigation() {
         Refresh({ refreshing: $$this.refreshing, builder: this.emptyRefreshIndicator() }) {
           Scroll(this.headerScroller) {
@@ -5270,8 +5237,7 @@ export struct RankingHomePage {
         this.boardOrderSheet()
       }
     }.width('100%').height('100%')
-    .backgroundColor(this.boardFlowActive ? HomeTheme.BgNeutral :
-      (!AppTheme.ShowCoverBackdrop || this.customBackground ? Color.Transparent : HomeTheme.BgNeutral))
+    .backgroundColor(this.boardFlowActive ? HomeTheme.BgNeutral : $r('app.color.primary_page_background'))
     .enabled(!this.boardTransitioning)
     .id('rankingCardAnchor')
     .clip(true)

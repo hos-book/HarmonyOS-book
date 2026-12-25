@@ -1,33 +1,26 @@
-import { fileIo } from '@kit.CoreFileKit';
+import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
 import { RankingBoard, RankingBook, RankingPlatform } from '../../model/Ranking';
 import { HttpClient } from '../http/HttpClient';
-import { PreferenceService } from '../PreferenceService';
 import { LightSourceSandbox } from '../rulesource/light/LightSourceSandbox';
 
-export const RANKING_PLUGIN: string = 'network-rankings';
-
-class PluginPlatform {
+class NetworkRankingPlatform {
   id: string = '';
   name: string = '';
   charset: string = '';
   headers: Record<string, string> = {};
 }
 
-class PluginBoard {
+class NetworkRankingBoard {
   id: string = '';
   platform: string = '';
   title: string = '';
   url: string = '';
 }
 
-class PluginDocument {
-  format: number = 0;
-  id: string = '';
-  version: number = 0;
-  abi: string = '';
-  name: string = '';
-  platforms: PluginPlatform[] = [];
-  boards: PluginBoard[] = [];
+class NetworkRankingConfig {
+  platforms: NetworkRankingPlatform[] = [];
+  boards: NetworkRankingBoard[] = [];
   script: string[] = [];
 }
 
@@ -35,61 +28,25 @@ class ScriptResult {
   value: string = '';
 }
 
-class PluginBook extends RankingBook {
+class NetworkRankingBook extends RankingBook {
   detailUrl?: string;
 }
 
-export class RankingPlugin {
-  private static document?: PluginDocument;
-  static active: boolean = false;
+export class NetworkRankingService {
+  private static config: NetworkRankingConfig = new NetworkRankingConfig();
 
-  static async open(dir: string): Promise<void> {
-    const path = dir + '/network-rankings.jtplugin';
-    if (RankingPlugin.document === undefined && await fileIo.access(path)) {
-      RankingPlugin.active = await PreferenceService.getRankingPluginActive();
-      RankingPlugin.document = JSON.parse(await fileIo.readText(path));
+  static async platforms(context: common.Context): Promise<RankingPlatform[]> {
+    if (NetworkRankingService.config.platforms.length === 0) {
+      const bytes = await context.resourceManager.getRawFileContent('network_rankings.json');
+      const config: NetworkRankingConfig = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes));
+      NetworkRankingService.config = config;
     }
-  }
-
-  static async install(dir: string, raw: string): Promise<void> {
-    const doc: PluginDocument = JSON.parse(raw);
-    if (doc.id !== RANKING_PLUGIN || doc.format !== 1 || doc.abi !== 'rankings-v1' ||
-      !doc.platforms?.length || !doc.boards?.length || !doc.script?.length) {
-      throw new Error('plugin_package');
-    }
-    const dest = await fileIo.open(dir + '/network-rankings.jtplugin',
-      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
-    try {
-      await fileIo.write(dest.fd, raw);
-    } finally {
-      await fileIo.close(dest);
-    }
-    RankingPlugin.document = doc;
-    await RankingPlugin.setActive(true);
-  }
-
-  static async setActive(active: boolean): Promise<void> {
-    await PreferenceService.setRankingPluginActive(active);
-    RankingPlugin.active = active;
-  }
-
-  static async remove(dir: string): Promise<void> {
-    await fileIo.unlink(dir + '/network-rankings.jtplugin');
-    RankingPlugin.document = undefined;
-    RankingPlugin.active = false;
-  }
-
-  static version(): number {
-    return RankingPlugin.document?.version ?? 0;
-  }
-
-  static platforms(): RankingPlatform[] | undefined {
-    if (!RankingPlugin.active) return undefined;
-    return RankingPlugin.document?.platforms.map((p: PluginPlatform): RankingPlatform =>
+    return NetworkRankingService.config.platforms.map((p: NetworkRankingPlatform): RankingPlatform =>
       new RankingPlatform(p.id, p.name));
   }
 
-  private static async detail(script: string, platform: PluginPlatform, url: string, book: RankingBook): Promise<void> {
+  private static async detail(script: string, platform: NetworkRankingPlatform, url: string,
+    book: RankingBook): Promise<void> {
     const response = await HttpClient.request(url, {
       headers: platform.headers, charset: platform.charset, timeout: 10000
     });
@@ -103,13 +60,13 @@ export class RankingPlugin {
     if (row.coverUrl) book.coverUrl = row.coverUrl;
   }
 
-  private static async parse(script: string, rule: PluginBoard, platform: PluginPlatform,
+  private static async parse(script: string, rule: NetworkRankingBoard, platform: NetworkRankingPlatform,
     body: string): Promise<RankingBook[]> {
     const args = [rule.platform, rule.id, body].map((s: string): string => JSON.stringify(s)).join(',');
     const code = script + '\nJSON.stringify(RankingParser.parse(' + args + ').slice(0,99))';
     const result: ScriptResult = JSON.parse(await LightSourceSandbox.evaluateNative(code, rule.url, 2000));
-    const rows: PluginBook[] = JSON.parse(result.value);
-    return rows.map((row: PluginBook): RankingBook => {
+    const rows: NetworkRankingBook[] = JSON.parse(result.value);
+    return rows.map((row: NetworkRankingBook): RankingBook => {
       const book = new RankingBook();
       book.id = row.id;
       book.title = row.title;
@@ -124,7 +81,7 @@ export class RankingPlugin {
       if (url) {
         book.loadDetails = (): void => {
           book.loadDetails = undefined;
-          RankingPlugin.detail(script, platform, url, book).catch((): void => {});
+          NetworkRankingService.detail(script, platform, url, book).catch((): void => {});
         };
       }
       return book;
@@ -133,11 +90,10 @@ export class RankingPlugin {
 
   static async load(channel: string, boardId: string, current: () => boolean,
     publish: (boards: RankingBoard[]) => void): Promise<void> {
-    const doc = RankingPlugin.document;
-    if (!RankingPlugin.active || !doc) return;
-    const script = doc.script.join('\n');
-    const groups = new Map<string, PluginBoard[]>();
-    for (const rule of doc.boards) {
+    const config = NetworkRankingService.config;
+    const script = config.script.join('\n');
+    const groups = new Map<string, NetworkRankingBoard[]>();
+    for (const rule of config.boards) {
       if (channel && rule.platform !== channel || boardId && boardId !== rule.id) continue;
       const group = groups.get(rule.url) ?? [];
       group.push(rule);
@@ -148,7 +104,7 @@ export class RankingPlugin {
       while (current() && queue.length > 0) {
         const group = queue.shift();
         if (!group) return;
-        const platform = doc.platforms.find((p: PluginPlatform): boolean => p.id === group[0].platform);
+        const platform = config.platforms.find((p: NetworkRankingPlatform): boolean => p.id === group[0].platform);
         if (!platform) continue;
         try {
           const response = await HttpClient.request(group[0].url, {
@@ -159,7 +115,7 @@ export class RankingPlugin {
           for (const rule of group) {
             if (!current()) return;
             const board = new RankingBoard(rule.id, platform.id, platform.name, rule.title);
-            board.books = await RankingPlugin.parse(script, rule, platform, response.body);
+            board.books = await NetworkRankingService.parse(script, rule, platform, response.body);
             board.fetchedAt = Date.now();
             if (board.books.length > 0) batch.push(board);
           }
@@ -174,7 +130,7 @@ export class RankingPlugin {
 
   static ordered(boards: RankingBoard[], enabled: RankingPlatform[]): RankingBoard[] {
     const result: RankingBoard[] = [];
-    for (const rule of RankingPlugin.document?.boards ?? []) {
+    for (const rule of NetworkRankingService.config.boards) {
       const board = boards.find((b: RankingBoard): boolean => b.id === rule.id);
       if (board && enabled.some((p: RankingPlatform): boolean => p.id === board.platformId)) result.push(board);
     }

@@ -28,10 +28,6 @@ import { RoleSpeechBook } from '../model/RoleSpeech';
 import { PluginManagementPage } from './PluginManagementPage';
 import { OpenPluginPage } from './OpenPluginPage';
 import { OpenPluginDetailPage } from './OpenPluginDetailPage';
-import { QingyePanelPage } from './QingyePanelPage';
-import { QingyeWebLoginPage } from './QingyeWebLoginPage';
-import { QingyeWebLoginRoute } from '../service/QingyeWebLogin';
-import { QingyePanelRoute } from '../model/QingyePlugin';
 import { PluginRoute } from '../service/OpenPluginService';
 import { ShengqiaoAccountPage } from './ShengqiaoAccountPage';
 import { ShengqiaoDebugPage } from './ShengqiaoDebugPage';
@@ -1085,7 +1081,8 @@ struct Index {
     } else if (name === 'account') {
       AccountPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
     } else if (name === 'settings') {
-      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot, pageBackground: AppTheme.SettingsBackground }) {
+      ProfileMenuDestination({ centeredRoot: stack === this.profileStack && this.profileRoot,
+        pageBackground: $r('app.color.primary_page_background'), useThemeBackground: false }) {
         SettingsPage({ navStack: stack, profileRoot: stack === this.profileStack && this.profileRoot })
       }
     } else if (name === 'jianjianSettings') {
@@ -1146,14 +1143,6 @@ struct Index {
     } else if (name === 'openPluginDetail' && typeof param === 'string') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
         OpenPluginDetailPage({ navStack: stack, pluginId: param })
-      }
-    } else if (name === 'qingyePanel' && param instanceof QingyePanelRoute) {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        QingyePanelPage({ navStack: stack, route: param })
-      }
-    } else if (name === 'qingyeWebLogin' && param instanceof QingyeWebLoginRoute) {
-      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
-        QingyeWebLoginPage({ navStack: stack, route: param })
       }
     } else if (name === 'openPlugin' && param instanceof PluginRoute) {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
@@ -1678,9 +1667,10 @@ struct DetailPageWrapper {
     this.applyRect(origin, viewport);
     if (payload.cardBook) this.prepareCard(isPush, source, target, viewport);
     this.previewVisible = true;
-    // 运动封面先在起点完成绘制，再接替来源与详情封面。
+    // 返回时在同一帧用运动封面接替详情原封面，再启动位移。
+    if (!isPush) this.coverHidden = true;
     this.afterLayout((): void => {
-      this.coverHidden = true;
+      if (isPush) this.coverHidden = true;
       OneShotTransitionCoordinator.getInstance().coverState.hiddenSourceId = payload.sourceNodeId;
       if (this.cardActive) {
         this.animateCard(isPush, source, target, viewport, proxy);
@@ -1757,14 +1747,13 @@ struct DetailPageWrapper {
       ]);
     } else {
       ui.keyframeAnimateTo({
-        delay: 60,
         onFinish: (): void => {
           if (!this.running || this.disposed) return;
           this.restoreSource();
           this.afterLayout((): void => this.finish(proxy, false));
         }
       }, [
-        { duration: 240, curve: Curve.EaseInOut, event: press },
+        { duration: 300, curve: Curve.EaseInOut, event: press },
         { duration: 80, curve: Curve.EaseInOut, event: (): void => this.applyRect(source, viewport) }
       ]);
     }

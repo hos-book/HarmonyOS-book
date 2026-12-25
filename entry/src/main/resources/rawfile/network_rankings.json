@@ -1,9 +1,4 @@
 {
-  "format": 1,
-  "id": "network-rankings",
-  "version": 2,
-  "abi": "rankings-v1",
-  "name": "全网榜单",
   "platforms": [
     {
       "id": "qqcomic",

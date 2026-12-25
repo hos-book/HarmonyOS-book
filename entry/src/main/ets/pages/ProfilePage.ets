@@ -1,11 +1,9 @@
 import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { AdaptiveLayout } from '../utils/AdaptiveLayout';
-import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { MedalService } from '../service/MedalService';
 import { HdsCompat } from '../utils/HdsCompat';
 import { AppColor, AppRadius, AppSpace, AppFont, AppTheme, AppTitleBar } from '../theme/Theme';
 import { CoverTheme } from '../theme/CoverTheme';
-import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
 import { ThemeAvatarArtwork } from '../components/ThemeSceneArtwork';
 import { WinterArtwork } from '../components/WinterArtwork';
 import { AppBackgroundScene } from '../model/AppBackground';
@@ -185,8 +183,6 @@ export struct ProfilePage {
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
-      ThemeBackgroundComponent({ appScene: AppBackgroundScene.Profile })
-
       HdsNavigation() {
         Scroll(this.scrollScroller) {
           Column({ space: AppSpace.Md }) {
@@ -256,6 +252,7 @@ export struct ProfilePage {
     }
     .width('100%')
     .height('100%')
+    .backgroundColor($r('app.color.primary_page_background'))
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
 
   }
@@ -342,11 +339,6 @@ export struct ProfilePage {
         .width('100%')
         .alignItems(VerticalAlign.Center)
         .padding({ left: AppSpace.Sm, right: ROW_INDENT, top: 14, bottom: 14 })
-        if (this.auth.logging || this.auth.restoring) {
-          InfinityLoadingIndicator({ indicatorSize: 24 })
-            .margin({ right: ROW_INDENT })
-            .accessibilityText($r('app.string.hw_auth_processing'))
-        }
       }
       .width('100%')
       .enabled(!this.auth.logging && !this.auth.restoring)

@@ -39,16 +39,12 @@ import { PlaybackStore } from '../service/PlaybackStore';
 import { WindowUtils } from '../utils/WindowUtils';
 import { EVT_SWITCH_TAB } from './ImportPage';
 import { WebEngineGate } from '../service/WebEngineGate';
-import { AppColor, HomeTheme, AppTheme, AppMaterial, AppMotion, AppCurve } from '../theme/Theme';
+import { AppColor, AppTheme, AppMaterial, AppMotion, AppCurve } from '../theme/Theme';
 import { ThemeIcons, ThemeIconRole } from '../theme/ThemeIcons';
 import { BookSourceAudioWebRuntimeHost } from '../service/rulesource/light/BookSourceAudioWebRuntimeHost';
 import { RuleSourceImportWebHost } from '../service/rulesource/light/RuleSourceImportWebHost';
 import { MainTabPolicy } from '../utils/MainTabPolicy';
 import { BottomTabIconService } from '../service/BottomTabIconService';
-import { ThemeBackdropComponent } from '../components/ThemeBackdropComponent';
-import { AppBackgroundScene } from '../model/AppBackground';
-import { AppBackgroundService } from '../service/AppBackgroundService';
-import { AppBackgroundLayerComponent } from '../components/AppBackgroundLayerComponent';
 
 /**
  * 全局事件:点击某本书时调,统一收口路由策略。
@@ -62,11 +58,11 @@ export interface NavigateToBookPayload {
   forceDetail?: boolean;
 }
 
-const FLOATING_BOTTOM: number = 4;
-const FLOATING_MIN_SAFE_BOTTOM: number = 8;
 const FLOATING_SIDE_MARGIN: number = 16;
 const FLOATING_BAR_GAP: number = 8;
-const FLOATING_TAB_HEIGHT: number = 60;
+const FLOATING_TAB_HEIGHT: number = 54;
+const FLOATING_STACKED_PLAYER_OFFSET: number = 2;
+const FIXED_TAB_HEIGHT: number = 52;
 const FLOATING_WIDE_BREAKPOINT: number = 600;
 const TAB_RESTORE_WIDTH_GROWTH: number = 48;
 const TAB_RESTORE_HEIGHT_GROWTH: number = 80;
@@ -137,31 +133,14 @@ export struct MainPage {
   private recordsBackHandler: (() => boolean) | undefined = undefined;
   @Local appearance: AppAppearance = AppAppearance.current;
   @Local bottomTabIcons: BottomTabIconService = BottomTabIconService.instance;
-  @Local appBackgrounds: AppBackgroundService = AppBackgroundService.instance;
-
-  private appBackgroundScene(): AppBackgroundScene {
-    if (this.currentTab === 1) return AppBackgroundScene.Shelf;
-    if (this.currentTab === 2) return AppBackgroundScene.Record;
-    if (this.currentTab === 3) return AppBackgroundScene.Profile;
-    return AppBackgroundScene.Home;
-  }
-
-  private hasAppBackground(): boolean {
-    if (AppTheme.resolve().packaged) return AppTheme.pageBackground(this.themeSceneName()).mode !== 'theme';
-    if (!this.appearance.useLegacyThemeOverrides) return false;
-    return this.appBackgrounds.revision >= 0 &&
-      this.appBackgrounds.resolve(this.appBackgroundScene()).preset !== 'theme';
-  }
-
-  private themeSceneName(): string { return ['home', 'shelf', 'record', 'profile'][this.currentTab]; }
   private useFloatingTabs(): boolean { return PlatformCompat.floatingTabs; }
   private useVerticalTabs(): boolean { return PlatformCompat.supports(24) && this.appearance.verticalBottomTabs; }
   private useWideFloatingBars(): boolean { return this.useVerticalTabs() && this.viewportWidth >= FLOATING_WIDE_BREAKPOINT; }
 
   private bottomTabInset(): number {
     return this.useFloatingTabs()
-      ? Math.max(this.bottomSafeVp, FLOATING_MIN_SAFE_BOTTOM) + FLOATING_BOTTOM + FLOATING_TAB_HEIGHT
-      : this.bottomSafeVp + 56;
+      ? this.floatingTabBottomVp + FLOATING_TAB_HEIGHT
+      : this.bottomSafeVp + FIXED_TAB_HEIGHT;
   }
   @Monitor('cardStore.visible')
   private onCardVisibleChanged(): void {
@@ -171,11 +150,10 @@ export struct MainPage {
 
   /** 卡片用原始底栏高度，+12 的呼吸区由卡片自己的 CARD_EDGE_GAP 负责。 */
   private cardBottomInset(): number {
-    if (!this.useFloatingTabs()) return this.bottomSafeVp + 56;
+    if (!this.useFloatingTabs()) return this.bottomSafeVp + FIXED_TAB_HEIGHT;
     if (this.cardBarInsetVp > 0) return this.cardBarInsetVp;
     // 标签栏本身高度：不带竖向双栏的 72 内容补偿。
-    return Math.max(this.bottomSafeVp, FLOATING_MIN_SAFE_BOTTOM) +
-      FLOATING_BOTTOM + FLOATING_TAB_HEIGHT;
+    return this.floatingTabBottomVp + FLOATING_TAB_HEIGHT;
   }
 
   private startCardBarObserver(): void {
@@ -206,8 +184,7 @@ export struct MainPage {
         WindowUtils.pxToVp(host.topPx + host.heightPx) : WindowUtils.getWindowHeightVp();
       const windowHeight: number = WindowUtils.getWindowHeightVp();
       // 标签栏的实际高度，不包含竖向双栏的 72vp 内容补偿。
-      const tabBase: number = Math.max(this.bottomSafeVp, FLOATING_MIN_SAFE_BOTTOM) +
-        FLOATING_BOTTOM + FLOATING_TAB_HEIGHT;
+      const tabBase: number = this.floatingTabBottomVp + FLOATING_TAB_HEIGHT;
       const tabTop: number = windowHeight - tabBase;
       let raw: number = Math.max(0, hostBottom - tabTop);
       if (bar.isValid()) {
@@ -287,6 +264,7 @@ export struct MainPage {
   @Local viewportWidth: number = 0;
   @Local viewportHeight: number = 0;
   @Local bottomSafeVp: number = WindowUtils.getBottomSafeVp();
+  @Local floatingTabBottomVp: number = WindowUtils.getFloatingTabMarginVp();
   @Local sideSafeVp: number = Math.max(WindowUtils.getLeftSafeVp(), WindowUtils.getRightSafeVp());
 
   /** 隐藏 Web 宿主的按需挂载门控:引擎首次被调用时置位,据此条件渲染对应 Host */
@@ -324,7 +302,7 @@ export struct MainPage {
   private get tabsAppearance(): MainTabsAppearance {
     const value: MainTabsAppearance = new MainTabsAppearance();
     value.style = this.floatingBarStyle();
-    value.background = this.hasAppBackground() ? Color.Transparent : HomeTheme.BgNeutral;
+    value.background = $r('app.color.primary_page_background');
     value.materialSupported = HdsCompat.materialSupported;
     value.surface = value.materialSupported ? Color.Transparent : AppTheme.Surface;
     const key: string = `${this.miniPlayerBarRevision}:${JSON.stringify(value)}`;
@@ -340,6 +318,7 @@ export struct MainPage {
   private safeAreaChangeHandler: (topVp: number, bottomVp: number) => void =
     (_topVp: number, bottomVp: number): void => {
       this.sideSafeVp = Math.max(WindowUtils.getLeftSafeVp(), WindowUtils.getRightSafeVp());
+      this.floatingTabBottomVp = WindowUtils.getFloatingTabMarginVp();
       if (Math.abs(this.bottomSafeVp - bottomVp) < 0.1) return;
       this.bottomSafeVp = bottomVp;
     };
@@ -825,10 +804,13 @@ export struct MainPage {
         onTapBody: () => this.navigateToPlayer(),
         onToggle: (): void => this.togglePlayback(),
         onNext: () => this.playNext()
-      }).id('main-mini-bar').onAppear((): void => {
-        hilog.info(0x0000, 'MainTabs', 'mini mount');
-        this.syncVerticalBars();
-      })
+      }).id('main-mini-bar')
+        .translate({ y: this.useStackedFloatingBars() && !this.verticalBarCollapsed ?
+          FLOATING_STACKED_PLAYER_OFFSET : 0 })
+        .onAppear((): void => {
+          hilog.info(0x0000, 'MainTabs', 'mini mount');
+          this.syncVerticalBars();
+        })
         .onDisAppear((): void => {
           // 隐藏/重建时原生可能取消结束回调，不能让下一次挂载一直停在动画中。
           this.miniBarAnimationRunning = false;
@@ -873,13 +855,17 @@ export struct MainPage {
     }
   }
 
+  private useStackedFloatingBars(): boolean {
+    return this.useFloatingTabs() && this.useVerticalTabs() && !this.useWideFloatingBars();
+  }
+
   private floatingBarStyle(): HdsTabsFloatingStyle | undefined {
     if (!this.useFloatingTabs()) return undefined;
     const style: HdsTabsFloatingStyle = {
       // 旧版沿用系统宽度与侧边距，新版在下方按实际容器宽度配置两层。
       barSideMargin: Math.max(FLOATING_SIDE_MARGIN, (this.viewportWidth - 720) / 2),
-      barBottomMargin: Math.max(this.bottomSafeVp, FLOATING_MIN_SAFE_BOTTOM) + FLOATING_BOTTOM,
-      gradientMask: { maskColor: this.hasAppBackground() ? Color.Transparent : HomeTheme.FloatingBarMask,
+      barBottomMargin: this.floatingTabBottomVp,
+      gradientMask: { maskColor: $r('app.color.primary_page_bottom_mask'),
         maskHeight: 92 },
       systemMaterialEffect: HdsCompat.adaptiveMaterial,
       // 保留随主题色变化的沉浸光感。
@@ -894,7 +880,7 @@ export struct MainPage {
             (this.useWideFloatingBars() ? HdsBarStyle.EXPAND : HdsBarStyle.COLLAPSE) : undefined,
         // 稳定的 MiniPlayer 材质宿主随内容显隐，原生迷你栏持续挂载。
         enableMiniBarBackground: false,
-        enableMiniBarClip: true,
+        enableMiniBarClip: !this.useStackedFloatingBars(),
         // 系统切换样式时同步页签状态；新版两种状态都保留全部播控。
         onBarStyleChange: (miniStyle: HdsBarStyle, tabStyle: HdsBarStyle,
           miniBarWidth: number, tabBarWidth: number, mode: HdsTabsBarChangeMode) => {
@@ -1098,6 +1084,7 @@ export struct MainPage {
   @Builder
   private classicHome(): void {
     HomePage({
+      navStack: this.navStack,
       visible: this.currentTab === 0,
       active: this.tabContentActive,
       tabSliding: this.homeShelfSliding,
@@ -1140,7 +1127,7 @@ export struct MainPage {
           Stack() {
             this.classicHome()
           }.width('100%').height('100%')
-          // 播控转场只缓存首页底图，避免榜单实时材质随上层动画逐帧重采样。
+          // 播控转场期间冻结首页内容，保留独立的底栏动画。
           .freeze(this.playerTransitionState.active && !this.playerTransitionState.settling)
           .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 }).tag('main-tab-swipe')
             .onActionEnd((event: GestureEvent): void => this.handleTabSwipe(event)))
@@ -1258,7 +1245,7 @@ export struct MainPage {
       .barPosition(BarPosition.End)
       .vertical(false)
       .scrollable(false)
-      .barHeight(56 + this.bottomSafeVp)
+      .barHeight(FIXED_TAB_HEIGHT + this.bottomSafeVp)
       .barBackgroundColor(AppTheme.Surface)
       .onTabBarClick((index: number): void => this.handleTabBarClick(index))
       .onAnimationStart((from: number, to: number): void => this.handleTabAnimationStart(from, to))
@@ -1267,21 +1254,13 @@ export struct MainPage {
       .animationDuration(TAB_SLIDE_DURATION)
       .width('100%')
       .height('100%')
-      .backgroundColor(this.hasAppBackground() ? Color.Transparent : HomeTheme.BgNeutral)
+      .backgroundColor($r('app.color.primary_page_background'))
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
-      // 为原生 TabContent 之外的安全区续上同一张底图，浮动底栏不再以套装底色截断图片。
-      if (this.hasAppBackground()) {
-        if (AppTheme.resolve().packaged) {
-          ThemeBackdropComponent({ backdrop: AppTheme.pageBackground(this.themeSceneName()), night: this.appearance.darkMode })
-        } else {
-          AppBackgroundLayerComponent({ scene: this.appBackgroundScene() })
-        }
-      }
       ReaderFloatingLyrics().zIndex(100).align(Alignment.Center)
       if (this.tabsReady) {
         // 两种模式各自挂载，切换时绑定各自的原生控制器。
@@ -1305,7 +1284,7 @@ export struct MainPage {
         .clip(true)
         .opacity(this.systemMiniBarVisible() && !this.bottomBarHidden ? 1 : 0)
         .translate({ y: this.bottomBarHidden ? 128 + this.bottomSafeVp : 0 })
-        .margin({ bottom: 64 + this.bottomSafeVp })
+        .margin({ bottom: FIXED_TAB_HEIGHT + FLOATING_BAR_GAP + this.bottomSafeVp })
       }
 
       if (this.gate.purpose === 'audio') {
@@ -1340,7 +1319,7 @@ export struct MainPage {
     .width('100%')
     .height('100%')
     .id('main-page-root')
-    .backgroundColor(HomeTheme.BgNeutral)
+    .backgroundColor($r('app.color.primary_page_background'))
     .bindSheet($$this.showMiniChapters, this.buildMiniChapterSheet(), {
       height: '90%', detents: ['90%', '60%', SheetSize.LARGE], preferType: SheetType.BOTTOM,
       showClose: false, dragBar: true,
