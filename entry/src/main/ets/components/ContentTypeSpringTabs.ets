@@ -18,8 +18,7 @@ export struct ContentTypeSpringTabs {
   build() {
     Stack({ alignContent: Alignment.Start }) {
       Row().width(this.itemWidth).height(this.controlHeight - 6).borderRadius((this.controlHeight - 6) / 2)
-        .backgroundColor(this.shelfMaterial ? $r('app.color.shelf_content_type_tab_selected') :
-          $r('app.color.content_type_tab_selected'))
+        .backgroundColor($r('app.color.shelf_content_type_tab_selected'))
         .border({ width: 1, color: $r('app.color.shelf_filter_selected_border'), radius: (this.controlHeight - 6) / 2 })
         .translate({ x: this.selectedIndex * this.itemWidth })
         .animation({ curve: CONTENT_TYPE_SPRING })

@@ -706,6 +706,7 @@ export default class EntryAbility extends UIAbility {
    */
   async onBackground(): Promise<void> {
     this.isInForeground = false;
+    AppAppearance.current.foreground = false;
     WebEngineGate.instance.releaseIdle();
     SourceDataService.releaseCachedRules();
     if (PlatformCompat.wearable) {
@@ -764,6 +765,7 @@ export default class EntryAbility extends UIAbility {
 
   async onForeground(): Promise<void> {
     this.isInForeground = true;
+    AppAppearance.current.foreground = true;
     AppAppearance.current.refreshThemeTrial();
     if (PlatformCompat.wearable) {
       await WearableRuntime.instance.foreground(this.context);

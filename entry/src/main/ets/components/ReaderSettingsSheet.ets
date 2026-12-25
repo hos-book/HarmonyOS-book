@@ -588,16 +588,26 @@ export struct ReaderSettingsSheet {
     }
   }
 
-  /** 翻页模式：覆盖、仿真 */
+  private pageTurnModes(): PageTurnMode[] {
+    return this.epubOriginalEnabled ?
+      [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical] :
+      [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical, PageTurnMode.Ripple];
+  }
+
+  private pageTurnLabels(): ResourceStr[] {
+    const labels: ResourceStr[] = [$r('app.string.reader_turn_none'), $r('app.string.reader_turn_cover'),
+      $r('app.string.reader_turn_simulation'), $r('app.string.reader_vertical_turn')];
+    if (!this.epubOriginalEnabled) labels.push($r('app.string.reader_turn_ripple'));
+    return labels;
+  }
+
   @Builder
   buildPageTurnModeSection() {
     ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_title'), inline: true }) {
       ImmersiveOptionTabs({
-        labels: [$r('app.string.reader_turn_none'), $r('app.string.reader_turn_cover'),
-          $r('app.string.reader_turn_simulation'), $r('app.string.reader_vertical_turn')],
-        selected: ['none', 'cover', 'simulation', 'vertical'].indexOf(this.pageTurnMode),
-        onSelect: (index: number): void => this.onPageTurnModeChange(
-          [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical][index])
+        labels: this.pageTurnLabels(),
+        selected: this.pageTurnModes().findIndex((mode: PageTurnMode): boolean => mode === this.pageTurnMode),
+        onSelect: (index: number): void => this.onPageTurnModeChange(this.pageTurnModes()[index])
       })
     }
   }

@@ -4888,6 +4888,10 @@
       "value": "仿真"
     },
     {
+      "name": "reader_turn_ripple",
+      "value": "水波纹"
+    },
+    {
       "name": "appearance_material_system",
       "value": "跟随系统"
     },
@@ -9409,7 +9413,7 @@
     },
     {
       "name": "app_background_preset_image",
-      "value": "我的图片"
+      "value": "我的背景"
     },
     {
       "name": "app_background_choose_image",
@@ -9417,15 +9421,15 @@
     },
     {
       "name": "app_background_change_image",
-      "value": "更换图片"
+      "value": "更换背景"
     },
     {
       "name": "app_background_remove_image",
-      "value": "移除图片"
+      "value": "移除背景素材"
     },
     {
       "name": "app_background_image_hint",
-      "value": "图片仅保存在本机，支持 20 MiB 以内的图片，动态图片以首帧保存。"
+      "value": "支持静态图片、GIF 动图和 MP4 视频，素材保存在本机，单个素材限 20 MiB。"
     },
     {
       "name": "app_background_veil",
@@ -9477,7 +9481,7 @@
     },
     {
       "name": "app_background_import_too_large",
-      "value": "原图超过 20 MiB，请选择较小的图片"
+      "value": "素材超过 20 MiB，请选择较小的文件"
     },
     {
       "name": "app_background_import_invalid",

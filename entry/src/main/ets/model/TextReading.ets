@@ -55,6 +55,7 @@ export enum PageTurnMode {
   None = 'none',
   /** 仿真翻页 */
   Simulation = 'simulation',
+  Ripple = 'ripple',
   /** 滑动翻页 */
   Slide = 'slide',
   /** 连续滚动正文；保留旧存储值以兼容已保存的设置。 */
@@ -346,7 +347,8 @@ export class TextReadingSettings {
   }
 
   static normalizePageTurnMode(value?: string): string {
-    if (value === PageTurnMode.None || value === PageTurnMode.Cover || value === PageTurnMode.Simulation || value === PageTurnMode.Slide || value === PageTurnMode.Vertical) {
+    if (value === PageTurnMode.None || value === PageTurnMode.Cover || value === PageTurnMode.Simulation ||
+      value === PageTurnMode.Ripple || value === PageTurnMode.Slide || value === PageTurnMode.Vertical) {
       return value;
     }
     return TextReadingSettings.PAGE_TURN_MODE_DEFAULT;

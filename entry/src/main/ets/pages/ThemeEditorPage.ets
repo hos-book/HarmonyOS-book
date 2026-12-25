@@ -1,6 +1,7 @@
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { AppThemeBundle } from '../model/AppThemeBundle';
 import { ThemeDocument, ThemeDraft } from '../model/ThemeDocument';
+import { motionBackgroundExtension } from '../model/AppBackground';
 import { ThemeEditorField, ThemeFieldChoice, ThemePackageService } from '../service/ThemePackageService';
 import { PreferenceService } from '../service/PreferenceService';
 import { DiagnosticLogService } from '../service/DiagnosticLogService';
@@ -79,8 +80,16 @@ export struct ThemeEditorPage {
       this.shelfLayout = field.section === 'timeline' ? 'timeline' : 'collection';
     }
     const document: ThemeDocument = ThemeDocument.copy(this.draft.document);
-    if (this.dark) document.dark = ThemeDocument.put(document.dark, field.key, value);
-    else document.light = ThemeDocument.put(document.light, field.key, value);
+    const tokens = ThemeDocument.put(this.dark ? document.dark : document.light, field.key, value);
+    if (this.motionField(field) && motionBackgroundExtension(value).length > 0) {
+      const modeKey = field.key.substring(0, field.key.length - 5) + 'mode';
+      if (this.dark) document.dark = ThemeDocument.put(tokens, modeKey, 'image');
+      else document.light = ThemeDocument.put(tokens, modeKey, 'image');
+    } else if (this.dark) {
+      document.dark = tokens;
+    } else {
+      document.light = tokens;
+    }
     this.draft = new ThemeDraft(document, this.draft.directory);
     this.refresh();
   }
@@ -98,10 +107,14 @@ export struct ThemeEditorPage {
     if (new RegExp('^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$').test(value)) this.change(field, value.toUpperCase());
   }
 
+  private motionField(field: ThemeEditorField): boolean {
+    return /^background\.(common|home|shelf|record|profile)\.image$/.test(field.key);
+  }
+
   private async pick(field: ThemeEditorField): Promise<void> {
     this.busy = true;
     try {
-      const path: string = await ThemePackageService.pickImage(this.draft);
+      const path: string = await ThemePackageService.pickImage(this.draft, this.motionField(field));
       if (path) this.change(field, path);
     } catch (_error) { this.toast($r('app.string.theme_editor_failed')); }
     finally { this.busy = false; }
@@ -195,10 +208,17 @@ export struct ThemeEditorPage {
       } else if (field.type === 'image') {
         Row({ space: 12 }) {
           if (this.fieldValue(field).length > 0) {
-            Image('file://' + this.draft.directory + '/' + this.fieldValue(field)).width(56).height(56)
-              .objectFit(ImageFit.Contain).borderRadius(10).backgroundColor(AppTheme.Background)
+            if (this.motionField(field) && motionBackgroundExtension(this.fieldValue(field)).length > 0) {
+              Stack() {
+                SymbolGlyph($r('sys.symbol.play_fill')).fontSize(20).fontColor([AppColor.Brand])
+              }.width(56).height(56).borderRadius(10).backgroundColor(AppTheme.Background)
+            } else {
+              Image('file://' + this.draft.directory + '/' + this.fieldValue(field)).width(56).height(56)
+                .objectFit(ImageFit.Contain).borderRadius(10).backgroundColor(AppTheme.Background)
+            }
           }
-          Button($r('app.string.theme_editor_pick')).fontSize(13).fontColor(AppColor.Brand)
+          Button(this.motionField(field) ? $r('app.string.theme_editor_pick_media') :
+            $r('app.string.theme_editor_pick')).fontSize(13).fontColor(AppColor.Brand)
             .backgroundColor(AppColor.BrandSoft).enabled(!this.busy).onClick((): void => { this.pick(field); })
           Button($r('app.string.theme_editor_clear')).fontSize(12).fontColor(AppTheme.TextSecondary)
             .backgroundColor(Color.Transparent).onClick((): void => this.change(field, ''))

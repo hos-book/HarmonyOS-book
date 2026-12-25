@@ -71,7 +71,8 @@ export class EpubOriginalStore {
 
   async capture(index: number, href: string, html: string,
     read: (relative: string) => Promise<ArrayBuffer | undefined>,
-    readBatch?: (relatives: string[]) => Promise<Array<ArrayBuffer | undefined>>): Promise<void> {
+    readBatch?: (relatives: string[]) => Promise<Array<ArrayBuffer | undefined>>,
+    images?: Map<string, string>): Promise<void> {
     await this.mkdir(this.directory);
     await this.save(`${this.directory}/${index}.html`, html);
     this.bytes += html.length * 3;
@@ -84,6 +85,15 @@ export class EpubOriginalStore {
       for (let next = at; next < queue.length && paths.length < (readBatch ? 16 : 1); next++) {
         const path = queue[next];
         if (this.saved.has(path) || paths.includes(path)) continue;
+        const imagePath = images?.get(path);
+        if (imagePath && EpubOriginalDocument.mime(path) !== 'image/svg+xml') {
+          // 原版与正文共用书内图片，引用仅保存文件名。
+          const local = await EpubOriginalStore.resourcePath(this.directory, path);
+          await this.mkdir(this.directory + '/resources');
+          await this.save(local + '.ref', imagePath.substring(imagePath.lastIndexOf('/') + 1));
+          this.saved.add(path);
+          continue;
+        }
         paths.push(path); positions.push(next);
       }
       if (paths.length === 0) break;
@@ -121,6 +131,7 @@ export class EpubOriginalStore {
   }
 
   async saveChapter(index: number, parts: EpubOriginalPart[]): Promise<void> {
+    await this.mkdir(this.directory);
     await this.save(`${this.directory}/chapter_${index}.json`, JSON.stringify(parts));
   }
 
@@ -171,7 +182,15 @@ export class EpubOriginalStore {
   static async resourceChunk(root: string, path: string, rangeHeader: string = ''): Promise<EpubOriginalResource> {
     let local = await EpubOriginalStore.resourcePath(root, path);
     // 已导入书籍继续读取旧版按原路径编码的目录，无需重新导入或迁移。
-    if (!await fileIo.access(local)) local = `${root}/assets/${EpubOriginalDocument.assetPath(path)}`;
+    if (!await fileIo.access(local)) {
+      if (await fileIo.access(local + '.ref')) {
+        const name = await fileIo.readText(local + '.ref');
+        if (!/^image_\d+_\d+\.img$/.test(name)) throw new Error('Invalid EPUB image reference');
+        local = root.substring(0, root.lastIndexOf('/')) + '/' + name;
+      } else {
+        local = `${root}/assets/${EpubOriginalDocument.assetPath(path)}`;
+      }
+    }
     const file = await fileIo.open(local, fileIo.OpenMode.READ_ONLY);
     try {
       const size = (await fileIo.stat(file.fd)).size;

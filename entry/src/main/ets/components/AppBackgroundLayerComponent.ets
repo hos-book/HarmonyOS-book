@@ -1,6 +1,7 @@
-import { AppBackgroundConfig, AppBackgroundScene } from '../model/AppBackground';
+import { AppBackgroundConfig, AppBackgroundScene, motionBackgroundExtension } from '../model/AppBackground';
 import { AppBackgroundService } from '../service/AppBackgroundService';
 import { AppTheme } from '../theme/Theme';
+import { ThemeMotionBackground } from './ThemeMotionBackground';
 
 /** App 主页面的自选背景。草稿以 config 显式传入，不写入共享状态。 */
 @ComponentV2
@@ -9,6 +10,7 @@ export struct AppBackgroundLayerComponent {
   @Param config: AppBackgroundConfig | undefined = undefined;
   @Param preview: boolean = false;
   @Param eagerLoad: boolean = false;
+  @Param motionActive: boolean = true;
   @Local backgrounds: AppBackgroundService = AppBackgroundService.instance;
   @Local viewportWidth: number = 1;
   @Local viewportHeight: number = 1;
@@ -57,7 +59,11 @@ export struct AppBackgroundLayerComponent {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.selectedConfig.preset !== 'theme') {
         Stack({ alignContent: Alignment.TopStart }) {
-          if (this.selectedConfig.preset === 'image' && this.imageSource.length > 0) {
+          if (this.selectedConfig.preset === 'image' && motionBackgroundExtension(this.imageSource).length > 0) {
+            ThemeMotionBackground({ source: this.imageSource, active: this.motionActive,
+              zoom: this.selectedConfig.scale, focusX: this.selectedConfig.positionX,
+              focusY: this.selectedConfig.positionY, blurRadius: this.selectedConfig.blur })
+          } else if (this.selectedConfig.preset === 'image' && this.imageSource.length > 0) {
             ForEach([this.imageSource], (source: string) => {
               Image(source).width(this.imageWidth()).height(this.imageHeight())
                 .objectFit(ImageFit.Fill).autoResize(true)

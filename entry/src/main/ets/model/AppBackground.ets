@@ -1,6 +1,11 @@
 /** App 主界面的背景；与阅读纸张、桌面应用图标和主题套装独立。 */
 export enum AppBackgroundScene { Common, Home, Shelf, Record, Profile }
 
+export function motionBackgroundExtension(path: string): string {
+  const suffix = path.slice(-4).toLowerCase();
+  return suffix === '.gif' || suffix === '.mp4' ? suffix : '';
+}
+
 export enum AppBackgroundImportReason {
   InputTooLarge = 'inputTooLarge',
   InvalidImage = 'invalidImage',
@@ -39,7 +44,7 @@ export class AppBackgroundConfig {
   }
 
   static validImageFile(name: string): boolean {
-    return typeof name === 'string' && /^background_[0-9]+_[0-9]+\.(png|jpg)$/.test(name);
+    return typeof name === 'string' && /^background_[0-9]+_[0-9]+\.(png|jpg|gif|mp4)$/.test(name);
   }
 
   private static bounded(value: number, fallback: number, low: number, high: number): number {

@@ -925,6 +925,10 @@
       "value": "选择图片"
     },
     {
+      "name": "theme_editor_pick_media",
+      "value": "选择图片、GIF 或 MP4"
+    },
+    {
       "name": "theme_editor_clear",
       "value": "使用默认"
     },

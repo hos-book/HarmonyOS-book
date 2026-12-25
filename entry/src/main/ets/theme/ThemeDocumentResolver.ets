@@ -1,5 +1,6 @@
 import { ThemeDocument, ThemeToken, ThemePageBackdrop } from '../model/ThemeDocument';
 import { AppThemeBundle } from '../model/AppThemeBundle';
+import { motionBackgroundExtension } from '../model/AppBackground';
 import { AppThemeColors, ThemeIconRole, ThemeCoverDecoration, THEME_BUTTON_ROLES } from '../model/AppThemeVisual';
 
 export class ThemeDocumentResolver {
@@ -103,7 +104,7 @@ export class ThemeDocumentResolver {
       result.layerAvatar = ThemeDocumentResolver.asset(tokens, prefix + 'layerAvatar', directory);
       result.layerAccount = ThemeDocumentResolver.asset(tokens, prefix + 'layerAccount', directory);
     }
-    if (result.mode === 'image' && result.image.length > 0) {
+    if (result.mode === 'image' && result.image.length > 0 && motionBackgroundExtension(result.image).length === 0) {
       result.heroHeight = Number(ThemeDocument.value(tokens, prefix + 'heroHeight', '0'));
     }
     result.color = ThemeDocument.value(tokens, prefix + 'color', scene === 'player' ? '#3B4650' : '#F7F4EF');

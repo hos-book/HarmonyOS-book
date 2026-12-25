@@ -3,7 +3,7 @@ import { photoAccessHelper } from '@kit.MediaLibraryKit';
 import { AppAppearance } from '../model/AppAppearance';
 import {
   AppBackgroundConfig, AppBackgroundImportError, AppBackgroundImportReason,
-  AppBackgroundScene, AppBackgroundSelection
+  AppBackgroundScene, AppBackgroundSelection, motionBackgroundExtension
 } from '../model/AppBackground';
 import { ThemeBackgroundScene } from '../model/AppThemeVisual';
 import { AppBackgroundService } from '../service/AppBackgroundService';
@@ -275,7 +275,7 @@ export struct AppBackgroundSettingsComponent {
     const scene = this.scene;
     try {
       const options = new photoAccessHelper.PhotoSelectOptions();
-      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_VIDEO_TYPE;
       options.maxSelectNumber = 1;
       const result = await new photoAccessHelper.PhotoViewPicker().select(options);
       if (!this.alive || request !== this.request || result.photoUris.length === 0) return;
@@ -473,7 +473,8 @@ export struct AppBackgroundSettingsComponent {
     Column({ space: AppSpace.Xs }) {
       Stack() {
         ThemeBackgroundComponent({ scene: this.previewThemeScene(), preview: true,
-          themeBundleId: this.appearance.themeBundleId })
+          themeBundleId: this.appearance.themeBundleId, appScene: this.previewScene(),
+          motionActive: this.current().preset === 'theme' })
         AppBackgroundLayerComponent({ scene: this.previewScene(), config: this.current(), preview: true })
         Column({ space: AppSpace.Sm }) {
           Row() {
@@ -511,7 +512,8 @@ export struct AppBackgroundSettingsComponent {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 6 }) {
         Stack() {
-          ThemeBackgroundComponent({ preview: true, themeBundleId: this.appearance.themeBundleId })
+          ThemeBackgroundComponent({ preview: true, themeBundleId: this.appearance.themeBundleId,
+            motionActive: false })
           AppBackgroundLayerComponent({ scene: this.previewScene(), config: this.presetConfig(option.id), preview: true })
           if (this.current().preset === option.id) {
             SymbolGlyph($r('sys.symbol.checkmark_circle_fill')).fontSize(22).fontColor([AppColor.Brand])
@@ -553,8 +555,14 @@ export struct AppBackgroundSettingsComponent {
       if (this.current().imageFile.length > 0) {
         Row({ space: AppSpace.Sm }) {
           Button({ type: ButtonType.Normal }) {
-            Image(this.service.resolveImage(this.current())).width(52).height(64).objectFit(ImageFit.Cover)
-              .borderRadius(6).accessibilityLevel('no')
+            if (motionBackgroundExtension(this.current().imageFile).length > 0) {
+              Stack() {
+                SymbolGlyph($r('sys.symbol.play_fill')).fontSize(20).fontColor([AppColor.Brand])
+              }.width(52).height(64).backgroundColor(AppTheme.Surface).borderRadius(6)
+            } else {
+              Image(this.service.resolveImage(this.current())).width(52).height(64).objectFit(ImageFit.Cover)
+                .borderRadius(6).accessibilityLevel('no')
+            }
           }.padding(0).backgroundColor(Color.Transparent).borderRadius(6)
             .border({ width: this.current().preset === 'image' ? 1.5 : 0,
               color: this.current().preset === 'image' ? AppColor.Brand : Color.Transparent })

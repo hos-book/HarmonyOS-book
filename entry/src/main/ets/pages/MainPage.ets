@@ -45,6 +45,11 @@ import { BookSourceAudioWebRuntimeHost } from '../service/rulesource/light/BookS
 import { RuleSourceImportWebHost } from '../service/rulesource/light/RuleSourceImportWebHost';
 import { MainTabPolicy } from '../utils/MainTabPolicy';
 import { BottomTabIconService } from '../service/BottomTabIconService';
+import { ThemeBackgroundComponent } from '../components/ThemeBackgroundComponent';
+import { AppBackgroundScene } from '../model/AppBackground';
+import { ThemeBackgroundScene } from '../model/AppThemeVisual';
+import { AppBackgroundService } from '../service/AppBackgroundService';
+import { ThemeBundles } from '../theme/ThemeBundles';
 
 /**
  * 全局事件:点击某本书时调,统一收口路由策略。
@@ -133,6 +138,28 @@ export struct MainPage {
   private recordsBackHandler: (() => boolean) | undefined = undefined;
   @Local appearance: AppAppearance = AppAppearance.current;
   @Local bottomTabIcons: BottomTabIconService = BottomTabIconService.instance;
+  @Local appBackgrounds: AppBackgroundService = AppBackgroundService.instance;
+
+  private tabBackgroundScene(): AppBackgroundScene {
+    if (this.currentTab === 1) return AppBackgroundScene.Shelf;
+    if (this.currentTab === 2) return AppBackgroundScene.Record;
+    if (this.currentTab === 3) return AppBackgroundScene.Profile;
+    return AppBackgroundScene.Home;
+  }
+
+  private tabThemeScene(): ThemeBackgroundScene {
+    if (this.currentTab === 1) return ThemeBackgroundScene.Shelf;
+    if (this.currentTab === 2) return ThemeBackgroundScene.Record;
+    return ThemeBackgroundScene.Home;
+  }
+
+  @Computed
+  private get tabBackdropVisible(): boolean {
+    if (AppTheme.resolve().id !== ThemeBundles.DefaultId) return true;
+    return this.appearance.useLegacyThemeOverrides && this.appBackgrounds.revision > 0 &&
+      this.appBackgrounds.resolve(this.tabBackgroundScene()).preset !== 'theme';
+  }
+
   private useFloatingTabs(): boolean { return PlatformCompat.floatingTabs; }
   private useVerticalTabs(): boolean { return PlatformCompat.supports(24) && this.appearance.verticalBottomTabs; }
   private useWideFloatingBars(): boolean { return this.useVerticalTabs() && this.viewportWidth >= FLOATING_WIDE_BREAKPOINT; }
@@ -302,7 +329,7 @@ export struct MainPage {
   private get tabsAppearance(): MainTabsAppearance {
     const value: MainTabsAppearance = new MainTabsAppearance();
     value.style = this.floatingBarStyle();
-    value.background = $r('app.color.primary_page_background');
+    value.background = this.tabBackdropVisible ? Color.Transparent : $r('app.color.primary_page_background');
     value.materialSupported = HdsCompat.materialSupported;
     value.surface = value.materialSupported ? Color.Transparent : AppTheme.Surface;
     const key: string = `${this.miniPlayerBarRevision}:${JSON.stringify(value)}`;
@@ -865,7 +892,7 @@ export struct MainPage {
       // 旧版沿用系统宽度与侧边距，新版在下方按实际容器宽度配置两层。
       barSideMargin: Math.max(FLOATING_SIDE_MARGIN, (this.viewportWidth - 720) / 2),
       barBottomMargin: this.floatingTabBottomVp,
-      gradientMask: { maskColor: $r('app.color.primary_page_bottom_mask'),
+      gradientMask: { maskColor: this.tabBackdropVisible ? Color.Transparent : $r('app.color.primary_page_bottom_mask'),
         maskHeight: 92 },
       systemMaterialEffect: HdsCompat.adaptiveMaterial,
       // 保留随主题色变化的沉浸光感。
@@ -1254,13 +1281,17 @@ export struct MainPage {
       .animationDuration(TAB_SLIDE_DURATION)
       .width('100%')
       .height('100%')
-      .backgroundColor($r('app.color.primary_page_background'))
+      .backgroundColor(this.tabsAppearance.background)
       .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     }
   }
 
   build() {
     Stack({ alignContent: Alignment.Bottom }) {
+      if (this.tabBackdropVisible) {
+        ThemeBackgroundComponent({ scene: this.tabThemeScene(), appScene: this.tabBackgroundScene(),
+          warmMid: this.currentTab === 2 ? 0.42 : 0.35, motionActive: this.tabContentActive })
+      }
       ReaderFloatingLyrics().zIndex(100).align(Alignment.Center)
       if (this.tabsReady) {
         // 两种模式各自挂载，切换时绑定各自的原生控制器。

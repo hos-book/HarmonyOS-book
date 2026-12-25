@@ -30,15 +30,17 @@ class ReaderTurnInput {
   forward: boolean;
   tap: boolean;
   anchorY: number;
+  anchorX: number;
   progress: number = 0;
   verticalDrag: number = 0;
   released: boolean;
   commit: boolean;
 
-  constructor(forward: boolean, tap: boolean, anchorY: number) {
+  constructor(forward: boolean, tap: boolean, anchorY: number, anchorX: number) {
     this.forward = forward;
     this.tap = tap;
     this.anchorY = anchorY;
+    this.anchorX = anchorX;
     this.released = tap;
     this.commit = tap;
   }
@@ -135,6 +137,7 @@ export struct ReaderPageTurnComponent {
   private renderedProgress: number = 0;
   private renderedVertical: number = 0;
   private anchor: number = 0.5;
+  private rippleX: number = 0;
   private verticalDrag: number = 0;
   private releaseVertical: number = 0;
   private settleStart: number = 0;
@@ -146,6 +149,7 @@ export struct ReaderPageTurnComponent {
   private settleAccelerated: boolean = false;
   private touchBlocked: boolean = false;
   private touchStartedAt: number = 0;
+  private touchStartX: number = 0;
   private touchStartY: number = 0;
   private touchStartedSelecting: boolean = false;
   private contentPan: ReaderContentPan | null = null;
@@ -212,9 +216,13 @@ export struct ReaderPageTurnComponent {
     return this.mode === PageTurnMode.Cover || (this.mode === PageTurnMode.Slide && !this.spread);
   }
 
+  private holdsCanvasPaper(): boolean {
+    return this.mode === PageTurnMode.Simulation || this.mode === PageTurnMode.Ripple;
+  }
+
   private canWarmSnapshot(): boolean {
     return this.foreground && this.canvasReady && this.prewarmSnapshot &&
-      (this.usesPaperImage() || this.mode === PageTurnMode.Simulation) && !this.selectionActive && this.pageWidth > 0 && this.pageHeight > 0;
+      (this.usesPaperImage() || this.holdsCanvasPaper()) && !this.selectionActive && this.pageWidth > 0 && this.pageHeight > 0;
   }
 
   private snapshotKey(): string {
@@ -349,7 +357,7 @@ export struct ReaderPageTurnComponent {
     this.settleTimer = -1;
     // 仿真全程只使用 Canvas 纸面，避免 Canvas 撤去后露出仍持有旧图的 Image。
     const end = commit ? 1 : 0;
-    if (this.mode === PageTurnMode.Simulation && this.renderedProgress !== end) this.drawFrame(end);
+    if (this.holdsCanvasPaper() && this.renderedProgress !== end) this.drawFrame(end);
     const trace = PerformanceTrace.begin('ReaderTurn.Commit');
     const commitAt = motion ? Date.now() : 0;
     try { await this.onComplete(commit); }
@@ -363,7 +371,7 @@ export struct ReaderPageTurnComponent {
       if (motion) motion.commitMs = Date.now() - commitAt;
       if (ticket === this.serial) {
         // 仿真取消时底层仍是预览页，等还原/提交完成布局后再撤去纸面，避免闪出另一页。
-        if (this.mode === PageTurnMode.Simulation && this.canvasReady) await this.pageFrame(100);
+        if (this.holdsCanvasPaper() && this.canvasReady) await this.pageFrame(100);
         if (ticket !== this.serial) return;
         // 目标页已与正文交接；复用为下一次翻页起点。
         if (commit && this.targetSnapshot !== null && this.canWarmSnapshot()) {
@@ -380,7 +388,7 @@ export struct ReaderPageTurnComponent {
         this.releaseSnapshot();
         // 先提交父页面的位置及截图移除，避免截到旧页或被迟到的 revision 撤销。
         if (this.canvasReady && (this.usesPaperImage() ||
-          (this.nativePagePreview && this.mode !== PageTurnMode.Simulation && this.pendingTurns.length > 0))) {
+          (this.nativePagePreview && !this.holdsCanvasPaper() && this.pendingTurns.length > 0))) {
           await this.pageFrame(100);
         }
         if (ticket === this.serial) {
@@ -399,17 +407,18 @@ export struct ReaderPageTurnComponent {
     }
   }
 
-  private requestTurn(forward: boolean, tap: boolean, anchorY: number): boolean {
+  private requestTurn(forward: boolean, tap: boolean, anchorY: number,
+    anchorX: number = this.pageWidth * (forward ? 0.9 : 0.1)): boolean {
     if (!this.canvasReady || this.pageWidth <= 0 || this.selectionActive ||
       !(forward ? this.canTurnForward : this.canTurnBackward)) return false;
     if (this.phase === 'idle') {
-      this.beginTurn(forward, tap, anchorY);
+      this.beginTurn(forward, tap, anchorY, anchorX);
       return true;
     }
     if (!this.canQueueTurn(tap) || this.phase === 'dragging' ||
       (this.phase === 'preparing' && !this.released)) return false;
     if (!this.nativePagePreview) this.pendingTurns.length = 0;
-    this.pendingTurns.push(new ReaderTurnInput(forward, tap, anchorY));
+    this.pendingTurns.push(new ReaderTurnInput(forward, tap, anchorY, anchorX));
     const handoff = this.nativePagePreview && (tap || this.mode === PageTurnMode.Cover);
     if (this.phase === 'settling' && (handoff || !this.settleAccelerated) && !this.liveImagePreview) {
       const running = this.animator;
@@ -430,13 +439,13 @@ export struct ReaderPageTurnComponent {
     while (this.pendingTurns.length > 0) {
       const input = this.pendingTurns.shift();
       if (!input || !this.canQueueTurn(input.tap) || (!input.tap && input.released && !input.commit)) continue;
-      this.beginTurn(input.forward, input.tap, input.anchorY, input);
+      this.beginTurn(input.forward, input.tap, input.anchorY, input.anchorX, input);
       return;
     }
   }
 
   private canQueueTurn(tap: boolean): boolean {
-    return this.mode === PageTurnMode.Cover || this.mode === PageTurnMode.Simulation || (this.nativePagePreview && tap);
+    return this.mode === PageTurnMode.Cover || this.holdsCanvasPaper() || (this.nativePagePreview && tap);
   }
 
   private panTravel(size: number): number {
@@ -448,7 +457,7 @@ export struct ReaderPageTurnComponent {
     return velocity > 650 || (velocity > -650 && progress >= threshold);
   }
 
-  private async beginTurn(forward: boolean, tap: boolean, anchorY: number,
+  private async beginTurn(forward: boolean, tap: boolean, anchorY: number, anchorX: number,
     input: ReaderTurnInput | null = null): Promise<void> {
     if (this.phase !== 'idle' || !this.canvasReady || this.pageWidth <= 0) return;
     const ticket = ++this.serial;
@@ -468,6 +477,7 @@ export struct ReaderPageTurnComponent {
     this.frameQueued = false;
     this.settleAccelerated = false;
     this.anchor = Math.max(0, Math.min(1, anchorY / Math.max(1, this.pageHeight)));
+    this.rippleX = Math.max(0, Math.min(this.pageWidth, anchorX));
     this.released = input !== null ? input.released : tap;
     this.commitOnRelease = input !== null ? input.commit : tap;
     this.feedbackOnConfirm = !tap;
@@ -490,7 +500,8 @@ export struct ReaderPageTurnComponent {
         return;
       }
       const nativePaper = this.nativePagePreview && this.usesPaperImage();
-      const warm = nativePaper ? this.takeWarmSnapshot() : null;
+      const ripple = this.mode === PageTurnMode.Ripple;
+      const warm = nativePaper || ripple ? this.takeWarmSnapshot() : null;
       const bitmap = warm ?? await this.acquireSnapshot();
       if (ticket !== this.serial) {
         bitmap.release().catch((): void => {});
@@ -525,8 +536,9 @@ export struct ReaderPageTurnComponent {
       }
       if (!nativePaper) await this.pageFrame(32, textSimulation);
       if (ticket !== this.serial) return;
-      if (comicReturn || (this.stableTurn && (this.spread || !this.liveImagePreview))) {
-        const target = this.liveImagePreview ? await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
+      if (ripple || comicReturn || (this.stableTurn && (this.spread || !this.liveImagePreview))) {
+        const target = ripple || this.liveImagePreview ?
+          await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
         if (ticket !== this.serial) { target.release().catch((): void => {}); return; }
         this.targetSnapshot = target;
         this.targetImage = new ImageBitmap(target);
@@ -540,7 +552,7 @@ export struct ReaderPageTurnComponent {
       this.phase = 'dragging';
       // 覆盖快划从最新手势位置接续，仿真从已显示的卷页位置接续。
       if (this.released) {
-        if (nativePaper && !tap) this.drawFrame(this.progress);
+        if ((nativePaper || ripple) && !tap) this.drawFrame(this.progress);
         this.settle(this.commitOnRelease);
       } else this.drawFrame(this.progress);
     } catch (e) {
@@ -552,7 +564,7 @@ export struct ReaderPageTurnComponent {
           try { pagePrepared = await this.preparePage(forward); } catch (_error) {}
         }
         if (ticket === this.serial) await this.finishTurn(pagePrepared &&
-          (!this.liveImagePreview || this.commitOnRelease), ticket);
+          ((!this.liveImagePreview && this.mode !== PageTurnMode.Ripple) || this.commitOnRelease), ticket);
       }
     }
   }
@@ -666,6 +678,7 @@ export struct ReaderPageTurnComponent {
       this.touchStartedAt = Date.now();
       this.touchStartedSelecting = this.selectionActive;
       const touch = event.touches[0];
+      this.touchStartX = touch?.x ?? 0;
       this.touchStartY = touch?.y ?? 0;
       // 整段手势沿用落点判定，避免从状态栏下拉到正文后触发翻页。
       this.touchBlocked = touch === undefined || touch.y < this.safeTop || touch.x < this.safeLeft ||
@@ -704,8 +717,10 @@ export struct ReaderPageTurnComponent {
     // 精排接收双轴输入供书内滚动使用；普通翻页仍只响应所选方向。
     if (this.ignoreChildGestures && this.mode !== PageTurnMode.Vertical &&
       Math.abs(event.offsetY) > Math.abs(event.offsetX)) return;
+    const ripple = this.mode === PageTurnMode.Ripple;
     if (!this.requestTurn((this.mode === PageTurnMode.Vertical ? event.offsetY : event.offsetX) < 0,
-      false, this.liveImagePreview ? this.touchStartY : event.localY - event.offsetY)) return;
+      false, this.liveImagePreview || ripple ? this.touchStartY : event.localY - event.offsetY,
+      ripple ? this.touchStartX : event.localX - event.offsetX)) return;
     this.updatePagePan(event);
   }
 
@@ -824,7 +839,10 @@ export struct ReaderPageTurnComponent {
     const action = ReaderTapPolicy.resolve(this.tapRegions, x - this.safeLeft,
       y - this.safeTop, this.pageWidth - this.safeLeft - this.safeRight,
       this.pageHeight - this.safeTop - this.safeBottom, this.tapLeftPercent, this.tapRightPercent, this.tapTopPercent, this.tapBottomPercent);
-    if (action === 0 || action === 2) this.requestTurn(action === 2, true, y);
+    if (action === 0 || action === 2) {
+      const ripple = this.mode === PageTurnMode.Ripple;
+      this.requestTurn(action === 2, true, ripple ? this.touchStartY : y, ripple ? this.touchStartX : x);
+    }
     else if (action === 1 && this.phase === 'idle') this.onCenterTap();
   }
 
@@ -851,7 +869,7 @@ export struct ReaderPageTurnComponent {
     const ticket = this.serial;
     const end = commit ? 1 : 0;
     const simulation = this.mode === PageTurnMode.Simulation;
-    if (simulation || this.mode === PageTurnMode.Cover) this.progress = this.renderedProgress;
+    if (this.holdsCanvasPaper() || this.mode === PageTurnMode.Cover) this.progress = this.renderedProgress;
     if (simulation) this.verticalDrag = this.renderedVertical;
     this.releaseVertical = this.verticalDrag;
     this.settleStart = this.progress;
@@ -866,6 +884,7 @@ export struct ReaderPageTurnComponent {
       simulation ? (accelerated ? 90 : Math.max(100, Math.round((commit ? 280 : 180) * Math.sqrt(distance)))) :
       this.mode === PageTurnMode.Cover ?
         (accelerated ? 80 : Math.max(90, Math.round(280 * distance))) :
+      this.mode === PageTurnMode.Ripple ? Math.max(150, Math.round((commit ? 460 : 270) * Math.sqrt(distance))) :
         Math.max(140, Math.round(380 * distance));
     if (this.settleTimer >= 0) clearTimeout(this.settleTimer);
     const animation = this.getUIContext().createAnimator({
@@ -888,7 +907,7 @@ export struct ReaderPageTurnComponent {
       this.animator = null;
       this.progress = end;
       // 仿真末帧由 finishTurn 统一绘制。
-      if (!simulation) this.drawFrame(end);
+      if (!this.holdsCanvasPaper()) this.drawFrame(end);
       this.finishTurn(commit, ticket);
     };
     animation.onFinish = finish;
@@ -940,6 +959,10 @@ export struct ReaderPageTurnComponent {
     }
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, w, h);
+    if (this.mode === PageTurnMode.Ripple) {
+      this.drawRipple(p);
+      return;
+    }
     if (this.isSinglePageReturn()) {
       // 上一页沿正向卷页的轨迹反向展开，覆盖静止的当前页。
       const previous = this.targetImage;
@@ -995,6 +1018,66 @@ export struct ReaderPageTurnComponent {
       this.drawCurl(new ReaderCurlGeometry(w, h, p, this.anchor, this.verticalDrag, this.liveImagePreview),
         this.snapshotImage, !this.forward);
     }
+    ctx.restore();
+  }
+
+  private drawRipple(progress: number): void {
+    const current = this.snapshotImage;
+    const next = this.targetImage;
+    if (current === null) return;
+    if (progress <= 0 || next === null) {
+      this.drawPaper(current);
+    } else if (progress >= 1) {
+      this.drawPaper(next);
+    } else {
+      const w = this.pageWidth;
+      const h = this.pageHeight;
+      const x = this.rippleX;
+      const y = this.anchor * h;
+      const band = Math.min(55, w * 0.12);
+      const reach = Math.hypot(Math.max(x, w - x), Math.max(y, h - y));
+      const radius = progress * (reach + band);
+      const strength = Math.min(1, progress * 12, (1 - progress) * 12);
+      this.drawPaper(current);
+      this.drawRippleBand(next, x, y, 0, radius, 1);
+      // 波峰两侧分别折射原页和目标页，纹理一起随水面扩散。
+      for (let strip = 0; strip < 8; strip++) {
+        const inner = Math.max(0, radius + (strip - 4) * band / 4);
+        const outer = radius + (strip - 3) * band / 4;
+        if (outer <= inner) continue;
+        const phase = (strip + 0.5) / 8;
+        const magnify = 1 + band * 0.20 * strength * Math.pow(Math.sin(Math.PI * phase * 2), 2) /
+          Math.max(band, radius);
+        this.drawRippleBand(strip < 4 ? next : current, x, y, inner, outer, magnify);
+      }
+      const gradient = this.canvas.createRadialGradient(x, y, Math.max(0, radius - band), x, y, radius + band);
+      gradient.addColorStop(0, 'rgba(0,0,0,0)');
+      gradient.addColorStop(0.32, 'rgba(0,0,0,0.08)');
+      gradient.addColorStop(0.53, this.darkPaper ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.27)');
+      gradient.addColorStop(0.74, 'rgba(0,0,0,0.11)');
+      gradient.addColorStop(1, 'rgba(0,0,0,0)');
+      this.canvas.save();
+      this.canvas.globalAlpha = strength;
+      this.canvas.fillStyle = gradient;
+      this.canvas.fillRect(0, 0, w, h);
+      this.canvas.restore();
+    }
+    this.drawBookSpine(this.pageWidth / 2);
+  }
+
+  private drawRippleBand(bitmap: ImageBitmap, x: number, y: number, inner: number, outer: number,
+    magnify: number): void {
+    const ctx = this.canvas;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, outer, 0, 2 * Math.PI);
+    if (inner > 0) {
+      ctx.moveTo(x + inner, y);
+      ctx.arc(x, y, inner, 2 * Math.PI, 0, true);
+    }
+    ctx.clip();
+    ctx.drawImage(bitmap, (1 - magnify) * x, (1 - magnify) * y,
+      this.pageWidth * magnify, this.pageHeight * magnify);
     ctx.restore();
   }
 

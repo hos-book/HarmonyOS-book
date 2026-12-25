@@ -42,11 +42,7 @@ export async function renderPdfPages(path: string, directory: string): Promise<n
         try {
           const packer = image.createImagePacker();
           try {
-            bytes = await packer.packToData(pixels, { format: 'image/png', quality: 100 });
-            // 扫描页可能无法有效无损压缩，保留高质量回退和单图读取上限。
-            if (bytes.byteLength > 20 * 1024 * 1024) {
-              bytes = await packer.packToData(pixels, { format: 'image/jpeg', quality: 98 });
-            }
+            bytes = await packer.packToData(pixels, { format: 'image/jpeg', quality: 92 });
           }
           finally { await packer.release(); }
         } finally { await pixels.release(); }

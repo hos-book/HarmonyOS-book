@@ -543,6 +543,7 @@ export class LocalBookImportService {
       const pages = await pdf.PdfImportService.render(path, directory, (completed: number, total: number): void => {
         progress(context.resourceManager.getStringSync($r('app.string.import_pdf_progress').id, completed, total));
       });
+      await fileIo.unlink(path);
       // 每 50 页一节，复用漫画连续阅读、翻页、目录和逐页进度。
       for (let start = 0; start < pages; start += 50) {
         const end = Math.min(pages, start + 50);
@@ -710,11 +711,6 @@ export class LocalBookImportService {
             nextSpineBatch = nextStart < spine.length ? prefetch(nextStart) : null;
           }
           const rawHtml = spineBatch[index - batchStart];
-          if (epubMode !== 'comic') {
-            await original.capture(index, spine[index].href, rawHtml, (path: string): Promise<ArrayBuffer> =>
-              handler.getResourceContent(index, path), (paths: string[]): Promise<Array<ArrayBuffer | undefined>> =>
-                handler.getResourceBatch(index, paths));
-          }
           const readStyle = async (path: string): Promise<string> => {
             const bytes = await handler.getResourceContent(index, path);
             if (bytes.byteLength > 512 * 1024) return '';
@@ -762,6 +758,11 @@ export class LocalBookImportService {
               }
             }
           }
+          if (epubMode !== 'comic') {
+            await original.capture(index, spine[index].href, rawHtml, (path: string): Promise<ArrayBuffer> =>
+              handler.getResourceContent(index, path), (paths: string[]): Promise<Array<ArrayBuffer | undefined>> =>
+                handler.getResourceBatch(index, paths), epubStats.imagePaths);
+          }
           epubStats.convertMs += Date.now() - convertStarted - (writes.waitMs - previousWait);
           if ((index + 1) % 500 === 0) DiagnosticLogService.info('import.epub_progress',
             `completed=${index + 1}; readMs=${epubStats.readMs}; convertMs=${epubStats.convertMs}; ` +
@@ -787,6 +788,9 @@ export class LocalBookImportService {
             epubStats.imageFailures));
         }
         await LocalBookImportService.finishComic(context, book);
+        if (file.ext === '.epub' && epubMode === 'auto') {
+          await fileIo.rmdir(`${directory}/original`);
+        }
       }
       if (book.chapters.length === 0) throw new Error(AppLocale.text($r('app.string.localized_local_book_import_service_008')));
       if (latestProgress && latestProgress !== shownProgress) progress(latestProgress);

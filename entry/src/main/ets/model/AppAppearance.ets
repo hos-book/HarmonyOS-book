@@ -28,6 +28,7 @@ export class AppAppearance {
   @Trace verticalBottomTabs: boolean = false;
   @Trace inkMode: boolean = false;
   @Trace darkMode: boolean = false;
+  @Trace foreground: boolean = true;
   @Trace themeRevision: number = 0;
   @Trace savedLegacyThemeOverrides: boolean = true;
   get useLegacyThemeOverrides(): boolean { return this.trialThemeId.length === 0 && this.savedLegacyThemeOverrides; }

@@ -925,6 +925,10 @@
       "value": "Select picture"
     },
     {
+      "name": "theme_editor_pick_media",
+      "value": "Choose an image, GIF, or MP4"
+    },
+    {
       "name": "theme_editor_clear",
       "value": "Use default"
     },

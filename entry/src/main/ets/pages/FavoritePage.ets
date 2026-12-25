@@ -3262,7 +3262,6 @@ export struct FavoritePage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.collectionGroup === undefined ? $r('app.color.primary_page_background') : Color.Transparent)
     .expandSafeArea([SafeAreaType.SYSTEM], this.collectionGroup === undefined ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
     .id(this.collectionGroup === undefined ? SHELF_LAYOUT_ID : 'shelf-collection-layout')
     .bindSheet($$this.showBatchDelete, this.buildBatchDeleteSheet(), {

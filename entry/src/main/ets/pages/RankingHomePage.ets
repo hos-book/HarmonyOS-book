@@ -4,6 +4,7 @@ import { RankingBoard, RankingBook, RankingPlatform } from '../model/Ranking';
 import { ImmersiveTabComponent } from '../components/ImmersiveTabComponent';
 import { FrameCallback, LengthMetrics, curves } from '@kit.ArkUI';
 import { CoverImage } from '../components/CoverImage';
+import { CoverPrefetcher } from '../service/CoverPrefetcher';
 import { BookRatingBadge } from '../components/BookRatingBadge';
 import { AppColor, AppMaterial, HomeTheme, AppSpace, AppRadius, AppTheme, AppCurve, AppMotion } from '../theme/Theme';
 import { ThemeIconRole } from '../theme/ThemeIcons';
@@ -157,8 +158,6 @@ class DeckStartCell {
 /** 查看榜单转场的独立牌堆卡：只有起点/终点两套实测 rect，不再经过 podium 的缩放链。 */
 class BoardDeckCardData {
   key: string = '';
-  hostX: number = 0;
-  hostY: number = 0;
   sourceCx: number = 0;
   sourceCy: number = 0;
   sourceW: number = 0;
@@ -175,12 +174,14 @@ class BoardDeckCardData {
   endH: number = 0;
   endAngle: number = 0;
   endZ: number = 0;
+  endPerspective: number = 900;
   startCover: string = '';
+  startCoverReady: boolean = false;
   endCover: string = '';
   order: number = 0;
 }
 
-/** TOP 卡本身负责抽牌，落位后保留同一节点和同一套变换，不再换成另一套封面。 */
+/** 榜单 TOP 区的常驻封面。 */
 @ComponentV2
 struct RankingPodiumCard {
   @Param book: RankingBook = new RankingBook();
@@ -197,93 +198,17 @@ struct RankingPodiumCard {
   @Param cardOpacity: number = 1;
   @Param infoOpacity: number = 1;
   @Param infoScale: number = 1;
-  @Param entry: BoardDeckCardData = new BoardDeckCardData();
-  @Param prepareToken: number = 0;
-  @Param pullToken: number = 0;
-  @Param cancelToken: number = 0;
-  @Param coverFade: number = 1;
-  @Param flowToken: number = 0;
-  @Param lastOrder: number = 4;
-  @Event onArrived: (token: number) => void = () => {};
-  @Event onReturned: (token: number) => void = () => {};
   @Event onChoose: () => void = () => {};
-  @Local landed: boolean = true;
-  @Local prepared: boolean = false;
-  @Local flying: boolean = false;
-  private alive: boolean = true;
-  private motionToken: number = 0;
 
   aboutToAppear(): void {
-    this.alive = true;
     this.book.loadDetails?.();
-    this.prepare();
   }
-
-  aboutToDisappear(): void {
-    this.alive = false;
-    this.motionToken++;
-  }
-
-  @Monitor('prepareToken')
-  private prepare(): void {
-    this.motionToken++;
-    this.prepared = this.prepareToken > 0 && this.entry.key.length > 0;
-    this.landed = !this.prepared;
-    this.flying = false;
-  }
-
-  @Monitor('pullToken')
-  private pull(): void {
-    if (!this.prepared || this.pullToken <= 0 || this.cancelToken > 0) return;
-    const motion: number = ++this.motionToken;
-    const flow: number = this.flowToken;
-    this.flying = true;
-    this.getUIContext().animateTo({ duration: FLOW_PULL_CARD_MS,
-      delay: this.entry.order * FLOW_PULL_STAGGER_MS, curve: FLOW_PULL_CURVE,
-      onFinish: (): void => {
-        if (!this.alive || motion !== this.motionToken) return;
-        this.flying = false;
-        if (this.entry.order === this.lastOrder) this.onArrived(flow);
-      } }, (): void => { this.landed = true; });
-  }
-
-  @Monitor('cancelToken')
-  private returnToStack(): void {
-    if (!this.prepared || this.cancelToken <= 0) return;
-    const motion: number = ++this.motionToken;
-    const cancel: number = this.cancelToken;
-    this.flying = true;
-    this.getUIContext().animateTo({ duration: 240, curve: AppCurve.Decelerate,
-      onFinish: (): void => {
-        if (!this.alive || motion !== this.motionToken) return;
-        this.flying = false;
-        if (this.entry.order === this.lastOrder) this.onReturned(cancel);
-      } }, (): void => { this.landed = false; });
-  }
-
-  private xNow(): number {
-    return this.landed ? this.frameX : this.entry.startCx - this.entry.hostX - this.cardWidth / 2;
-  }
-
-  private yNow(): number {
-    // 与货架及旋转共用中心锚点，卡片基准尺寸不同也保持同一个 window 中心。
-    return this.landed ? this.frameY : this.entry.startCy - this.entry.hostY - this.cardHeight / 2;
-  }
-
-  private scaleX(): number { return this.landed ? this.cardScale : this.entry.startW / this.cardWidth; }
-  private scaleY(): number { return this.landed ? this.cardScale : this.entry.startH / this.cardHeight; }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       CoverImage({ url: this.cover, title: this.book.title, author: this.book.author || this.book.narrator,
         imgWidth: this.cardWidth, imgHeight: this.cardHeight, useFixedHeight: true,
         radius: 0, imageFit: ImageFit.Cover, themedDecoration: true, eagerLoad: true })
-      if (this.prepared && this.entry.startCover !== this.cover) {
-        CoverImage({ url: this.entry.startCover, title: this.book.title,
-          imgWidth: this.cardWidth, imgHeight: this.cardHeight, useFixedHeight: true,
-          radius: 0, imageFit: ImageFit.Cover, themedDecoration: true, eagerLoad: true })
-          .opacity(1 - this.coverFade)
-      }
       Text(this.book.rank.toString().padStart(2, '0')).fontSize(9 * this.infoScale)
         .fontWeight(FontWeight.Bold).fontColor(Color.White)
         .backgroundColor(AppColor.Brand).borderRadius(8)
@@ -294,12 +219,12 @@ struct RankingPodiumCard {
     .shadow({ radius: RankingCardStyle.SHADOW_RADIUS, color: RankingCardStyle.SHADOW_COLOR,
       offsetY: RankingCardStyle.SHADOW_OFFSET_Y })
     .position({ x: 0, y: 0 })
-    .translate({ x: this.xNow(), y: this.yNow() })
-    .scale({ x: this.scaleX(), y: this.scaleY(), centerX: '50%', centerY: '50%' })
-    .rotate({ x: 0, y: 1, z: 0, angle: this.landed ? this.cardAngle : this.entry.startAngle,
-      centerX: '50%', centerY: '50%', perspective: this.landed ? this.perspective : 900 })
+    .translate({ x: this.frameX, y: this.frameY })
+    .scale({ x: this.cardScale, y: this.cardScale, centerX: '50%', centerY: '50%' })
+    .rotate({ x: 0, y: 1, z: 0, angle: this.cardAngle,
+      centerX: '50%', centerY: '50%', perspective: this.perspective })
     .opacity(this.cardOpacity)
-    .zIndex(this.flying ? 1000 + this.entry.startZ : this.landed ? this.layer : 500 + this.entry.startZ)
+    .zIndex(this.layer)
     .id(this.nodeId)
     .onClick((): void => this.onChoose())
     .accessibilityGroup(true).accessibilityText(this.book.title)
@@ -312,7 +237,6 @@ struct RankingDeckCard {
   @Param card: BoardDeckCardData = new BoardDeckCardData();
   @Param rootX: number = 0;
   @Param rootY: number = 0;
-  @Param coverFade: number = 0;
   @Param pullToken: number = 0;
   @Param gatherToken: number = 0;
   @Param gatherFirst: boolean = false;
@@ -321,6 +245,7 @@ struct RankingDeckCard {
   @Param lastOrder: number = 4;
   @Event onArrived: (token: number) => void = () => {};
   @Event onGathered: (token: number) => void = () => {};
+  @Event onPullLayerReady: (token: number, card: BoardDeckCardData) => void = () => {};
   @Event onReturned: (token: number) => void = () => {};
   @Local arrived: boolean = false;
   @Local flying: boolean = false;
@@ -390,15 +315,16 @@ struct RankingDeckCard {
       CoverImage({ url: this.card.startCover, title: '', author: '',
         imgWidth: this.card.endW, imgHeight: this.card.endH,
         useFixedHeight: true, imageFit: ImageFit.Cover, radius: 0,
-        compositeEdges: true, themedDecoration: true, eagerLoad: true })
+        compositeEdges: true, themedDecoration: true, eagerLoad: true,
+        onImageReady: (): void => this.onPullLayerReady(this.flowToken, this.card),
+        onLoadError: (): void => this.onPullLayerReady(this.flowToken, this.card) })
         .width(this.card.endW).height(this.card.endH)
-        .opacity(this.card.startCover === this.card.endCover ? 1 : 1 - this.coverFade)
       if (this.card.startCover !== this.card.endCover) {
         CoverImage({ url: this.card.endCover, title: '', author: '',
           imgWidth: this.card.endW, imgHeight: this.card.endH,
           useFixedHeight: true, imageFit: ImageFit.Cover, radius: 0,
           compositeEdges: true, themedDecoration: true, eagerLoad: true })
-          .width(this.card.endW).height(this.card.endH).opacity(this.coverFade)
+          .width(this.card.endW).height(this.card.endH).opacity(this.arrived ? 1 : 0)
       }
     }
     .width(this.card.endW).height(this.card.endH)
@@ -413,9 +339,15 @@ struct RankingDeckCard {
       y: this.arrived ? 0 : this.originCy() - this.card.endCy })
     .rotate({ x: 0, y: 1, z: 0, angle: this.arrived ? this.card.endAngle :
       (this.gathered ? this.card.startAngle : 0),
-      centerX: '50%', centerY: '50%', perspective: 900 })
+      centerX: '50%', centerY: '50%', perspective: this.arrived ? this.card.endPerspective : 900 })
     .zIndex(this.flying ? 1000 + this.card.startZ :
       (this.arrived ? 100 + this.card.endZ : 500 + this.card.startZ))
+    .onAppear((): void => {
+      // 首页仍在显示占位的卡片沿用原占位，已出图的卡片等解码完成。
+      if (!this.gatherFirst && !CoverPrefetcher.displayPath(this.card.startCover)) {
+        this.onPullLayerReady(this.flowToken, this.card);
+      }
+    })
   }
 }
 
@@ -841,14 +773,7 @@ struct RankingBoardPodium {
   @Param flowStartAngles: number[] = [];
   /** 五卡右上角排名最后淡入；焦点标题由页面独立控制。 */
   @Param infoOpacity: number = 1;
-  @Param arrivalCards: BoardDeckCardData[] = [];
-  @Param arrivalPrepareToken: number = 0;
-  @Param arrivalPullToken: number = 0;
-  @Param arrivalCancelToken: number = 0;
-  @Param arrivalCoverFade: number = 1;
-  @Param arrivalFlowToken: number = 0;
-  @Event onArrived: (token: number) => void = () => {};
-  @Event onReturned: (token: number) => void = () => {};
+  @Event onLayoutTargets: (targets: BoardDeckCardData[]) => void = () => {};
   /** 取消转场时让首页封面层重新淡回来。 */
   @Param coverBackToken: number = 0;
   /** 中心 02–05 时，把扇形转到对应名次。 */
@@ -1449,6 +1374,23 @@ struct RankingBoardPodium {
     return `rankingBoardPodium-${this.boardId}-${book.rank}-${book.id}`;
   }
 
+  private publishLayoutTargets(): void {
+    const targets: BoardDeckCardData[] = [];
+    for (let index: number = 0; index < this.books.length; index++) {
+      const target = new BoardDeckCardData();
+      const scale: number = this.cardScaleAt(index);
+      target.endCx = this.cardFrameXAt(index) + this.centerW() / 2;
+      target.endCy = this.cardFrameYAt(index) + this.centerH() / 2;
+      target.endW = this.centerW() * scale;
+      target.endH = this.centerH() * scale;
+      target.endAngle = this.cardAngleAt(index);
+      target.endZ = this.cardZAt(index);
+      target.endPerspective = this.podiumPerspective();
+      targets.push(target);
+    }
+    this.onLayoutTargets(targets);
+  }
+
   private authorText(book: RankingBook): string { return book.author || book.narrator || ''; }
 
   @Builder
@@ -1462,12 +1404,6 @@ struct RankingBoardPodium {
       perspective: this.flowPerspectiveAt(bookIndex), layer: this.flowZAt(bookIndex),
       cardOpacity: this.hiddenId === this.coverId(book) ? 0 : this.cardOpacityAt(bookIndex),
       infoOpacity: this.infoOpacity, infoScale: this.infoScale(),
-      entry: bookIndex < this.arrivalCards.length ? this.arrivalCards[bookIndex] : new BoardDeckCardData(),
-      prepareToken: this.arrivalPrepareToken, pullToken: this.arrivalPullToken,
-      cancelToken: this.arrivalCancelToken, coverFade: this.arrivalCoverFade,
-      flowToken: this.arrivalFlowToken, lastOrder: this.books.length - 1,
-      onArrived: (token: number): void => this.onArrived(token),
-      onReturned: (token: number): void => this.onReturned(token),
       onChoose: (): void => {
         if (Date.now() - this.lastSwipe < 300) return;
         this.onChoose(book, this.coverId(book));
@@ -1625,6 +1561,7 @@ struct RankingBoardPodium {
         if (Number.isFinite(next) && next > 0 && Math.abs(next - this.podiumWidth) > 0.5) {
           this.podiumWidth = next;
         }
+        this.publishLayoutTargets();
       })
       .onTouch((event: TouchEvent): void => this.handleTouch(event))
       // 五卡横滑自己吃掉，避免同时触发外层“右滑切书架”的手势。
@@ -2111,11 +2048,10 @@ export struct RankingHomePage {
   @Local boardDeckPullToken: number = 0;
   @Local boardDeckGatherToken: number = 0;
   @Local boardDeckCancelToken: number = 0;
-  @Local boardDeckCover: number = 0;
   /** 过渡牌堆淡出透明度：落位时先让真实扇形在下面就绪，再撤掉过渡层。 */
   @Local boardDeckOpacity: number = 1;
   @Local boardDeckCards: BoardDeckCardData[] = [];
-  @Local boardPodiumPrepareToken: number = 0;
+  private boardDeckTargets: BoardDeckCardData[] = [];
   private boardPodiumPulling: boolean = false;
   /** 新转场期间真实扇形先隐藏，落位同一帧再显示。 */
   @Local boardFanVisible: boolean = true;
@@ -2496,7 +2432,6 @@ export struct RankingHomePage {
     this.boardFlowPodiumProgress = 1;
     this.boardFanVisible = true;
     this.boardDeckVisible = false;
-    this.boardDeckCover = 1;
     this.boardDeckOpacity = 1;
     this.boardDeckCards = [];
     this.boardHomeRelayReady = false;
@@ -2721,10 +2656,9 @@ export struct RankingHomePage {
     this.boardFlowStartCentersX = [];
     this.boardFlowStartCentersY = [];
     this.boardDeckVisible = false;
-    this.boardDeckCover = 0;
     this.boardDeckOpacity = 1;
     this.boardDeckCards = [];
-    this.boardPodiumPrepareToken = 0;
+    this.boardDeckTargets = [];
     this.boardPodiumPulling = false;
     this.boardFanVisible = false;
     this.boardHomeRelayReady = false;
@@ -2879,7 +2813,6 @@ export struct RankingHomePage {
       cards.push(data);
     }
     this.boardDeckCards = cards;
-    this.boardDeckCover = 0;
     this.boardDeckPullToken = 0;
     this.boardDeckCancelToken = 0;
     this.boardDeckGatherToken = 0;
@@ -3053,10 +2986,9 @@ export struct RankingHomePage {
     for (let index: number = 0; index < count; index++) {
       const book: RankingBook = board.books[index];
       const target: BoardFlowRect = targets[index];
+      const layoutTarget: BoardDeckCardData | undefined = this.boardDeckTargets[index];
       const data: BoardDeckCardData = new BoardDeckCardData();
       data.key = `${board.id}:${book.id}`;
-      data.hostX = host.x;
-      data.hostY = host.y;
       const measured: boolean = this.boardFlowStartWidths.length >= count;
       const gathered: BoardDeckCardData | undefined = this.boardDeckCards[index];
       const audio: boolean = board.books[0]?.contentType === 'audio' && gathered !== undefined;
@@ -3072,6 +3004,15 @@ export struct RankingHomePage {
       data.endCy = target.y + target.h / 2;
       data.endW = target.w;
       data.endH = target.h;
+      if (layoutTarget !== undefined) {
+        data.endCx = host.x + layoutTarget.endCx;
+        data.endCy = host.y + layoutTarget.endCy;
+        data.endW = layoutTarget.endW;
+        data.endH = layoutTarget.endH;
+        data.endAngle = layoutTarget.endAngle;
+        data.endZ = layoutTarget.endZ;
+        data.endPerspective = layoutTarget.endPerspective;
+      }
       data.startCover = measured ? this.boardFlowStartCovers[index] :
         (audio && gathered !== undefined ? gathered.startCover : book.coverUrl);
       data.endCover = book.coverUrl;
@@ -3093,31 +3034,31 @@ export struct RankingHomePage {
     this.boardFlowPullStartAt = -1;
     this.boardDeckPullToken = 0;
     this.boardDeckCancelToken = 0;
-    this.boardDeckCover = 0;
-    this.boardDeckOpacity = 1;
+    this.boardDeckOpacity = board.books[0]?.contentType === 'audio' ? 1 : 0;
     this.boardFanVisible = false;
     this.boardPodiumPulling = true;
-    this.boardPodiumPrepareToken = token;
     this.boardFlowActive = true;
     this.boardTransitioning = true;
+    this.boardDeckVisible = true;
+  }
+
+  private startMountedDeckPull(token: number, card: BoardDeckCardData): void {
+    if (token !== this.boardFlowToken || !this.boardPodiumPulling || card.startCoverReady) return;
+    card.startCoverReady = true;
+    if (!this.boardDeckCards.every((item: BoardDeckCardData): boolean => item.startCoverReady)) return;
+    // 整组起始封面出图后，在同一帧交接首页与抽牌层。
     this.getUIContext().postFrameCallback(new RankingBoardSnapFrame((): void => {
-      this.getUIContext().postFrameCallback(new RankingBoardSnapFrame((): void => {
-        if (!this.alive || token !== this.boardFlowToken) return;
-        // 真实五卡已经在底部牌堆位置准备好；之后一直由这些节点抽到顶部。
-        this.boardFanVisible = true;
-        this.boardHomeRelayReady = true;
-        this.boardDeckVisible = false;
-        this.getUIContext().animateTo({ duration: FLOW_DECK_FADE_MS, curve: AppCurve.Standard },
-          (): void => { this.boardDeckCover = 1; });
-        setTimeout((): void => {
-          if (!this.alive || token !== this.boardFlowToken) return;
-          this.getUIContext().animateTo({ duration: FLOW_TITLE_MS, curve: AppCurve.Standard }, (): void => {
-            this.boardFlowReveal = 1;
-            this.boardFlowTitle = 1;
-          });
-          this.boardDeckPullToken++;
-        }, FLOW_DECK_FADE_MS);
-      }));
+      if (!this.alive || token !== this.boardFlowToken || !this.boardPodiumPulling) return;
+      this.boardDeckOpacity = 1;
+      this.boardHomeRelayReady = true;
+      setTimeout((): void => {
+        if (!this.alive || token !== this.boardFlowToken || !this.boardPodiumPulling) return;
+        this.getUIContext().animateTo({ duration: FLOW_TITLE_MS, curve: AppCurve.Standard }, (): void => {
+          this.boardFlowReveal = 1;
+          this.boardFlowTitle = 1;
+        });
+        this.boardDeckPullToken++;
+      }, FLOW_DECK_HOLD_MS);
     }));
     if (this.boardFlowCenterRank === 1) {
       setTimeout((): void => {
@@ -3129,9 +3070,17 @@ export struct RankingHomePage {
 
   private finishBoardDeckPull(token: number): void {
     if (!this.alive || token !== this.boardFlowToken || !this.boardPodiumPulling) return;
-    // 不做封面树/透明度交接，只接着从同一组 TOP 卡向网格发牌。
-    this.boardPodiumPulling = false;
-    this.onBoardPullFinished(token);
+    // 落位停顿期间先在飞行层下方显示完整的 TOP 封面，再交接排名角标。
+    this.boardFanVisible = true;
+    setTimeout((): void => {
+      if (!this.alive || token !== this.boardFlowToken || !this.boardDeckVisible) return;
+      this.boardPodiumPulling = false;
+      this.boardDeckVisible = false;
+      this.getUIContext().postFrameCallback(new RankingBoardSnapFrame((): void => {
+        if (!this.alive || token !== this.boardFlowToken) return;
+        this.onBoardPullFinished(token);
+      }));
+    }, FLOW_PULL_SETTLE_MS);
   }
 
   private beginBoardPullFlow(token: number): void {
@@ -3798,6 +3747,7 @@ export struct RankingHomePage {
     const token: number = ++this.boardFlowToken;
     this.boardFlowAutoDealActive = false;
     if (this.boardPodiumPulling) {
+      this.boardFanVisible = false;
       this.boardDeckCancelToken = token;
       return;
     }
@@ -4200,7 +4150,6 @@ export struct RankingHomePage {
       hostTop = px2vp(host.windowOffset.y);
     } catch (_error) { /* 量不到时用窗口中心 */ }
     this.cardBook = book;
-    book.loadDetails?.();
     // 隐藏哪张卡片要和动画起点用同一个唯一键，否则同名书会一起被隐藏。
     this.cardBookId = origin.key.length > 0 ? origin.key : book.id;
     this.cardVisible = true;
@@ -4971,28 +4920,24 @@ export struct RankingHomePage {
     Stack({ alignContent: Alignment.TopStart }) {
       ForEach(this.boardDeckCards, (card: BoardDeckCardData) => {
         RankingDeckCard({ card: card, rootX: this.boardDeckRootX, rootY: this.boardDeckRootY,
-          coverFade: this.boardDeckCover, pullToken: this.boardDeckPullToken,
+          pullToken: this.boardDeckPullToken,
           gatherToken: this.boardDeckGatherToken, gatherFirst: this.boardFlowPhase === 1,
           cancelToken: this.boardDeckCancelToken, flowToken: this.boardFlowToken,
           lastOrder: this.boardDeckCards.length - 1,
+          onPullLayerReady: (token: number, item: BoardDeckCardData): void => this.startMountedDeckPull(token, item),
           onGathered: (token: number): void => {
             setTimeout((): void => {
               if (!this.alive || token !== this.boardFlowToken) return;
               this.beginBoardDeckFlow(token);
             }, FLOW_GATHER_HOLD_MS);
           },
-          onArrived: (token: number): void => {
-            setTimeout((): void => {
-              if (!this.alive || token !== this.boardFlowToken || !this.boardDeckVisible) return;
-              this.finishBoardDeckPull(token);
-            }, FLOW_PULL_SETTLE_MS);
-          },
+          onArrived: (token: number): void => this.finishBoardDeckPull(token),
           onReturned: (token: number): void => {
             if (!this.alive || token !== this.boardFlowToken) return;
             this.boardDeckVisible = false;
             this.cancelCenterDealPage(token);
           } })
-      }, (card: BoardDeckCardData): string => card.key)
+      }, (card: BoardDeckCardData): string => `${this.boardFlowPhase}:${card.key}`)
     }.width('100%').height('100%').opacity(this.boardDeckOpacity)
     .zIndex(70).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
   }
@@ -5050,18 +4995,7 @@ export struct RankingHomePage {
                   flowStartCentersX: this.boardFlowStartCentersX,
                   flowStartCentersY: this.boardFlowStartCentersY,
                   fanOpacity: this.boardFanVisible ? 1 : 0,
-                  arrivalCards: this.boardDeckCards,
-                  arrivalPrepareToken: this.boardPodiumPrepareToken,
-                  arrivalPullToken: this.boardDeckPullToken,
-                  arrivalCancelToken: this.boardDeckCancelToken,
-                  arrivalCoverFade: this.boardDeckCover,
-                  arrivalFlowToken: this.boardFlowToken,
-                  onArrived: (token: number): void => this.finishBoardDeckPull(token),
-                  onReturned: (token: number): void => {
-                    if (!this.alive || token !== this.boardFlowToken) return;
-                    this.boardPodiumPulling = false;
-                    this.cancelCenterDealPage(token);
-                  },
+                  onLayoutTargets: (targets: BoardDeckCardData[]): void => { this.boardDeckTargets = targets; },
                   flowStartCovers: this.boardFlowStartCovers,
                   flowStartZ: this.boardFlowStartZ,
                   flowStartOrder: this.boardFlowStartOrder,
@@ -5152,7 +5086,7 @@ export struct RankingHomePage {
       { statusBarContentColor: this.statusBarContentColor })
     .width('100%').height('100%').backgroundColor(Color.Transparent)
     .padding({ left: this.leftSafe, right: this.rightSafe })
-    .opacity(this.boardFlowActive && !this.boardFanVisible ? 0 : 1)
+    .opacity(this.boardFlowActive && this.boardFlowPhase < 2 && !this.boardFanVisible ? 0 : 1)
   }
 
   build() {
@@ -5237,7 +5171,7 @@ export struct RankingHomePage {
         this.boardOrderSheet()
       }
     }.width('100%').height('100%')
-    .backgroundColor(this.boardFlowActive ? HomeTheme.BgNeutral : $r('app.color.primary_page_background'))
+    .backgroundColor(this.boardFlowActive ? HomeTheme.BgNeutral : Color.Transparent)
     .enabled(!this.boardTransitioning)
     .id('rankingCardAnchor')
     .clip(true)

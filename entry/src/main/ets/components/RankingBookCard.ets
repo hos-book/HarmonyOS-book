@@ -27,7 +27,7 @@ import { AudioService } from '../service/AudioService';
 const CARD_MAX_WIDTH: number = 400;
 const DETAIL_COVER_REVEAL: number = 140;
 
-class RankingCardReturnFrame extends FrameCallback {
+class RankingCardFrame extends FrameCallback {
   private action: () => void;
   constructor(action: () => void) { super(); this.action = action; }
   onFrame(): void { this.action(); }
@@ -115,6 +115,7 @@ export struct RankingBookCard {
   private detailBook: Book | undefined = undefined;
   /** 漫画点击开始阅读后先在卡片里加载第一屏，准备好再播放白色展开。 */
   @Local readerPreparing: boolean = false;
+  @Local matchSearchReady: boolean = false;
   private prepareToken: number = 0;
   private prepareTimer: number = -1;
   private alive: boolean = true;
@@ -164,6 +165,7 @@ export struct RankingBookCard {
     };
     this.syncHoldingHand();
     this.readerPreparing = false;
+    this.matchSearchReady = false;
     this.readerSessionOpen = false;
     this.readerReturnedSeen = this.closeState.returned;
     this.onBackHandlerChange((): boolean => this.handleBack());
@@ -172,10 +174,14 @@ export struct RankingBookCard {
     this.refreshSurfaceColors();
 
     // 先渲染一帧初始态，再启动动画。
-    setTimeout((): void => {
+    this.getUIContext().postFrameCallback(new RankingCardFrame((): void => {
       if (!this.alive || this.closing) return;
       // 弹簧曲线自带响应时长，duration 参数对它无效。
-      this.getUIContext().animateTo({ curve: OPEN_CURVE }, (): void => {
+      this.getUIContext().animateTo({ curve: OPEN_CURVE, onFinish: (): void => {
+        if (!this.alive || this.closing) return;
+        this.matchSearchReady = true;
+        this.book.loadDetails?.();
+      } }, (): void => {
         this.entered = true;
       });
       this.getUIContext().animateTo({ duration: 260, curve: Curve.EaseOut, delay: 90 }, (): void => {
@@ -185,7 +191,7 @@ export struct RankingBookCard {
         this.contentShown = true;
         this.detailMode = this.detailBook !== undefined;
       });
-    }, 0);
+    }));
   }
 
   aboutToDisappear(): void {
@@ -337,8 +343,8 @@ export struct RankingBookCard {
       onFinish: (): void => {
         if (!this.alive) return;
         this.onRestoreSource();
-        this.getUIContext().postFrameCallback(new RankingCardReturnFrame((): void => {
-          this.getUIContext().postFrameCallback(new RankingCardReturnFrame((): void => {
+        this.getUIContext().postFrameCallback(new RankingCardFrame((): void => {
+          this.getUIContext().postFrameCallback(new RankingCardFrame((): void => {
             if (this.alive && this.closing) this.onExit();
           }));
         }));
@@ -787,7 +793,7 @@ export struct RankingBookCard {
         if (this.contentShown && !this.detailMode) {
           RankingMatchPanel({ book: this.book, selectedKey: this.selectedKey,
             refreshToken: this.refreshToken,
-            searchReady: true,
+            searchReady: this.matchSearchReady,
             compact: this.cardHeight() < 520,
             onSelect: (match: RankingMatch): void => { this.pick(match); },
             onManageSources: (): void => this.onManageSources() })

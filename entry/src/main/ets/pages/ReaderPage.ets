@@ -4475,7 +4475,8 @@ export struct ReaderPage {
         tapTopPercent: this.tapTopPercent, tapBottomPercent: this.tapBottomPercent,
         safeLeft: this.leftSafeVp, safeRight: this.rightSafeVp,
         safeTop: this.readerTopInsetVp() + this.readerHeaderHeight(), safeBottom: this.readerTextBottomPaddingVp(),
-        keyTurnRequest: this.keyTurnRequest, mode: this.pageTurnMode,
+        keyTurnRequest: this.keyTurnRequest,
+        mode: this.pageTurnMode === PageTurnMode.Ripple ? PageTurnMode.Cover : this.pageTurnMode,
         spread: this.useReaderColumns(), footerHeight: this.readerFooterHeight(),
         stableSurface: true,
         prewarmSnapshot: !this.readerBarVisible && !this.selectingText && !this.speechState.active,
@@ -4666,7 +4667,8 @@ export struct ReaderPage {
         this.smartKeyPageTurn = enabled;
         this.saveReadingSettings();
       },
-      pageTurnMode: this.pageTurnMode,
+      pageTurnMode: this.epubOriginalEnabled && this.pageTurnMode === PageTurnMode.Ripple ?
+        PageTurnMode.Cover : this.pageTurnMode,
       pageTurnHaptic: this.pageTurnHaptic,
       onPageTurnHapticChange: (value: string): void => {
         this.pageTurnHaptic = TextReadingSettings.normalizePageTurnHaptic(value);

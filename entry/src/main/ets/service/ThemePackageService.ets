@@ -12,8 +12,9 @@ import { AppThemeVisual, ThemeIconRole, ThemeBackgroundKind, THEME_BUTTON_ROLES 
 import { ThemeBundles } from '../theme/ThemeBundles';
 import { MembershipService } from './MembershipService';
 import { AppBackgroundService } from './AppBackgroundService';
-import { AppBackgroundScene } from '../model/AppBackground';
+import { AppBackgroundScene, motionBackgroundExtension } from '../model/AppBackground';
 import { BottomTabIconService } from './BottomTabIconService';
+import { FileOpenRouting } from '../utils/FileOpenRouting';
 
 export class ThemeFieldChoice {
   value: string = '';
@@ -258,9 +259,16 @@ export class ThemePackageService {
       const source = AppBackgroundService.instance.resolveImage(config);
       const prefix: string = 'background.' + names[index] + '.';
       if (config.preset === 'image' && source) {
-        const bytes = await ThemePackageService.readBytes(source);
-        const path: string = 'assets/' + util.generateRandomUUID(true) + ThemePackageService.extension(bytes);
-        await ThemePackageService.write(directory + '/' + path, ThemePackageService.buffer(bytes));
+        const motionExtension = motionBackgroundExtension(source);
+        let path: string;
+        if (motionExtension.length > 0) {
+          path = 'assets/' + util.generateRandomUUID(true) + motionExtension;
+          await fileIo.copyFile(source.substring(7), directory + '/' + path);
+        } else {
+          const bytes = await ThemePackageService.readBytes(source);
+          path = 'assets/' + util.generateRandomUUID(true) + ThemePackageService.extension(bytes);
+          await ThemePackageService.write(directory + '/' + path, ThemePackageService.buffer(bytes));
+        }
         ThemePackageService.replace(tokens, prefix + 'mode', 'image');
         ThemePackageService.replace(tokens, prefix + 'image', path);
         ThemePackageService.replace(tokens, prefix + 'veil', config.veil.toString());
@@ -321,14 +329,24 @@ export class ThemePackageService {
     if (token) token.value = value; else tokens.push(new ThemeToken(key, value));
   }
 
-  static async pickImage(draft: ThemeDraft): Promise<string> {
+  static async pickImage(draft: ThemeDraft, allowMotion: boolean = false): Promise<string> {
     if (!await fileIo.access(draft.directory + '/assets')) await fileIo.mkdir(draft.directory + '/assets', true);
     const options = new photoAccessHelper.PhotoSelectOptions();
-    options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+    options.MIMEType = allowMotion ? photoAccessHelper.PhotoViewMIMETypes.IMAGE_VIDEO_TYPE :
+      photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
     options.maxSelectNumber = 1;
     const result = await new photoAccessHelper.PhotoViewPicker().select(options);
     if (result.photoUris.length === 0) return '';
-    const bytes: Uint8Array = await ThemePackageService.readBytes(result.photoUris[0]);
+    const uri: string = result.photoUris[0];
+    const motionExtension = allowMotion ? motionBackgroundExtension(FileOpenRouting.fileName(uri)) : '';
+    if (motionExtension.length > 0) {
+      const path = 'assets/' + util.generateRandomUUID(true) + motionExtension;
+      const file = await fileIo.open(uri, fileIo.OpenMode.READ_ONLY);
+      try { await fileIo.copyFile(file.fd, draft.directory + '/' + path); }
+      finally { await fileIo.close(file); }
+      return path;
+    }
+    const bytes: Uint8Array = await ThemePackageService.readBytes(uri);
     const source = image.createImageSource(ThemePackageService.buffer(bytes));
     const packer = image.createImagePacker();
     try {

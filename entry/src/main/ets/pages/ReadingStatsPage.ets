@@ -1206,7 +1206,6 @@ export struct ReadingStatsPage {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor(this.inTab ? $r('app.color.primary_page_background') : Color.Transparent)
     .onSizeChange((_oldSize: SizeOptions, size: SizeOptions): void => {
       this.containerWidth = Number(size.width);
       this.containerHeight = Number(size.height);

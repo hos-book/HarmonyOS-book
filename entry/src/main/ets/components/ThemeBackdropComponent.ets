@@ -1,11 +1,14 @@
 import { ThemePageBackdrop } from '../model/ThemeDocument';
 import { WindowUtils } from '../utils/WindowUtils';
+import { motionBackgroundExtension } from '../model/AppBackground';
+import { ThemeMotionBackground } from './ThemeMotionBackground';
 
 @ComponentV2
 export struct ThemeBackdropComponent {
   @Param backdrop: ThemePageBackdrop = new ThemePageBackdrop();
   @Param night: boolean = false;
   @Param eagerLoad: boolean = false;
+  @Param motionActive: boolean = true;
   @Local viewportWidth: number = 1;
   @Local viewportHeight: number = 1;
   @Local sourceWidth: number = 1;
@@ -54,6 +57,10 @@ export struct ThemeBackdropComponent {
             this.backdrop.layerHeight(this.viewportWidth, this.viewportHeight) * 0.56)
           .clip(true).blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
         }
+      } else if (this.backdrop.mode === 'image' && motionBackgroundExtension(this.backdrop.image).length > 0) {
+        ThemeMotionBackground({ source: this.backdrop.image, active: this.motionActive,
+          zoom: this.backdrop.scale, focusX: this.backdrop.positionX,
+          focusY: this.backdrop.positionY, blurRadius: this.backdrop.blur })
       } else if (this.backdrop.mode === 'image' && this.backdrop.image.length > 0) {
         Image(this.backdrop.image).width(this.imageWidth()).height(this.imageHeight()).objectFit(ImageFit.Fill)
           .syncLoad(this.eagerLoad)

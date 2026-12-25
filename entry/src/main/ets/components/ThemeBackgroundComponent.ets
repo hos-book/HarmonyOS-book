@@ -12,6 +12,7 @@ export struct ThemeBackgroundComponent {
   @Param themeBundleId: string = '';
   @Param preview: boolean = false;
   @Param eagerLoad: boolean = false;
+  @Param motionActive: boolean = true;
   @Param scene: ThemeBackgroundScene = ThemeBackgroundScene.Home;
   /** 仅主页面显式启用自选背景；套装候选预览仍使用其自身资源。 */
   @Param appScene: AppBackgroundScene | undefined = undefined;
@@ -41,10 +42,10 @@ export struct ThemeBackgroundComponent {
       }
       if (AppTheme.pageBackground(this.sceneName(), this.themeBundleId).mode !== 'theme') {
         ThemeBackdropComponent({ backdrop: AppTheme.pageBackground(this.sceneName(), this.themeBundleId),
-          night: AppAppearance.current.darkMode, eagerLoad: this.eagerLoad })
+          night: AppAppearance.current.darkMode, eagerLoad: this.eagerLoad, motionActive: this.motionActive })
       } else if (AppAppearance.current.useLegacyThemeOverrides && !AppTheme.resolve(this.themeBundleId).packaged &&
         !this.preview && this.themeBundleId.length === 0 && this.appScene !== undefined) {
-        AppBackgroundLayerComponent({ scene: this.appScene, eagerLoad: this.eagerLoad })
+        AppBackgroundLayerComponent({ scene: this.appScene, eagerLoad: this.eagerLoad, motionActive: this.motionActive })
       }
     }.width('100%').height('100%')
       .backgroundColor(AppTheme.resolve(this.themeBundleId).visual.colors.background)

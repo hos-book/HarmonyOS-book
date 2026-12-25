@@ -4,9 +4,10 @@ import { fileIo } from '@kit.CoreFileKit';
 import { image } from '@kit.ImageKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import { MembershipService } from './MembershipService';
+import { FileOpenRouting } from '../utils/FileOpenRouting';
 import {
   AppBackgroundConfig, AppBackgroundImportError, AppBackgroundImportReason,
-  AppBackgroundScene, AppBackgroundSelection
+  AppBackgroundScene, AppBackgroundSelection, motionBackgroundExtension
 } from '../model/AppBackground';
 
 /** 本机 App 背景文件与选择。草稿只写图片，明确应用后才发布 V2 状态。 */
@@ -169,6 +170,15 @@ export class AppBackgroundService {
           'Background input exceeds budget');
       }
       if (stat.size <= 0) throw new AppBackgroundImportError(AppBackgroundImportReason.InvalidImage);
+      const motionExtension = motionBackgroundExtension(FileOpenRouting.fileName(uri));
+      if (motionExtension.length > 0) {
+        name = `background_${Date.now()}_${Math.floor(Math.random() * 1000000000)}${motionExtension}`;
+        reason = AppBackgroundImportReason.SaveFailed;
+        if (!await fileIo.access(this.directory).catch((): boolean => false)) await fileIo.mkdir(this.directory, true);
+        await fileIo.copyFile(file.fd, `${this.directory}/${name}`);
+        completed = true;
+        return name;
+      }
       reason = AppBackgroundImportReason.DecodeFailed;
       source = image.createImageSource(file.fd);
       const info = await source.getImageInfo();
@@ -180,7 +190,6 @@ export class AppBackgroundService {
           'Invalid background dimensions');
       }
       const scale = Math.min(1, 2560 / Math.max(info.size.width, info.size.height));
-      // App 背景以静态图片保存；GIF/WebP 动图明确取首帧。
       pixels = await source.createPixelMap({ index: 0, editable: true, desiredSize: {
         width: Math.max(1, Math.round(info.size.width * scale)),
         height: Math.max(1, Math.round(info.size.height * scale))

@@ -248,7 +248,7 @@ export class ReadingBackupService {
       (settings.paragraphSpacing === undefined || ReadingBackupService.inRange(settings.paragraphSpacing, 0, 2)) &&
       ReadingBackupService.inRange(settings.fontWeight, 100, 900) &&
       (settings.themeId === undefined || findThemePreset(settings.themeId) !== null) &&
-      ['cover', 'none', 'simulation', 'slide', 'vertical'].includes(settings.pageTurnMode) &&
+      ['cover', 'none', 'simulation', 'ripple', 'slide', 'vertical'].includes(settings.pageTurnMode) &&
       (settings.volumeKeyPageTurn === undefined || typeof settings.volumeKeyPageTurn === 'boolean') &&
       (settings.smartKeyPageTurn === undefined || typeof settings.smartKeyPageTurn === 'boolean') &&
       typeof settings.showReadingStatus === 'boolean' && typeof settings.alwaysShowStatusBar === 'boolean' &&

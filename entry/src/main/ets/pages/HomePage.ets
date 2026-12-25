@@ -1822,7 +1822,6 @@ export struct HomePage {
         this.buildSourceHome()
       }
     }.width('100%').height('100%').id('home-page-layout')
-      .backgroundColor($r('app.color.primary_page_background'))
       .onSizeChange((_oldSize: SizeOptions, newSize: SizeOptions): void => {
         const width: number = Number(newSize.width);
         const height: number = Number(newSize.height);

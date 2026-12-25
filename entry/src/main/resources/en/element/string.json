@@ -4884,6 +4884,10 @@
       "value": "Simulation"
     },
     {
+      "name": "reader_turn_ripple",
+      "value": "Ripple"
+    },
+    {
       "name": "appearance_material_system",
       "value": "Follow the system"
     },
@@ -9405,7 +9409,7 @@
     },
     {
       "name": "app_background_preset_image",
-      "value": "My pictures"
+      "value": "My background"
     },
     {
       "name": "app_background_choose_image",
@@ -9413,15 +9417,15 @@
     },
     {
       "name": "app_background_change_image",
-      "value": "Change picture"
+      "value": "Change background"
     },
     {
       "name": "app_background_remove_image",
-      "value": "Remove image"
+      "value": "Remove background media"
     },
     {
       "name": "app_background_image_hint",
-      "value": "Pictures are only saved locally, supporting pictures within 20 MiB. Dynamic pictures are saved in the first frame."
+      "value": "Static images, GIFs, and MP4 videos are stored on this device. Limit: 20 MiB per file."
     },
     {
       "name": "app_background_veil",
@@ -9473,7 +9477,7 @@
     },
     {
       "name": "app_background_import_too_large",
-      "value": "The original image exceeds 20 MiB, please choose a smaller image"
+      "value": "This file exceeds 20 MiB. Choose a smaller file."
     },
     {
       "name": "app_background_import_invalid",

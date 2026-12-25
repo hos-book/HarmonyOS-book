@@ -45,6 +45,8 @@ assets/
 
 颜色采用 `#RRGGBB` 或 `#AARRGGBB`，图片值使用 `assets/文件名`。主题字段用有类型的键值数组承载，ArkTS 通过显式赋值映射到现有语义入口。对外 JSON 属性在混淆配置中保留。
 
+HarmonyOS 制作器为共用、首页、书架、阅听记录和我的背景提供静态图片、GIF 和 MP4 素材选择。动态素材沿用 `background.<scene>.image` 存储相对路径，`background.<scene>.mode` 设为 `image`；场景值依次为 `common`、`home`、`shelf`、`record`、`profile`。
+
 ## 钩子
 
 | 主题键 | 含义 |
