@@ -211,8 +211,9 @@ export class TextToSpeechService {
   restoreSelection(book: Book, chapterIndex: number, offset: number, restoreSaved: boolean = true): void {
     const saved = restoreSaved ? this.savedPosition(book) : null;
     if (saved !== null) {
-      const index = book.chapters.findIndex((chapter): boolean =>
+      let index = book.chapters.findIndex((chapter): boolean =>
         (chapter.originSourceValue || chapter.source.value) === saved.chapterUrl);
+      if (index < 0 && saved.chapterIndex < book.chapters.length) index = saved.chapterIndex;
       if (index >= 0) { chapterIndex = index; offset = saved.charOffset; }
     }
     this.book = book;
@@ -822,9 +823,9 @@ export class TextToSpeechService {
       } else if (restore) {
         const saved = this.savedPosition(book);
         if (saved !== null) {
-          const index = book.chapters.findIndex((chapter): boolean =>
+          let index = book.chapters.findIndex((chapter): boolean =>
             (chapter.originSourceValue || chapter.source.value) === saved.chapterUrl);
-          // 目录重排时只按原章节 URL 恢复，删除的章节回退用户当前阅读位置。
+          if (index < 0 && saved.chapterIndex < book.chapters.length) index = saved.chapterIndex;
           if (index >= 0) { chapterIndex = index; offset = saved.charOffset; }
         }
       }
@@ -2024,6 +2025,7 @@ export class TextToSpeechService {
 
   setForeground(foreground: boolean): void {
     this.foreground = foreground;
+    if (!foreground) this.savePosition(true);
     this.scheduleSleepTimer();
     if (foreground) this.notify();
   }
@@ -2073,8 +2075,9 @@ export class TextToSpeechService {
     if (typeof raw !== 'string' || raw.length === 0) return null;
     try {
       const value: SpeechPosition = JSON.parse(raw);
-      if (value === null || value.sourceUrl !== book.sourceUrl || value.bookUrl !== book.bookUrl ||
-        typeof value.chapterUrl !== 'string' || !Number.isFinite(value.charOffset) || value.charOffset < 0) return null;
+      if (value === null || typeof value.chapterUrl !== 'string' || value.chapterUrl.length === 0 ||
+        !Number.isFinite(value.charOffset) || value.charOffset < 0 ||
+        !Number.isSafeInteger(value.chapterIndex) || value.chapterIndex < 0) return null;
       return value;
     } catch (_error) { return null; }
   }
