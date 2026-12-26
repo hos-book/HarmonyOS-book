@@ -59,15 +59,41 @@ export class ThemePackageService {
 
   static async ready(): Promise<void> { await ThemePackageService.loading; }
 
+  private static async packagedMarker(context: common.Context, id: string): Promise<string> {
+    const name: string = id + '.jttheme';
+    try {
+      const descriptor = await context.resourceManager.getRawFd(name);
+      try {
+        return `${descriptor.length}`;
+      } finally {
+        await context.resourceManager.closeRawFd(name).catch((): void => {});
+      }
+    } catch (_error) {
+      return `${(await context.resourceManager.getRawFileContent(name)).byteLength}`;
+    }
+  }
+
   private static async loadBuiltIn(context: common.Context, id: string, folder: string): Promise<void> {
     const directory: string = context.filesDir + '/' + folder;
-    if (!await fileIo.access(directory)) {
+    // 随安装包内的主题归档大小刷新已解压目录，避免升级后继续沿用旧内置素材。
+    const marker: string = await ThemePackageService.packagedMarker(context, id);
+    let previous: string = '';
+    if (await fileIo.access(directory)) {
+      try {
+        previous = (await fileIo.readText(directory + '/.builtin-archive-size')).trim();
+      } catch (_error) {
+        previous = '';
+      }
+    }
+    if (!previous || previous !== marker || !await fileIo.access(directory + '/theme.json')) {
+      if (await fileIo.access(directory)) await fileIo.rmdir(directory);
       const archive: string = context.cacheDir + '/' + id + '.zip';
       const bytes: Uint8Array = await context.resourceManager.getRawFileContent(id + '.jttheme');
       await ThemePackageService.write(archive, ThemePackageService.buffer(bytes));
       await fileIo.mkdir(directory, true);
       await zlib.decompressFile(archive, directory);
       await fileIo.unlink(archive);
+      await ThemePackageService.writeText(directory + '/.builtin-archive-size', marker);
     }
     const document: ThemeDocument = JSON.parse(await fileIo.readText(directory + '/theme.json'));
     document.id = id;
