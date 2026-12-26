@@ -1,3 +1,5 @@
+import { AppTheme } from '../theme/Theme';
+
 /** 场景按原画比例定位，柔边局部图层只动画化合成属性。 */
 @ComponentV2
 export struct WinterArtwork {
@@ -6,6 +8,21 @@ export struct WinterArtwork {
   @Require @Param artHeight: number;
   @Local playing: boolean = false;
   @Local wide: boolean = false;
+
+  private contentLift(): number {
+    if (this.scene !== 'home') return 0;
+    return Math.min(AppTheme.HomeContentTopLift, this.artHeight * 0.1);
+  }
+
+  private maskColors(): Array<[ResourceColor, number]> {
+    const shift: number = this.contentLift() / Math.max(1, this.artHeight);
+    if (shift <= 0) {
+      return [['#00FFFFFF', 0], ['#ABFFFFFF', 0.09], ['#FFFFFFFF', 0.2],
+        ['#FFFFFFFF', 0.74], ['#B0FFFFFF', 0.87], ['#00FFFFFF', 1]];
+    }
+    return [['#00FFFFFF', 0], ['#00FFFFFF', shift], ['#ABFFFFFF', shift + 0.09],
+      ['#FFFFFFFF', shift + 0.2], ['#FFFFFFFF', 0.74], ['#B0FFFFFF', 0.87], ['#00FFFFFF', 1]];
+  }
 
   // 只给插画局部图层绑定往复动画，轮播继续独立响应翻牌手势。
   private loopMotion(duration: number): AnimateParam {
@@ -61,6 +78,7 @@ export struct WinterArtwork {
       }
     }.width('100%').height('100%')
     .constraintSize({ maxWidth: this.scene === 'profile' ? '100%' : this.artHeight * 3.2 })
+    .translate({ y: this.contentLift() })
     .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
   }
 
@@ -72,9 +90,7 @@ export struct WinterArtwork {
       this.illustration()
       if (this.scene !== 'profile') {
         Column().width('100%').height('100%')
-          .linearGradient({ direction: GradientDirection.Bottom,
-            colors: [['#00FFFFFF', 0], ['#ABFFFFFF', 0.09], ['#FFFFFFFF', 0.2],
-              ['#FFFFFFFF', 0.74], ['#B0FFFFFF', 0.87], ['#00FFFFFF', 1]] })
+          .linearGradient({ direction: GradientDirection.Bottom, colors: this.maskColors() })
           .blendMode(BlendMode.DST_IN)
       }
     }.width('100%').height(this.artHeight).clip(true)
