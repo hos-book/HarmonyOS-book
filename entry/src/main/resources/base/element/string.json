@@ -1321,7 +1321,7 @@
     },
     {
       "name": "search_by_author",
-      "value": "搜索作者"
+      "value": "仅搜索作者"
     },
     {
       "name": "search_text_only",
@@ -3285,7 +3285,7 @@
     },
     {
       "name": "guide_home_search_desc",
-      "value": "输入书名开始搜索，点击结果进入详情。搜索框下方可开启当前源搜索，也可多选电子书、有声书和漫画。类型全未勾选时搜索全部类型。点右上角筛选按钮可指定书源，调整简繁同搜、精准搜索和搜索作者。"
+      "value": "输入书名开始搜索，点击结果进入详情。搜索框下方可开启当前源搜索，也可多选电子书、有声书和漫画。类型全未勾选时搜索全部类型。点右上角筛选按钮可指定书源，调整简繁同搜、精准搜索和仅搜索作者。"
     },
     {
       "name": "guide_home_refresh_action",
@@ -4876,6 +4876,18 @@
       "value": "翻页效果"
     },
     {
+      "name": "reader_turn_sound",
+      "value": "翻页声音"
+    },
+    {
+      "name": "reader_turn_sound_off",
+      "value": "关闭"
+    },
+    {
+      "name": "reader_sound_paper",
+      "value": "纸质书"
+    },
+    {
       "name": "reader_turn_none",
       "value": "无效果"
     },
@@ -4890,6 +4902,22 @@
     {
       "name": "reader_turn_ripple",
       "value": "水波纹"
+    },
+    {
+      "name": "reader_turn_speed",
+      "value": "翻页速度"
+    },
+    {
+      "name": "reader_turn_speed_slow",
+      "value": "慢"
+    },
+    {
+      "name": "reader_turn_speed_standard",
+      "value": "标准"
+    },
+    {
+      "name": "reader_turn_speed_fast",
+      "value": "快"
     },
     {
       "name": "appearance_material_system",

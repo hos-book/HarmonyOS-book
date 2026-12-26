@@ -80,7 +80,7 @@
 .home-search .hm-symbol, .home-search .theme-icon { font-size: 20px; width: 20px; height: 20px; color: var(--iconSecondary); }
 .home-source { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--homeAccent); font-size: 13px; }
 .home-source .hm-symbol { font-size: 12px; }
-.preview-home { padding-top: 92px; }
+.preview-home { padding-top: 84px; }
 .home-hero { display: flex; align-items: center; min-height: 208px; gap: 20px; padding: 8px 24px 0 8px; }
 .hero-description { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
 .hero-description h4 { font-size: 23px; font-weight: 700; }

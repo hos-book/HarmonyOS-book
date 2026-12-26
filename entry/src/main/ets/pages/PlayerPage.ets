@@ -505,8 +505,8 @@ export struct PlayerPage {
     return Math.max(1, Math.min(320, this.landscapeBodyHeight(), this.viewportWidth * 0.34, availableWidth - 280));
   }
 
-  private playerNeedsScroll(): boolean {
-    return AdaptiveLayout.playerNeedsScroll(this.viewportHeight);
+  private shortPlayer(): boolean {
+    return AdaptiveLayout.isShortPlayer(this.viewportHeight);
   }
 
   private playerHorizontalPadding(): number {
@@ -532,7 +532,7 @@ export struct PlayerPage {
   }
 
   private compactCoverSize(): number {
-    return AdaptiveLayout.playerCoverSize(this.viewportWidth, this.viewportHeight);
+    return Math.min(this.portraitCoverSize(), AdaptiveLayout.playerCoverSize(this.viewportWidth, this.viewportHeight));
   }
 
   private portraitCoverSize(): number {
@@ -1813,25 +1813,10 @@ export struct PlayerPage {
       // 内容层
       Column() {
         if (this.book) {
-          if (this.isLandscapePlayer()) {
+          if (this.isLandscapePlayer() && (!this.showPlayerText() || this.shortPlayer())) {
             this.buildLandscapePlayerContent()
-          } else if (this.isCompactPlayer()) {
-            if (this.playerNeedsScroll()) {
-              Scroll() {
-                Column() {
-                  this.buildPlayerContent(true)
-                }
-                .width('100%')
-              }
-              .width('100%')
-              .layoutWeight(1)
-              .scrollBar(BarState.Off)
-              .edgeEffect(EdgeEffect.Spring)
-            } else {
-              this.buildPlayerContent(false)
-            }
           } else {
-            this.buildPlayerContent(false)
+            this.buildPlayerContent()
           }
         } else {
           Column()
@@ -1903,69 +1888,67 @@ export struct PlayerPage {
 
   @Builder
   buildLandscapePlayerContent() {
-    if (this.showPlayerText()) {
-      Scroll() {
-        Column() {
-          this.buildPlayerContent(true)
-        }.width('100%')
-      }.width('100%').layoutWeight(1).scrollBar(BarState.Off).edgeEffect(EdgeEffect.Spring)
-    } else {
     this.buildTopBar()
     Row({ space: AppSpace.Xl }) {
-      Column() {
-        this.buildCover()
-      }
-      .width(this.landscapeCoverSize())
-      .height('100%')
-      .justifyContent(FlexAlign.Center)
-
-      Scroll() {
+      if (this.showPlayerText()) {
         Column() {
-          this.buildMeta()
-          Blank().height(AppSpace.Md)
-          this.buildProgress()
-          this.buildControls()
-          this.buildBottomBar()
+          this.buildSpeechBookHeader()
+          this.buildPlayerText()
+        }.layoutWeight(1).height('100%')
+      } else {
+        Column() {
+          this.buildCover()
         }
-        .width('100%')
-        .constraintSize({ minHeight: this.landscapeBodyHeight() })
+        .width(this.landscapeCoverSize())
+        .height('100%')
         .justifyContent(FlexAlign.Center)
+      }
+
+      Column() {
+        if (!this.showPlayerText()) {
+          this.buildMeta()
+          Blank().height(this.shortPlayer() ? AppSpace.Xxs : AppSpace.Md)
+        }
+        this.buildPlaybackSection()
       }
       .layoutWeight(1)
       .height('100%')
-      .scrollBar(BarState.Off)
-      .edgeEffect(EdgeEffect.Spring)
+      .justifyContent(FlexAlign.Center)
     }
     .width('100%')
     .layoutWeight(1)
     .margin({ top: AppSpace.Sm })
+  }
+
+  @Builder
+  buildPlayerText() {
+    if (this.playbackChapter()?.music) {
+      PluginCaptions({ lyrics: true, cues: this.playbackChapter()?.music?.cues ?? [], elapsedMs: this.progressValueMs() })
+        .layoutWeight(1).clip(true)
+    } else if (this.isSpeechBook()) {
+      this.buildSpeechParagraphs()
+    } else {
+      AudioSubtitlePanel({ book: this.book, playerState: this.playerState, navStack: this.navStack })
+        .layoutWeight(1).clip(true)
     }
   }
 
   @Builder
-  buildPlayerContent(scrollable: boolean) {
+  buildPlayerContent() {
     this.buildTopBar()
     if (this.showPlayerText()) {
       this.buildSpeechBookHeader()
-      if (this.playbackChapter()?.music) {
-        PluginCaptions({ lyrics: true, cues: this.playbackChapter()?.music?.cues ?? [], elapsedMs: this.progressValueMs() })
-          .height(scrollable ? 240 : undefined).layoutWeight(scrollable ? 0 : 1)
-      } else if (this.isSpeechBook()) {
-        this.buildSpeechParagraphs(!scrollable)
-      } else {
-        AudioSubtitlePanel({ book: this.book, playerState: this.playerState, navStack: this.navStack })
-          .height(scrollable ? 240 : undefined).layoutWeight(scrollable ? 0 : 1)
-          .constraintSize({ minHeight: 160 })
-      }
+      this.buildPlayerText()
     } else {
       this.buildCover()
       this.buildMeta()
-      if (scrollable) {
-        Blank().height(AppSpace.Md)
-      } else {
-        Blank()
-      }
+      Blank()
     }
+    this.buildPlaybackSection()
+  }
+
+  @Builder
+  buildPlaybackSection() {
     if (this.playbackChapter()?.music?.versions.length) {
       Scroll() {
         Row({ space: 12 }) {
@@ -2275,7 +2258,7 @@ export struct PlayerPage {
         fallback: this.book!.coverFallback ?? '', highQuality: this.highQualityCover, radius: 12,
         onImageReady: (source: string, size: number): void =>
           this.onPlayerCoverReady(source, size) })
-        .width(this.isCompactPlayer() ? 64 : 72).aspectRatio(1).borderRadius(12).clip(true)
+        .width(this.shortPlayer() ? 48 : this.isCompactPlayer() ? 64 : 72).aspectRatio(1).borderRadius(12).clip(true)
         .id(this.previewOnly ? 'player-preview-cover' : 'player-page-cover')
         .opacity(this.dragState.active && !this.dragState.coverRevealed ? 0 : 1)
         .accessibilityText($r('app.string.subtitle_switch_cover'))
@@ -2283,7 +2266,7 @@ export struct PlayerPage {
       Column({ space: AppSpace.Xs }) {
         Text(this.playbackChapter()?.title ?? this.book!.title)
           .fontSize(20).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
-          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).id('player-chapter-title')
+          .maxLines(this.shortPlayer() ? 1 : 2).textOverflow({ overflow: TextOverflow.Ellipsis }).id('player-chapter-title')
         Text(this.playbackChapter()?.music?.artist ?? this.speechHeaderSubtitle()).fontSize(AppFont.Caption).fontColor('#CCFFFFFF')
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
@@ -2471,7 +2454,7 @@ export struct PlayerPage {
   }
 
   @Builder
-  buildSpeechParagraphs(fillAvailable: boolean = false) {
+  buildSpeechParagraphs() {
     Stack() {
     List({ scroller: this.speechScroller, initialIndex: this.speechParagraphIndex }) {
       Repeat<string>(this.speechParagraphs).each((item: RepeatItem<string>) => {
@@ -2534,7 +2517,7 @@ export struct PlayerPage {
           colors: [['#00FFFFFF', 0], ['#FFFFFFFF', 0.03], ['#FFFFFFFF', 0.97], ['#00FFFFFF', 1]] })
         .blendMode(BlendMode.DST_IN)
         .hitTestBehavior(HitTestMode.None)
-    }.width('100%').height(220).layoutWeight(fillAvailable ? 1 : 0)
+    }.width('100%').layoutWeight(1).clip(true)
       .blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
       .id('player-speech-paragraphs')
   }
@@ -2816,7 +2799,7 @@ export struct PlayerPage {
 
     }
     .width('calc(100% - 18vp)')
-    .padding({ top: this.isLandscapePlayer() ? AppSpace.Md : AppSpace.Lg })
+    .padding({ top: this.shortPlayer() ? AppSpace.Sm : this.isLandscapePlayer() ? AppSpace.Md : AppSpace.Lg })
     .onAreaChange((_oldArea: Area, area: Area): void => {
       this.bottomBarGlobalCenterX = Number(area.globalPosition.x) + Number(area.width) / 2;
       this.bottomBarGlobalBottom = Number(area.globalPosition.y) + Number(area.height);

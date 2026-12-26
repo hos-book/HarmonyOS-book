@@ -33,9 +33,10 @@ export class ThemeBundles {
   }
 
   static register(document: ThemeDocument, directory: string, builtIn: boolean = false): void {
-    ThemeBundles.documents.set(document.id, new ThemeDraft(document, directory));
+    // 先解析两份明暗主题，解析失败时不污染注册表，便于调用方安全回滚。
     const light = ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId), document, directory, false);
     const dark = ThemeDocumentResolver.apply(ThemeBundles.fresh(document.baseThemeId), document, directory, true);
+    ThemeBundles.documents.set(document.id, new ThemeDraft(document, directory));
     light.custom = !builtIn;
     dark.custom = !builtIn;
     if (builtIn && document.id === 'winter-fleece') {

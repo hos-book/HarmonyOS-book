@@ -57,6 +57,8 @@ export struct AccountPage {
         await this.librarySync.refresh(context);
         this.autoReady = true;
         await this.cloud.refresh(context);
+      }).catch((): void => {
+        this.autoReady = false;
       });
     }
   }
@@ -180,16 +182,33 @@ export struct AccountPage {
     if (!context) return;
     try {
       await this.auth.login(context);
-      await this.automatic.refresh(context);
-      await this.cloud.refresh(context);
-      this.toast($r('app.string.account_profile_updated'));
     } catch (error) {
       const failure: BusinessError = error;
       if (failure.code === HwAuthErrorCode.USER_CANCEL || failure.code === HwAuthErrorCode.REQUEST_REFUSE) return;
-      this.toast(failure.code === HwAuthErrorCode.NETWORK ? $r('app.string.hw_auth_network_error') :
-        failure.code === HwAuthErrorCode.CERT_INVALID ? $r('app.string.hw_auth_unavailable') :
-          $r('app.string.account_profile_failed'));
+      this.toast(this.loginFailureMessage(failure.code ?? 0));
+      return;
     }
+    try {
+      await this.automatic.refresh(context);
+      await this.cloud.refresh(context);
+    } catch (_error) { /* 账号资料已更新，备份状态稍后自动刷新即可。 */ }
+    this.toast($r('app.string.account_profile_updated'));
+  }
+
+  private loginFailureMessage(code: number): Resource {
+    if (code === HwAuthErrorCode.LOGIN_OUT) return $r('app.string.hw_auth_system_login_required');
+    if (code === HwAuthErrorCode.NETWORK) return $r('app.string.hw_auth_network_error');
+    if (code === HwAuthErrorCode.CERT_INVALID) return $r('app.string.hw_auth_unavailable');
+    if (code === HwAuthErrorCode.NOT_SUPPORTED) return $r('app.string.hw_auth_not_supported');
+    if (code === HwAuthErrorCode.NOT_AUTHORIZED || code === HwAuthErrorCode.PERMISSION_DENIED) {
+      return $r('app.string.hw_auth_not_authorized');
+    }
+    if (code === HwAuthErrorCode.INVALID_RESPONSE) return $r('app.string.hw_auth_invalid_response');
+    if (code === HwAuthErrorCode.STORAGE) return $r('app.string.hw_auth_storage_error');
+    if (code === HwAuthErrorCode.SYSTEM_SERVICE || code === HwAuthErrorCode.INTERNAL) {
+      return $r('app.string.hw_auth_service_error');
+    }
+    return $r('app.string.account_profile_failed');
   }
 
   private profileActionColor(): ResourceColor {

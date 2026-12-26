@@ -34,6 +34,7 @@ import {
 } from '../service/StatsService';
 import {
   PlayHistoryItem,
+  PlayProgress,
   PreferenceService,
   EVT_FAVORITES_CHANGED
 } from '../service/PreferenceService';
@@ -96,40 +97,75 @@ class ListeningRecordDataSource implements IDataSource {
     }
   }
   setRecords(records: ListenRecordView[]): void {
-    const structureChanged: boolean = records.length !== this.items.length ||
-      records.some((record: ListenRecordView, index: number): boolean => record.bookId !== this.items[index]?.bookId);
     // 保留同一本书的可观察对象，稳定 key 下进度、标题仍能即时刷新。
     const existing = new Map<string, ListenRecordView>();
     for (const item of this.items) existing.set(item.bookId, item);
-    this.items = records.map((record: ListenRecordView): ListenRecordView => {
+    const next: ListenRecordView[] = records.map((record: ListenRecordView): ListenRecordView => {
       const item = existing.get(record.bookId);
       if (!item) return record;
       item.detailBook = record.detailBook;
       item.aliasBookIds = record.aliasBookIds;
-      item.title = record.title;
-      item.author = record.author;
-      item.cover = record.cover;
+      // 值未变的字段不回写，避免每次刷新都把无关行再次标脏。
+      if (item.title !== record.title) item.title = record.title;
+      if (item.author !== record.author) item.author = record.author;
+      if (item.cover !== record.cover) item.cover = record.cover;
       item.chapterId = record.chapterId;
-      item.chapterTitle = record.chapterTitle;
-      item.chapterIndex = record.chapterIndex;
+      if (item.chapterTitle !== record.chapterTitle) item.chapterTitle = record.chapterTitle;
+      if (item.chapterIndex !== record.chapterIndex) item.chapterIndex = record.chapterIndex;
       item.progressMs = record.progressMs;
       item.durationMs = record.durationMs;
-      item.progressPercent = record.progressPercent;
-      item.listenSeconds = record.listenSeconds;
-      item.updatedAt = record.updatedAt;
-      item.startsDay = record.startsDay;
-      item.endsDay = record.endsDay;
-      item.dateLabel = record.dateLabel;
+      if (item.progressPercent !== record.progressPercent) item.progressPercent = record.progressPercent;
+      if (item.listenSeconds !== record.listenSeconds) item.listenSeconds = record.listenSeconds;
+      if (item.updatedAt !== record.updatedAt) item.updatedAt = record.updatedAt;
+      if (item.startsDay !== record.startsDay) item.startsDay = record.startsDay;
+      if (item.endsDay !== record.endsDay) item.endsDay = record.endsDay;
+      if (item.dateLabel !== record.dateLabel) item.dateLabel = record.dateLabel;
       item.dayLabel = record.dayLabel;
-      item.timeLabel = record.timeLabel;
-      item.isText = record.isText;
-      item.isComic = record.isComic;
+      if (item.timeLabel !== record.timeLabel) item.timeLabel = record.timeLabel;
+      if (item.isText !== record.isText) item.isText = record.isText;
+      if (item.isComic !== record.isComic) item.isComic = record.isComic;
       item.readingPosition = record.readingPosition;
       return item;
     });
+    // 仅顺序变化（如阅读返回后当前书更新置顶）时逐个发出移动通知，复用已有行节点和封面，避免整表重建。
+    if (this.sameMembers(next)) {
+      this.moveToOrder(next);
+      return;
+    }
+    const structureChanged: boolean = next.length !== this.items.length ||
+      next.some((record: ListenRecordView, index: number): boolean => record.bookId !== this.items[index]?.bookId);
+    this.items = next;
     // 同序记录的展示字段由 @Trace 刷新，避免进度更新触发整张列表重布局。
     if (structureChanged) {
       for (const listener of this.listeners) listener.onDataReloaded();
+    }
+  }
+
+  /** 新旧记录是否为同一批书（无增删、无重复）。 */
+  private sameMembers(next: ListenRecordView[]): boolean {
+    if (next.length !== this.items.length) return false;
+    const currentIds = new Set<string>();
+    for (const item of this.items) currentIds.add(item.bookId);
+    if (currentIds.size !== this.items.length) return false;
+    const seen = new Set<string>();
+    for (const item of next) {
+      if (!currentIds.has(item.bookId) || seen.has(item.bookId)) return false;
+      seen.add(item.bookId);
+    }
+    return true;
+  }
+
+  /** 把当前顺序就地调整为 next，并按相邻移动通知列表；只在 sameMembers 通过后调用。 */
+  private moveToOrder(next: ListenRecordView[]): void {
+    for (let target = 0; target < next.length; target++) {
+      const wantedId: string = next[target].bookId;
+      if (this.items[target].bookId === wantedId) continue;
+      let from: number = target + 1;
+      while (from < this.items.length && this.items[from].bookId !== wantedId) from++;
+      if (from >= this.items.length) break;
+      const moved: ListenRecordView = this.items.splice(from, 1)[0];
+      this.items.splice(target, 0, moved);
+      for (const listener of this.listeners) listener.onDataMove(from, target);
     }
   }
 }
@@ -142,6 +178,8 @@ export struct ReadingStatsPage {
   @Param parallelNavigation: boolean = false;
   @Param inTab: boolean = false;
   @Param visible: boolean = true;
+  /** 主 Tab 横移窗口内为 true：暂缓取数并缓存列表绘制，避免和原生动画争抢帧预算。 */
+  @Param tabSliding: boolean = false;
   /** 记录 Tab 只展示收藏书籍；时钟入口打开未收藏历史模式。 */
   @Param onlyUnfavorited: boolean = false;
   @Event onScrollerReady: (scroller: Scroller) => void = () => {};
@@ -176,6 +214,8 @@ export struct ReadingStatsPage {
   private readonly recordTitleBuilder: CustomBuilder = (): void => this.buildRecordTitleBar();
   @Local loading: boolean = true;
   @Local refreshing: boolean = false;
+  /** 侧滑返回等露出过程中的列表绘制缓存窗口，与主 Tab 横移窗口共用渲染分组条件。 */
+  @Local recordRevealActive: boolean = false;
   @Local selectMode: boolean = false;
   @Local recordEditLocked: boolean = false;
   @Local recordEditLockReady: boolean = false;
@@ -247,6 +287,7 @@ export struct ReadingStatsPage {
     this.recordEditLockGeneration++;
     this.finishDeleteAnimation();
     this.pageVisible = false;
+    this.recordRevealActive = false;
     this.cancelVisibleRefresh();
     if (this.dayTimer !== -1) clearTimeout(this.dayTimer);
     this.dayTimer = -1;
@@ -289,9 +330,19 @@ export struct ReadingStatsPage {
     this.statsRefreshTimer = -1;
   }
 
-  @Monitor('visible')
+  @Monitor('visible', 'tabSliding')
   onRecordTabVisibilityChanged(): void {
-    if (this.inTab) this.handleRecordVisibility(this.visible, this.visible ? 1 : 0);
+    if (!this.inTab) return;
+    // 主 Tab 横移期间不取数：等原生动画结束、tabSliding 复位后再走可见刷新定时器。
+    const revealed: boolean = this.visible && !this.tabSliding;
+    this.handleRecordVisibility(revealed, revealed ? 1 : 0);
+  }
+
+  /** 侧滑返回或页面被盖住再露出期间缓存列表绘制，避免列表逐帧重绘与转场争抢帧预算。 */
+  private syncRecordReveal(visible: boolean, ratio: number): void {
+    const revealing: boolean = visible && ratio < 0.99 && this.recoveryActive && !this.tabSliding &&
+      (!this.inTab || this.visible);
+    if (this.recordRevealActive !== revealing) this.recordRevealActive = revealing;
   }
 
   private handleRecordVisibility(visible: boolean, ratio: number): void {
@@ -384,7 +435,13 @@ export struct ReadingStatsPage {
       this.loadingStats = false;
       if (this.reloadPending && !this.listScrolling && !this.deletingRecords) {
         this.reloadPending = false;
-        this.loadStats();
+        // 刷新期间到达的进度/统计事件合并为一次稍后的补刷，避免页面显示瞬间连续两轮整表刷新。
+        if (this.recoveryActive && this.pageVisible && this.statsRefreshTimer === -1) {
+          this.statsRefreshTimer = setTimeout((): void => {
+            this.statsRefreshTimer = -1;
+            this.loadStats();
+          }, 120);
+        }
       }
     }
   }
@@ -485,8 +542,13 @@ export struct ReadingStatsPage {
   private applyRecordVisibility(): void {
     this.records = this.loadedRecords.filter((item: ListenRecordView): boolean =>
       this.shouldShowRecord(item, this.loadedFavoriteIds));
-    this.selectedIds = new Set<string>(Array.from(this.selectedIds).filter((id: string): boolean =>
-      this.records.some((item: ListenRecordView): boolean => item.bookId === id)));
+    if (this.selectedIds.size > 0) {
+      const kept: Set<string> = new Set<string>();
+      for (const item of this.records) {
+        if (this.selectedIds.has(item.bookId)) kept.add(item.bookId);
+      }
+      if (kept.size !== this.selectedIds.size) this.selectedIds = kept;
+    }
     if (this.selectedIds.size === 0) this.selectMode = false;
     this.applyContentFilter();
     const cached = this.usageRecords !== undefined ? StatsService.summarizeBookStats(this.usageRecords, 7,
@@ -534,8 +596,16 @@ export struct ReadingStatsPage {
       metadata.set(book.id, book);
       this.usageContentTypes.set(book.id, book.contentType ?? 'audio');
     }
+    // 并行预取各书播放进度：原来在循环里逐本 await，记录多时会把本次刷新拉长到数百毫秒。
+    const bookIdList: string[] = Array.from(bookIds);
+    const progressList: (PlayProgress | null)[] = await Promise.all(
+      bookIdList.map((bookId: string): Promise<PlayProgress | null> => PreferenceService.getProgress(bookId)));
+    const progressMap: Map<string, PlayProgress | null> = new Map();
+    for (let progressIndex = 0; progressIndex < bookIdList.length; progressIndex++) {
+      progressMap.set(bookIdList[progressIndex], progressList[progressIndex] ?? null);
+    }
     let missingBooks: number = 0;
-    for (const bookId of bookIds) {
+    for (const bookId of bookIdList) {
       const candidate = new ListeningRecordCandidate(bookId);
       candidate.readingPosition = readingMap.get(bookId) ?? null;
       candidate.isText = candidate.readingPosition !== null || this.isLegacyTextBook(bookId);
@@ -549,7 +619,7 @@ export struct ReadingStatsPage {
         candidate.setHistory(historyItem.chapterId, historyItem.chapterTitle ?? '', historyItem.progressMs,
           historyItem.durationMs ?? 0, historyItem.updatedAt, historyItem.sourceUrl, historyItem.bookUrl);
       }
-      const progress = await PreferenceService.getProgress(bookId);
+      const progress: PlayProgress | null = progressMap.get(bookId) ?? null;
       if (progress && progress.updatedAt <= Math.max(candidate.historyUpdatedAt, candidate.statsUpdatedAt)) {
         candidate.setProgress(progress.chapterId, progress.chapterTitle, progress.positionMs, progress.durationMs,
           progress.chapterIndex, progress.updatedAt, progress.sourceUrl, progress.bookUrl);
@@ -1147,6 +1217,9 @@ export struct ReadingStatsPage {
             AppTheme.sceneTop('record', this.containerHeight, WindowUtils.getStatusBarHeightVp() + MINI_TITLE_BAR_HEIGHT))
           .contentEndOffset(this.inTab ? WindowUtils.getFloatingTabBottomVp() :
             WindowUtils.getBottomSafeVp() + AppSpace.Xl)
+          // 横移或侧滑返回露出期间仅缓存列表正文，标题栏仍由系统沉浸材质实时采样；加载、刷新、删除动画时不缓存。
+          .renderGroup((this.tabSliding || this.recordRevealActive) && !this.loading && !this.refreshing &&
+            !this.deletingRecords && this.dissolvingBookId.length === 0 && this.records.length > 0)
         }
         .onRefreshing(() => { this.loadStats(); })
         .width('100%')
@@ -1212,6 +1285,7 @@ export struct ReadingStatsPage {
     })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onVisibleAreaChange([0, 0.99], (visible: boolean, ratio: number): void => {
+      this.syncRecordReveal(visible, ratio);
       this.handleRecordVisibility(visible, ratio);
     })
   }

@@ -42,7 +42,8 @@ export struct ThemeBackgroundComponent {
       }
       if (AppTheme.pageBackground(this.sceneName(), this.themeBundleId).mode !== 'theme') {
         ThemeBackdropComponent({ backdrop: AppTheme.pageBackground(this.sceneName(), this.themeBundleId),
-          night: AppAppearance.current.darkMode, eagerLoad: this.eagerLoad, motionActive: this.motionActive })
+          night: AppAppearance.current.darkMode, eagerLoad: this.eagerLoad, motionActive: this.motionActive,
+          contentTopLift: this.sceneName() === 'home' ? AppTheme.HomeContentTopLift : 0 })
       } else if (AppAppearance.current.useLegacyThemeOverrides && !AppTheme.resolve(this.themeBundleId).packaged &&
         !this.preview && this.themeBundleId.length === 0 && this.appScene !== undefined) {
         AppBackgroundLayerComponent({ scene: this.appScene, eagerLoad: this.eagerLoad, motionActive: this.motionActive })

@@ -254,8 +254,32 @@ export class TextReadingSettings {
     return value === 'strong' || value === 'medium' || value === 'weak' ? value : 'none';
   }
 
+  /** 翻页音效：none 关闭 / paper 纸质书；旧配置和恢复默认均不播放。 */
+  pageTurnSound: string = TextReadingSettings.PAGE_TURN_SOUND_DEFAULT;
+
+  static readonly PAGE_TURN_SOUND_DEFAULT: string = 'none';
+
+  static normalizePageTurnSound(value?: string): string {
+    return value === 'paper' ? 'paper' : 'none';
+  }
+
   /** 翻页模式 */
   pageTurnMode: string = TextReadingSettings.PAGE_TURN_MODE_DEFAULT;
+  /** 翻页动画速度：slow / standard / fast，仅影响翻页动画时长。 */
+  pageTurnSpeed: string = TextReadingSettings.PAGE_TURN_SPEED_DEFAULT;
+
+  static readonly PAGE_TURN_SPEED_DEFAULT: string = 'standard';
+
+  static normalizePageTurnSpeed(value?: string): string {
+    return value === 'slow' || value === 'fast' ? value : 'standard';
+  }
+
+  /** 翻页动画时长倍率：数值越大越慢。 */
+  static pageTurnDurationScale(value?: string): number {
+    if (value === 'slow') return 1.45;
+    if (value === 'fast') return 0.62;
+    return 1;
+  }
   /** 底部居中显示电量和时间，不影响正文视口。 */
   showReadingStatus: boolean = TextReadingSettings.SHOW_READING_STATUS_DEFAULT;
   /** 关闭时跟随阅读工具栏显隐；安全区始终保留。 */

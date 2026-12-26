@@ -1,4 +1,5 @@
 import { AppThemeBundle } from '../model/AppThemeBundle';
+import { AppTheme } from '../theme/Theme';
 import { AppAppearance } from '../model/AppAppearance';
 import { ThemeIconRole, ThemeButtonRole, THEME_BUTTON_ROLES } from '../model/AppThemeVisual';
 import { ThemePageBackdrop } from '../model/ThemeDocument';
@@ -200,7 +201,8 @@ export struct ThemeEditorPreview {
         ReaderBackground({ palette: this.readerPalette, pattern: ReaderPattern.Image,
           bgImagePath: this.bundle.visual.background.readerImage, overlayAlpha: TextReadingSettings.OVERLAY_DEFAULT })
       } else if (this.backdrop().mode === 'image' || this.backdrop().mode === 'solid' || this.backdrop().mode === 'layered') {
-        ThemeBackdropComponent({ backdrop: this.backdrop(), night: this.night || this.scene === 'player' })
+        ThemeBackdropComponent({ backdrop: this.backdrop(), night: this.night || this.scene === 'player',
+          contentTopLift: this.scene === 'home' ? AppTheme.HomeContentTopLift : 0 })
       } else if (this.scene === 'player') {
         Image(this.bundle.visual.cover.playerPlaceholder).width('100%').height('100%').objectFit(ImageFit.Cover)
           .blur(this.backdrop().blur)
@@ -241,7 +243,8 @@ export struct ThemeEditorPreview {
           if (this.backdrop().mode === 'layered' && this.scene !== 'profile') {
             ThemeSceneArtwork({ backdrop: this.backdrop(), artHeight: this.backdrop().layerHeight(280, 440) })
           } else if (this.backdrop().heroHeight > 0) {
-            Column().height(Math.max(0, 440 * this.backdrop().heroHeight / 100 - 88))
+            Column().height(Math.max(0, 440 * this.backdrop().heroHeight / 100 -
+              (this.scene === 'home' ? 88 - AppTheme.HomeContentTopLift : 88)))
           }
           Text(this.bundle.name).fontSize(24).fontWeight(FontWeight.Bold).maxLines(1)
             .fontColor(this.scene === 'player' ? '#FFFFFF' : this.bundle.visual.colors.textPrimary).width('100%')

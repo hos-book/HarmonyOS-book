@@ -117,6 +117,8 @@ class HomeLayoutReadyFrame extends FrameCallback {
 
 const SEARCH_FIELD_HEIGHT: number = 40;
 const SEARCH_FIELD_ROW_HEIGHT: number = 56;
+// 搜索框下方内容整体上移贴近搜索框；主题主景与轮播同属该区域，跟随上移且高度不变。
+const HOME_CONTENT_TOP_LIFT: number = AppTheme.HomeContentTopLift;
 const HOME_SOURCE_MENU_ITEM_HEIGHT: number = 48;
 const CATEGORY_NAV_HEIGHT: number = 34;
 const CATEGORY_NAV_FADE_LENGTH: number = 24;
@@ -1327,7 +1329,12 @@ export struct HomePage {
 
   @Computed
   get searchRowOffset(): number {
-    return this.selectedRanking || this.rankingMode ? 0 : Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset);
+    if (this.selectedRanking || this.rankingMode) return 0;
+    const range: number = this.headerScrollRange;
+    if (range > 0 && range < SEARCH_FIELD_ROW_HEIGHT) {
+      return Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset / range * SEARCH_FIELD_ROW_HEIGHT);
+    }
+    return Math.min(SEARCH_FIELD_ROW_HEIGHT, this.headerScrollOffset);
   }
 
   @Computed
@@ -1335,13 +1342,14 @@ export struct HomePage {
     // Tab 吸顶时封面底部仍位于透明状态栏内，最后 64vp 淡出，连阴影一起退出。
     if (this.isSearchCollapsed) return 0;
     const remaining: number = SEARCH_FIELD_ROW_HEIGHT + this.homeChannelHeight +
-      this.carouselFullHeight - this.headerScrollOffset;
+      this.carouselFullHeight - HOME_CONTENT_TOP_LIFT - this.headerScrollOffset;
     return Math.max(0, Math.min(1, remaining / HOME_CAROUSEL_SCROLL_FADE_DISTANCE));
   }
 
   @Computed
   get headerScrollRange(): number {
-    return SEARCH_FIELD_ROW_HEIGHT + this.homeChannelHeight + this.carouselPanelHeight;
+    return Math.max(0, SEARCH_FIELD_ROW_HEIGHT + this.homeChannelHeight + this.carouselPanelHeight -
+      HOME_CONTENT_TOP_LIFT);
   }
 
   @Computed
@@ -1988,7 +1996,7 @@ export struct HomePage {
     .height(this.contentHeight + SEARCH_FIELD_ROW_HEIGHT + this.homeChannelHeight + this.carouselFullHeight)
     .flexShrink(0)
     // 整个 HDS（轮播、Tab、书单）等距移动，内部高度和标题栏配置不参与动画。
-    .translate({ y: (this.carouselExpansion - 1) * this.carouselFullHeight })
+    .translate({ y: -HOME_CONTENT_TOP_LIFT + (this.carouselExpansion - 1) * this.carouselFullHeight })
     .backgroundColor(Color.Transparent)
   }
 

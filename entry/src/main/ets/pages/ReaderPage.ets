@@ -53,6 +53,7 @@ import { CoverImage } from '../components/CoverImage';
 import { ReaderFontService, ReaderImportedFont } from '../service/text/ReaderFontService';
 import { ReaderScreenOnService } from '../service/text/ReaderScreenOnService';
 import { ReaderHapticService } from '../service/text/ReaderHapticService';
+import { ReaderPageTurnSoundService } from '../service/text/ReaderPageTurnSoundService';
 import { HdsTabs, HdsTabsFloatingStyle } from '@kit.UIDesignKit';
 import { HdsCompat, CompatibleTabsModifier } from '../utils/HdsCompat';
 import { PreferenceService } from '../service/PreferenceService';
@@ -138,6 +139,14 @@ const READER_COLUMN_GAP: number = 48;
 const READER_TEXT_HEADER_HEIGHT: number = 22;
 const READER_TEXT_FOOTER_HEIGHT: number = 24;
 const READER_TEXT_LAYOUT_GUARD: number = 4;
+const READER_SPEECH_MINI_WIDTH: number = 140;
+const READER_SPEECH_MINI_HEIGHT: number = 48;
+const READER_SPEECH_ACTION_RETURN_WIDTH: number = 72;
+const READER_SPEECH_ACTION_FROM_HERE_WIDTH: number = 88;
+const READER_SPEECH_ACTION_SPACE: number = 8;
+const READER_SPEECH_ACTION_GAP: number = 8;
+const READER_SPEECH_ACTIONS_WIDTH: number = READER_SPEECH_ACTION_RETURN_WIDTH + READER_SPEECH_ACTION_SPACE +
+  READER_SPEECH_ACTION_FROM_HERE_WIDTH;
 
 /** 与章节栏一致裁剪 HDS 材质，避免默认外投影落到正文上。 */
 class ReaderControlClip implements AttributeModifier<CommonAttribute> {
@@ -309,6 +318,9 @@ export struct ReaderPage {
   private autoPage: ReaderAutoPageService = new ReaderAutoPageService();
   @Local pageTurnMode: string = TextReadingSettings.PAGE_TURN_MODE_DEFAULT;
   @Local pageTurnHaptic: string = 'none';
+  @Local pageTurnSound: string = TextReadingSettings.PAGE_TURN_SOUND_DEFAULT;
+  private pageTurnSoundService: ReaderPageTurnSoundService = new ReaderPageTurnSoundService();
+  @Local pageTurnSpeed: string = TextReadingSettings.PAGE_TURN_SPEED_DEFAULT;
   @Local showReadingStatus: boolean = TextReadingSettings.SHOW_READING_STATUS_DEFAULT;
   @Local alwaysShowStatusBar: boolean = TextReadingSettings.ALWAYS_SHOW_STATUS_BAR_DEFAULT;
   /** 由 themeId / customBackground 解析出的当前配色；所有阅读色都从这里取 */
@@ -554,6 +566,7 @@ export struct ReaderPage {
     this.readerVisible = false;
     this.volumeKeys.dispose();
     this.smartKeys.dispose();
+    this.pageTurnSoundService.dispose();
     this.screenOn.dispose();
     this.brightnessControl.dispose();
     this.holdingHand.setVisible(false);
@@ -1858,6 +1871,8 @@ export struct ReaderPage {
       this.smartKeyPageTurn = settings.smartKeyPageTurn;
       this.pageTurnMode = settings.pageTurnMode;
       this.pageTurnHaptic = settings.pageTurnHaptic;
+      this.pageTurnSound = settings.pageTurnSound;
+      this.pageTurnSpeed = settings.pageTurnSpeed;
       this.speechFollowPage = settings.speechFollowPage;
       this.showReadingStatus = settings.showReadingStatus;
       this.alwaysShowStatusBar = settings.alwaysShowStatusBar;
@@ -1947,6 +1962,8 @@ export struct ReaderPage {
     this.smartKeyPageTurn = false;
     this.pageTurnMode = TextReadingSettings.PAGE_TURN_MODE_DEFAULT;
     this.pageTurnHaptic = 'none';
+    this.pageTurnSound = TextReadingSettings.PAGE_TURN_SOUND_DEFAULT;
+    this.pageTurnSpeed = TextReadingSettings.PAGE_TURN_SPEED_DEFAULT;
     this.showReadingStatus = TextReadingSettings.SHOW_READING_STATUS_DEFAULT;
     this.alwaysShowStatusBar = TextReadingSettings.ALWAYS_SHOW_STATUS_BAR_DEFAULT;
     this.syncReaderStatusBar();
@@ -2004,6 +2021,8 @@ export struct ReaderPage {
     settings.volumeKeyPageTurn = this.volumeKeyPageTurn;
     settings.smartKeyPageTurn = this.smartKeyPageTurn;
     settings.pageTurnHaptic = this.pageTurnHaptic;
+    settings.pageTurnSound = this.pageTurnSound;
+    settings.pageTurnSpeed = this.pageTurnSpeed;
     settings.tapRegions = this.tapRegions;
     settings.tapLeftPercent = this.tapLeftPercent;
     settings.tapRightPercent = this.tapRightPercent;
@@ -2479,9 +2498,10 @@ export struct ReaderPage {
     }
   }
 
-  private playPageTurnHaptic(): void {
+  private playPageTurnFeedback(): void {
     if (!this.readerVisible || !this.readingForeground || this.leaving || this.autoPageRunning) return;
     ReaderHapticService.play(this.pageTurnHaptic);
+    this.pageTurnSoundService.play(this.context, this.pageTurnSound);
   }
 
   private playOnlineTextTurnHaptic(forward: boolean): void {
@@ -2491,7 +2511,7 @@ export struct ReaderPage {
     const target: OnlineTextNavigationTarget = forward ? OnlineTextPageNavigator.next(
       displayIndex, this.onlineTextPageIndex, this.onlineTextPages.length, currentBook.chapters.length) :
       OnlineTextPageNavigator.previous(displayIndex, this.onlineTextPageIndex);
-    if (target.moved) this.playPageTurnHaptic();
+    if (target.moved) this.playPageTurnFeedback();
   }
 
   private currentOnlineTextPageLayout(): OnlineTextPage {
@@ -3722,19 +3742,10 @@ export struct ReaderPage {
             !this.showSettingsSheet && !this.showSpeechSheet && !this.selectingText) {
             this.buildSearchBar()
           }
-          if (this.speechBrowsing && this.speechState.active && this.speechState.bookId === this.bookId &&
-            this.searchSession.selected < 0 && !this.readerBarVisible && !this.showChapterSheet && !this.showSettingsSheet && !this.showSpeechSheet) {
-            Row({ space: 8 }) {
-              ImmersiveActionButton({ label: $r('app.string.reader_speech_return'),
-                onPress: (): void => { this.returnToSpeech(); } }).width(72).id('reader-speech-return')
-              ImmersiveActionButton({ label: $r('app.string.reader_speech_from_here'),
-                onPress: (): void => { this.listenFromCurrentPage(); } }).width(88).id('reader-speech-from-here')
-            }.enabled(!this.onlineTextLoading).hitTestBehavior(HitTestMode.Default)
-              .position({ bottom: this.readerTextBottomPaddingVp() + this.readerFooterHeight() + 8 })
-          }
           if (this.showBrightnessBar && this.readerBarVisible) { this.buildBrightnessBar() }
           if (this.isOnlineTextBook()) {
             this.buildSpeechMiniPlayer()
+            this.buildSpeechMiniActions()
           }
         }
         .width('100%')
@@ -3842,9 +3853,61 @@ export struct ReaderPage {
     return this.speechMiniTop() + this.speechMiniVerticalRatio * (this.speechMiniBottom() - this.speechMiniTop());
   }
 
-  private speechMiniX(): number {
+  /** 朗读小播控的横向范围与底部阅读工具栏一致：宽度同为安全区宽度的 84% 且左右居中。 */
+  private speechControlBarLeft(): number {
     const width = this.readerViewportWidthVp > 0 ? this.readerViewportWidthVp : WindowUtils.getWindowWidthVp();
-    return this.holdingHandSide === 2 ? Math.max(this.leftSafeVp + 12, width - this.rightSafeVp - 152) : this.leftSafeVp + 12;
+    const available = Math.max(0, width - this.leftSafeVp - this.rightSafeVp);
+    return this.leftSafeVp + (available - Math.max(1, available * 0.84)) / 2;
+  }
+
+  private speechControlBarWidth(): number {
+    const width = this.readerViewportWidthVp > 0 ? this.readerViewportWidthVp : WindowUtils.getWindowWidthVp();
+    return Math.max(1, Math.max(0, width - this.leftSafeVp - this.rightSafeVp) * 0.84);
+  }
+
+  private speechMiniX(): number {
+    const barLeft = this.speechControlBarLeft();
+    // 左手侧贴底栏左边距，右手侧贴底栏右边距。
+    return this.holdingHandSide === 2 ? barLeft + this.speechControlBarWidth() - READER_SPEECH_MINI_WIDTH : barLeft;
+  }
+
+  /** “返回 / 从此听”紧邻小播控；横向空间足够时整组左右边缘与底部阅读工具栏对齐。 */
+  private speechMiniActionsX(): number {
+    const width = this.readerViewportWidthVp > 0 ? this.readerViewportWidthVp : WindowUtils.getWindowWidthVp();
+    const barLeft = this.speechControlBarLeft();
+    const barRight = barLeft + this.speechControlBarWidth();
+    const minX = this.leftSafeVp + 12;
+    const maxX = Math.max(minX, width - this.rightSafeVp - 12 - READER_SPEECH_ACTIONS_WIDTH);
+    const alignedX = this.holdingHandSide === 2 ?
+      barLeft : barRight - READER_SPEECH_ACTIONS_WIDTH;
+    const adjacentX = this.holdingHandSide === 2 ?
+      barRight - READER_SPEECH_MINI_WIDTH - READER_SPEECH_ACTION_GAP - READER_SPEECH_ACTIONS_WIDTH :
+      barLeft + READER_SPEECH_MINI_WIDTH + READER_SPEECH_ACTION_GAP;
+    // 底栏宽度放不下“小播控 + 间距 + 按钮组”时退回紧邻小播控，避免与底栏对齐导致重叠。
+    const fitsTab = barRight - barLeft >= READER_SPEECH_MINI_WIDTH + READER_SPEECH_ACTION_GAP +
+      READER_SPEECH_ACTIONS_WIDTH;
+    return Math.max(minX, Math.min(maxX, fitsTab ? alignedX : adjacentX));
+  }
+
+  @Builder
+  private buildSpeechMiniActions(): void {
+    Row({ space: READER_SPEECH_ACTION_SPACE }) {
+      ImmersiveActionButton({ label: $r('app.string.reader_speech_return'),
+        onPress: (): void => { this.returnToSpeech(); } }).width(READER_SPEECH_ACTION_RETURN_WIDTH).id('reader-speech-return')
+      ImmersiveActionButton({ label: $r('app.string.reader_speech_from_here'),
+        onPress: (): void => { this.listenFromCurrentPage(); } }).width(READER_SPEECH_ACTION_FROM_HERE_WIDTH).id('reader-speech-from-here')
+    }
+    .width(READER_SPEECH_ACTIONS_WIDTH).height(READER_SPEECH_MINI_HEIGHT)
+    .alignItems(VerticalAlign.Center)
+    // 与小播控共用 speechMiniVisible() 显隐条件及 180ms 透明度过渡，位置跟随小播控纵向拖动。
+    .opacity(this.speechMiniVisible() ? 1 : 0)
+    .animation({ duration: 180, curve: curves.cubicBezierCurve(0.2, 0, 0, 1) })
+    .position({ x: this.speechMiniActionsX(), y: this.speechMiniY() })
+    .enabled(this.speechMiniVisible() && !this.onlineTextLoading)
+    .hitTestBehavior(this.speechMiniVisible() ? HitTestMode.Default : HitTestMode.None)
+    .accessibilityLevel(this.speechMiniVisible() ? 'auto' : 'no-hide-descendants')
+    .onTouch((event: TouchEvent): void => { event.stopPropagation(); })
+    .id('reader-speech-actions')
   }
 
   @Builder
@@ -4150,7 +4213,7 @@ export struct ReaderPage {
                 this.speechFollowOffset = -1;
                 this.beginContinuousSpeechTurn();
               },
-              onPageTurn: (): void => this.playPageTurnHaptic(),
+              onPageTurn: (): void => this.playPageTurnFeedback(),
               onForwardEnd: (): void => this.stopAutoPage(),
               onAutoPageDelay: (): void => this.autoPage.restart()
             })
@@ -4220,6 +4283,7 @@ export struct ReaderPage {
           footerHeight: this.readerFooterHeight(),
           keyTurnRequest: this.keyTurnRequest,
           mode: this.pageTurnMode,
+          turnDurationScale: TextReadingSettings.pageTurnDurationScale(this.pageTurnSpeed),
           spread: this.useReaderColumns(),
           nativePagePreview: true,
           stableSurface: this.readingBackgroundImage.length > 0 || this.currentEpubStyle().image.length > 0 ||
@@ -4448,7 +4512,7 @@ export struct ReaderPage {
         this.syncReaderStatusBarColor();
       },
       onCenterTap: (): void => this.toggleReaderBar(),
-      onTurn: (): void => { this.beginContinuousSpeechTurn(); this.playPageTurnHaptic(); this.autoPage.restart(); },
+      onTurn: (): void => { this.beginContinuousSpeechTurn(); this.playPageTurnFeedback(); this.autoPage.restart(); },
       onFailure: (): void => { this.originalReaderFailed(); }
     }).width('100%').height('100%')
     // None 只跳过容器自身，撑满正文的 Blank 仍会截住 Web 的滚动和点击。
@@ -4476,7 +4540,8 @@ export struct ReaderPage {
         safeLeft: this.leftSafeVp, safeRight: this.rightSafeVp,
         safeTop: this.readerTopInsetVp() + this.readerHeaderHeight(), safeBottom: this.readerTextBottomPaddingVp(),
         keyTurnRequest: this.keyTurnRequest,
-        mode: this.pageTurnMode === PageTurnMode.Ripple ? PageTurnMode.Cover : this.pageTurnMode,
+        mode: this.pageTurnMode,
+        turnDurationScale: TextReadingSettings.pageTurnDurationScale(this.pageTurnSpeed),
         spread: this.useReaderColumns(), footerHeight: this.readerFooterHeight(),
         stableSurface: true,
         prewarmSnapshot: !this.readerBarVisible && !this.selectingText && !this.speechState.active,
@@ -4486,7 +4551,7 @@ export struct ReaderPage {
         pageContent: (): void => this.buildOriginalPage(),
         onPrepare: (forward: boolean): Promise<boolean> => this.prepareOriginalTurn(forward),
         onActiveChanged: (active: boolean): void => this.readerTurnActiveChanged(active),
-        onTurnFeedback: (): void => this.playPageTurnHaptic(),
+        onTurnFeedback: (): void => this.playPageTurnFeedback(),
         onComplete: (commit: boolean): Promise<void> => this.completeOriginalTurn(commit),
         onContentTap: (x: number, y: number): Promise<boolean> => this.epubOriginalCommands.openLinkAt(x, y),
         onContentPanStart: (x: number, y: number, dx: number, dy: number): Promise<boolean> => this.epubOriginalCommands.beginPan(x, y, dx, dy),
@@ -4667,13 +4732,23 @@ export struct ReaderPage {
         this.smartKeyPageTurn = enabled;
         this.saveReadingSettings();
       },
-      pageTurnMode: this.epubOriginalEnabled && this.pageTurnMode === PageTurnMode.Ripple ?
-        PageTurnMode.Cover : this.pageTurnMode,
+      pageTurnMode: this.pageTurnMode,
+      pageTurnSpeed: this.pageTurnSpeed,
+      onPageTurnSpeedChange: (value: string): void => {
+        this.pageTurnSpeed = TextReadingSettings.normalizePageTurnSpeed(value);
+        this.saveReadingSettings();
+      },
       pageTurnHaptic: this.pageTurnHaptic,
       onPageTurnHapticChange: (value: string): void => {
         this.pageTurnHaptic = TextReadingSettings.normalizePageTurnHaptic(value);
         this.saveReadingSettings();
         ReaderHapticService.play(this.pageTurnHaptic);
+      },
+      pageTurnSound: this.pageTurnSound,
+      onPageTurnSoundChange: (value: string): void => {
+        this.pageTurnSound = TextReadingSettings.normalizePageTurnSound(value);
+        this.saveReadingSettings();
+        this.pageTurnSoundService.play(this.context, this.pageTurnSound);
       },
       showReadingStatus: this.showReadingStatus,
       alwaysShowStatusBar: this.alwaysShowStatusBar,

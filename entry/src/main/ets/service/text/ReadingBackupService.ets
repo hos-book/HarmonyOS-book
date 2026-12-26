@@ -45,6 +45,8 @@ export class ReadingSettingsBackup {
   smartKeyPageTurn: boolean = false;
   pageTurnMode: string = 'cover';
   pageTurnHaptic: string = 'none';
+  pageTurnSound: string = 'none';
+  pageTurnSpeed: string = 'standard';
   showReadingStatus: boolean = true;
   alwaysShowStatusBar: boolean = true;
   speechFollowPage: boolean = true;
@@ -114,6 +116,8 @@ export class ReadingBackupService {
     saved.smartKeyPageTurn = settings.smartKeyPageTurn;
     saved.pageTurnMode = settings.pageTurnMode;
     saved.pageTurnHaptic = settings.pageTurnHaptic;
+    saved.pageTurnSound = settings.pageTurnSound;
+    saved.pageTurnSpeed = settings.pageTurnSpeed;
     saved.showReadingStatus = settings.showReadingStatus;
     saved.alwaysShowStatusBar = settings.alwaysShowStatusBar;
     saved.speechFollowPage = settings.speechFollowPage;
@@ -191,6 +195,8 @@ export class ReadingBackupService {
     settings.smartKeyPageTurn = saved.smartKeyPageTurn === true;
     settings.pageTurnMode = saved.pageTurnMode;
     settings.pageTurnHaptic = TextReadingSettings.normalizePageTurnHaptic(saved.pageTurnHaptic);
+    settings.pageTurnSound = TextReadingSettings.normalizePageTurnSound(saved.pageTurnSound);
+    settings.pageTurnSpeed = TextReadingSettings.normalizePageTurnSpeed(saved.pageTurnSpeed);
     settings.showReadingStatus = saved.showReadingStatus;
     settings.alwaysShowStatusBar = saved.alwaysShowStatusBar;
     settings.speechFollowPage = saved.speechFollowPage !== false;
@@ -249,6 +255,8 @@ export class ReadingBackupService {
       ReadingBackupService.inRange(settings.fontWeight, 100, 900) &&
       (settings.themeId === undefined || findThemePreset(settings.themeId) !== null) &&
       ['cover', 'none', 'simulation', 'ripple', 'slide', 'vertical'].includes(settings.pageTurnMode) &&
+      (settings.pageTurnSpeed === undefined || ['slow', 'standard', 'fast'].includes(settings.pageTurnSpeed)) &&
+      (settings.pageTurnSound === undefined || ['none', 'paper'].includes(settings.pageTurnSound)) &&
       (settings.volumeKeyPageTurn === undefined || typeof settings.volumeKeyPageTurn === 'boolean') &&
       (settings.smartKeyPageTurn === undefined || typeof settings.smartKeyPageTurn === 'boolean') &&
       typeof settings.showReadingStatus === 'boolean' && typeof settings.alwaysShowStatusBar === 'boolean' &&

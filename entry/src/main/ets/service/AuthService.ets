@@ -12,6 +12,7 @@ import { PreferenceService, HwAccount } from './PreferenceService';
 import { AccountAvatarService } from './AccountAvatarService';
 import { MedalService } from './MedalService';
 import { PlaybackCoordinator } from './PlaybackCoordinator';
+import { DiagnosticLogService } from './DiagnosticLogService';
 
 const TAG = 'AuthService';
 const DOMAIN = 0x0000;
@@ -72,8 +73,10 @@ export class AuthService {
     this.restoring = true;
     this.restoreTask = this.restoreAccount(context).catch(async (error: BusinessError): Promise<void> => {
       // 系统服务临时失败时保留落盘身份供下次重试，不把未核验的缓存当成已登录。
+      const code: number = error.code ?? 0;
+      DiagnosticLogService.fault('auth.restore.failed', `code=${code}; ${DiagnosticLogService.describe(error)}`);
       await this.resetAccount();
-      hilog.warn(DOMAIN, TAG, 'Huawei account restore failed, code=%{public}d', error.code ?? 0);
+      hilog.warn(DOMAIN, TAG, 'Huawei account restore failed, code=%{public}d', code);
     }).finally((): void => {
       this.restoring = false;
       this.restoreTask = null;
@@ -181,6 +184,8 @@ export class AuthService {
       const code = failure.code ?? HwAuthErrorCode.INTERNAL;
       if (code !== HwAuthErrorCode.USER_CANCEL && code !== HwAuthErrorCode.REQUEST_REFUSE) {
         hilog.error(DOMAIN, TAG, 'Huawei ID login failed, code=%{public}d', code);
+        // 登录失败码写入故障诊断归档，便于用户导出日志后定位具体失败原因。
+        DiagnosticLogService.fault('auth.login.failed', `code=${code}; ${DiagnosticLogService.describe(failure)}`);
       }
       throw new HwAuthError(code);
     } finally {

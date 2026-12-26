@@ -9,6 +9,8 @@ export struct ThemeBackdropComponent {
   @Param night: boolean = false;
   @Param eagerLoad: boolean = false;
   @Param motionActive: boolean = true;
+  /** 内容区相对搜索栏/标题栏下沿的上移量；首页横幅与主景按同一上移量收拢可用空间。 */
+  @Param contentTopLift: number = 0;
   @Local viewportWidth: number = 1;
   @Local viewportHeight: number = 1;
   @Local sourceWidth: number = 1;
@@ -23,7 +25,7 @@ export struct ThemeBackdropComponent {
   }
 
   private bannerSpace(): number {
-    return Math.max(0, this.viewportHeight * this.backdrop.heroHeight / 100 - this.bannerTop());
+    return Math.max(0, this.viewportHeight * this.backdrop.heroHeight / 100 - this.contentTopLift - this.bannerTop());
   }
 
   private imageScale(): number {
@@ -53,8 +55,8 @@ export struct ThemeBackdropComponent {
               .linearGradient({ direction: GradientDirection.Bottom,
                 colors: [['#25FFFFFF', 0], ['#66FFFFFF', 0.56], ['#00FFFFFF', 1]] })
               .blendMode(BlendMode.DST_IN)
-          }.width('100%').height(this.bannerTop() +
-            this.backdrop.layerHeight(this.viewportWidth, this.viewportHeight) * 0.56)
+          }.width('100%').height(Math.max(0, this.bannerTop() +
+            this.backdrop.layerHeight(this.viewportWidth, this.viewportHeight) * 0.56 - this.contentTopLift))
           .clip(true).blendMode(BlendMode.SRC_OVER, BlendApplyType.OFFSCREEN)
         }
       } else if (this.backdrop.mode === 'image' && motionBackgroundExtension(this.backdrop.image).length > 0) {

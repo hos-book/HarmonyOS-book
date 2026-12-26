@@ -17,6 +17,8 @@ const KEY_BACKGROUND_IMAGE: string = 'background_image';
 const KEY_OVERLAY_ALPHA: string = 'overlay_alpha';
 const KEY_PAGE_TURN_MODE: string = 'page_turn_mode';
 const KEY_PAGE_TURN_HAPTIC: string = 'page_turn_haptic';
+const KEY_PAGE_TURN_SOUND: string = 'page_turn_sound';
+const KEY_PAGE_TURN_SPEED: string = 'page_turn_speed';
 const KEY_SHOW_READING_STATUS: string = 'show_reading_status';
 const KEY_ALWAYS_SHOW_STATUS_BAR: string = 'always_show_status_bar';
 
@@ -70,6 +72,10 @@ export class TextReadingSettingsService {
       pageTurnMode, showReadingStatus);
     const haptic = store.getSync(KEY_PAGE_TURN_HAPTIC, 'none');
     result.pageTurnHaptic = TextReadingSettings.normalizePageTurnHaptic(typeof haptic === 'string' ? haptic : 'none');
+    const sound = store.getSync(KEY_PAGE_TURN_SOUND, TextReadingSettings.PAGE_TURN_SOUND_DEFAULT);
+    result.pageTurnSound = TextReadingSettings.normalizePageTurnSound(typeof sound === 'string' ? sound : undefined);
+    const speed = store.getSync(KEY_PAGE_TURN_SPEED, TextReadingSettings.PAGE_TURN_SPEED_DEFAULT);
+    result.pageTurnSpeed = TextReadingSettings.normalizePageTurnSpeed(typeof speed === 'string' ? speed : undefined);
     const letterSpacing = store.getSync('letter_spacing', 0);
     result.letterSpacing = TextReadingSettings.normalizeLetterSpacing(typeof letterSpacing === 'number' ? letterSpacing : 0);
     result.dialogueHighlight = store.getSync('dialogue_highlight', false) === true;
@@ -259,6 +265,8 @@ export class TextReadingSettingsService {
     store.putSync(KEY_OVERLAY_ALPHA, TextReadingSettings.normalizeOverlay(settings.overlayAlpha));
     store.putSync(KEY_PAGE_TURN_MODE, TextReadingSettings.normalizePageTurnMode(settings.pageTurnMode));
     store.putSync(KEY_PAGE_TURN_HAPTIC, TextReadingSettings.normalizePageTurnHaptic(settings.pageTurnHaptic));
+    store.putSync(KEY_PAGE_TURN_SOUND, TextReadingSettings.normalizePageTurnSound(settings.pageTurnSound));
+    store.putSync(KEY_PAGE_TURN_SPEED, TextReadingSettings.normalizePageTurnSpeed(settings.pageTurnSpeed));
     store.putSync(KEY_SHOW_READING_STATUS, settings.showReadingStatus);
     store.putSync(KEY_ALWAYS_SHOW_STATUS_BAR, settings.alwaysShowStatusBar);
     store.putSync('speech_follow_page', settings.speechFollowPage);

@@ -249,6 +249,7 @@ export struct MainPage {
   }
   @Local currentTab: number = 0;
   @Local homeShelfSliding: boolean = false;
+  @Local shelfRecordsSliding: boolean = false;
   private tabSlideTimer: number = -1;
   private tabPreloadTimer: number = -1;
   private preloadedTabs: Set<number> = new Set();
@@ -972,12 +973,19 @@ export struct MainPage {
   }
 
   private handleTabAnimationStart(from: number, to: number): void {
-    // 首页可见时，前两个页签共用横移缓存窗口。
+    // 按逻辑页签识别相邻切换：首页↔书架、书架↔记录都在原生横移窗口内开启正文绘制分组。
     if (this.tabSlideTimer !== -1) clearTimeout(this.tabSlideTimer);
-    this.homeShelfSliding = this.generalSettings.showHomeTab && ((from === 0 && to === 1) || (from === 1 && to === 0));
-    this.tabSlideTimer = this.homeShelfSliding ? setTimeout((): void => {
+    const fromLogical: number = MainTabPolicy.logical(from, this.generalSettings);
+    const toLogical: number = MainTabPolicy.logical(to, this.generalSettings);
+    const pair = (a: number, b: number): boolean =>
+      (fromLogical === a && toLogical === b) || (fromLogical === b && toLogical === a);
+    this.homeShelfSliding = pair(0, 1);
+    this.shelfRecordsSliding = pair(1, 2);
+    const sliding: boolean = this.homeShelfSliding || this.shelfRecordsSliding;
+    this.tabSlideTimer = sliding ? setTimeout((): void => {
       this.tabSlideTimer = -1;
       this.homeShelfSliding = false;
+      this.shelfRecordsSliding = false;
     }, TAB_SLIDE_DURATION) : -1;
   }
 
@@ -985,6 +993,7 @@ export struct MainPage {
     if (this.tabSlideTimer !== -1) clearTimeout(this.tabSlideTimer);
     this.tabSlideTimer = -1;
     this.homeShelfSliding = false;
+    this.shelfRecordsSliding = false;
   }
 
   private handleTabChange(index: number): void {
@@ -1171,7 +1180,7 @@ export struct MainPage {
             },
             visible: this.currentTab === 1,
             active: this.tabContentActive,
-            tabSliding: this.homeShelfSliding,
+            tabSliding: this.homeShelfSliding || this.shelfRecordsSliding,
             historyEnabled: this.generalSettings.historyEnabled,
             onRecords: (): void => { if (this.generalSettings.recordTabVisible) this.changeTab(2); },
             onRecentTouch: (active: boolean): void => {
@@ -1200,6 +1209,7 @@ export struct MainPage {
           ReadingStatsPage({
             parallelNavigation: this.parallelNavigation,
             visible: this.currentTab === 2 && this.tabContentActive,
+            tabSliding: this.shelfRecordsSliding,
             onBackHandlerChange: (handler: (() => boolean) | undefined): void => {
               this.recordsBackHandler = handler;
             },
@@ -1491,9 +1501,15 @@ export struct MainPage {
       if (!this.miniPlayerIdleAlive || this.playerTransitionState.active) return;
       const transition = PlayerDragTransition.getInstance();
       const book = this.currentPlaybackBook();
-      if (!this.contentActive || !this.allowPlayerDrag ||
-        !this.miniPlayerVisible() || this.navStack.size() > 0 || book === null) {
+      if (!this.allowPlayerDrag || !this.miniPlayerVisible() || book === null) {
         transition.clearPreparedPreview();
+        return;
+      }
+      // 首页被阅读页/漫画页等路由覆盖期间保留已备好的预览节点：
+      // 若在返回时清掉再重建，会与侧滑返回动画同帧争用主线程（重建播放页预览 + 同步解封面）。
+      if (!this.contentActive || this.navStack.size() > 0) {
+        const previewBookId: string = transition.state.previewBookId;
+        if (previewBookId.length > 0 && previewBookId !== book.id) transition.clearPreparedPreview();
         return;
       }
       const origin = transition.capture(this.getUIContext(), false);

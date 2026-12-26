@@ -15,6 +15,10 @@ import { AppBackgroundService } from './AppBackgroundService';
 import { AppBackgroundScene, motionBackgroundExtension } from '../model/AppBackground';
 import { BottomTabIconService } from './BottomTabIconService';
 import { FileOpenRouting } from '../utils/FileOpenRouting';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+import { DiagnosticLogService } from './DiagnosticLogService';
+
+const THEME_TAG = 'ThemePackageService';
 
 export class ThemeFieldChoice {
   value: string = '';
@@ -70,17 +74,52 @@ export class ThemePackageService {
     ThemeBundles.register(ThemeDocument.copy(document), directory, true);
   }
 
+  private static async loadBuiltInSafe(context: common.Context, id: string, folder: string): Promise<void> {
+    try {
+      await ThemePackageService.loadBuiltIn(context, id, folder);
+    } catch (_error) {
+      // 内置主题目录可能因解压中断而残缺：清掉后重试一次，仍失败只跳过当前主题。
+      try {
+        const directory: string = context.filesDir + '/' + folder;
+        if (await fileIo.access(directory)) await fileIo.rmdir(directory);
+        await ThemePackageService.loadBuiltIn(context, id, folder);
+      } catch (retryError) {
+        hilog.warn(0x0000, THEME_TAG, 'Built-in theme unavailable: %{public}s', id);
+        DiagnosticLogService.fault('theme.builtin.unavailable', `${id}; ${DiagnosticLogService.describe(retryError)}`);
+      }
+    }
+  }
+
+  private static validDocument(document: ThemeDocument): boolean {
+    if (!document || !Array.isArray(document.light) || !Array.isArray(document.dark)) return false;
+    if (typeof document.id !== 'string' || typeof document.name !== 'string' ||
+      typeof document.description !== 'string' || typeof document.baseThemeId !== 'string') return false;
+    for (const token of document.light.concat(document.dark)) {
+      if (!token || typeof token.key !== 'string' || typeof token.value !== 'string') return false;
+      if (token.value.startsWith('assets/') && (token.value.includes('..') || token.value.includes('\\'))) return false;
+    }
+    return true;
+  }
+
   private static async load(context: common.Context): Promise<void> {
     ThemePackageService.root = context.filesDir + '/themes';
-    await ThemePackageService.loadBuiltIn(context, 'christmas', 'builtin-christmas-merry');
-    await ThemePackageService.loadBuiltIn(context, 'winter-fleece', 'builtin-winter-fleece-account');
+    await ThemePackageService.loadBuiltInSafe(context, 'christmas', 'builtin-christmas-merry');
+    await ThemePackageService.loadBuiltInSafe(context, 'winter-fleece', 'builtin-winter-fleece-account');
     if (!await fileIo.access(ThemePackageService.root)) await fileIo.mkdir(ThemePackageService.root, true);
     for (const name of await fileIo.listFile(ThemePackageService.root)) {
       const directory: string = ThemePackageService.root + '/' + name;
-      const saved: ThemeDocument = JSON.parse(await fileIo.readText(directory + '/theme.json'));
-      const document: ThemeDocument = ThemeDocument.copy(saved);
-      await ThemePackageService.prepareTabImages(document, directory);
-      ThemeBundles.register(document, directory);
+      try {
+        const saved: ThemeDocument = JSON.parse(await fileIo.readText(directory + '/theme.json'));
+        if (!ThemePackageService.validDocument(saved)) throw new Error('Invalid theme document');
+        const document: ThemeDocument = ThemeDocument.copy(saved);
+        await ThemePackageService.prepareTabImages(document, directory);
+        ThemeBundles.register(document, directory);
+      } catch (error) {
+        // 单个残缺/损坏的自定义主题不能拖垮主题库，更不能阻塞依赖主题服务的偏好初始化。
+        const detail: string = DiagnosticLogService.describe(error);
+        hilog.warn(0x0000, THEME_TAG, 'Skipping invalid theme package %{public}s: %{public}s', name, detail);
+        DiagnosticLogService.fault('theme.package.skipped', `${name}; ${detail}`);
+      }
     }
   }
 
@@ -396,6 +435,7 @@ export class ThemePackageService {
       const manifest: ThemePackageManifest = JSON.parse(await fileIo.readText(directory + '/manifest.json'));
       if (manifest.format !== 'jianting.theme' || manifest.schemaVersion !== 1) throw new Error('THEME_FORMAT');
       const imported: ThemeDocument = JSON.parse(await fileIo.readText(directory + '/theme.json'));
+      if (!ThemePackageService.validDocument(imported)) throw new Error('THEME_FORMAT');
       const document: ThemeDocument = ThemeDocument.copy(imported);
       document.id = 'custom-' + util.generateRandomUUID(true);
       await ThemePackageService.prepareTabImages(document, directory);
@@ -405,12 +445,36 @@ export class ThemePackageService {
 
   static async save(draft: ThemeDraft): Promise<void> {
     if (!await MembershipService.instance.hasCurrentEntitlement()) throw new Error('MEMBERSHIP_REQUIRED');
+    if (!ThemePackageService.root) throw new Error('STORAGE_UNAVAILABLE');
+    if (!ThemePackageService.validDocument(draft.document)) throw new Error('THEME_FORMAT');
     const directory: string = ThemePackageService.root + '/' + draft.document.id;
-    if (!await fileIo.access(directory + '/assets')) await fileIo.mkdir(directory + '/assets', true);
-    await ThemePackageService.copyAssets(draft.directory, directory, draft.document);
-    await ThemePackageService.writeText(directory + '/theme.json', JSON.stringify(draft.document));
-    await ThemePackageService.writeText(directory + '/manifest.json', JSON.stringify(new ThemePackageManifest()));
-    ThemeBundles.register(ThemeDocument.copy(draft.document), directory);
+    const token: string = util.generateRandomUUID(true);
+    const staging: string = directory + '.staging-' + token;
+    const backup: string = directory + '.backup-' + token;
+    let installed: boolean = false;
+    let previousMoved: boolean = false;
+    try {
+      // 先在临时目录写完整再替换正式目录，失败时回滚，避免留下半成品目录。
+      await fileIo.mkdir(staging + '/assets', true);
+      await ThemePackageService.copyAssets(draft.directory, staging, draft.document);
+      await ThemePackageService.writeText(staging + '/theme.json', JSON.stringify(draft.document));
+      await ThemePackageService.writeText(staging + '/manifest.json', JSON.stringify(new ThemePackageManifest()));
+      if (await fileIo.access(directory)) {
+        await fileIo.rename(directory, backup);
+        previousMoved = true;
+      }
+      await fileIo.rename(staging, directory);
+      installed = true;
+      ThemeBundles.register(ThemeDocument.copy(draft.document), directory);
+      if (previousMoved) await fileIo.rmdir(backup).catch((): void => {});
+    } catch (error) {
+      if (installed) await fileIo.rmdir(directory).catch((): void => {});
+      if (previousMoved) await fileIo.rename(backup, directory).catch((): void => {});
+      if (await fileIo.access(staging).catch((): boolean => false)) {
+        await fileIo.rmdir(staging).catch((): void => {});
+      }
+      throw new Error(DiagnosticLogService.describe(error));
+    }
   }
 
   static async remove(id: string): Promise<void> {
@@ -449,7 +513,9 @@ export class ThemePackageService {
 
   private static async prepareTabImages(document: ThemeDocument, directory: string): Promise<void> {
     for (const token of document.light.concat(document.dark)) {
-      if (token.key.startsWith('tab.') && token.value.startsWith('assets/') && token.value.toLowerCase().endsWith('.svg')) {
+      if (!(token.key.startsWith('tab.') && token.value.startsWith('assets/') &&
+        token.value.toLowerCase().endsWith('.svg'))) continue;
+      try {
         const source = image.createImageSource(ThemePackageService.buffer(
           await ThemePackageService.readBytes(directory + '/' + token.value)));
         try {
@@ -464,6 +530,9 @@ export class ThemePackageService {
             } finally { await packer.release(); }
           } finally { await pixels.release(); }
         } finally { await source.release(); }
+      } catch (_error) {
+        // 单个标签图标转换失败时保留原引用，不影响整套主题加载。
+        hilog.warn(0x0000, THEME_TAG, 'Tab icon conversion failed for %{public}s', token.key);
       }
     }
   }

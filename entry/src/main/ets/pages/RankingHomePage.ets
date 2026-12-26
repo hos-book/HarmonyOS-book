@@ -50,6 +50,8 @@ const RANKING_DECK_HEIGHT: number = BOOK_POSTER_DECK_HEIGHT;
 // 折叠与展开共用封面尺寸，窗口增加的宽度分配给介绍，避免图片随窗口放大。
 const RANKING_COVER_WIDTH: number = BOOK_POSTER_COVER_WIDTH;
 const RANKING_SEARCH_HEIGHT: number = 56;
+// 与书源首页一致：搜索框下方内容整体上移贴近搜索框，主题背景不受影响。
+const RANKING_CONTENT_TOP_LIFT: number = AppTheme.HomeContentTopLift;
 // 榜单区块：每列上下两本，最多六本；按容器宽度显示一至三列。
 const RANKING_SECTION_COLUMN_SIZE: number = 2;
 const RANKING_SECTION_ROW_HEIGHT: number = 94;
@@ -4381,7 +4383,12 @@ export struct RankingHomePage {
   }
 
   @Computed
-  get headerRange(): number { return RANKING_SEARCH_HEIGHT + this.posterHeight(); }
+  get contentTopLift(): number {
+    return this.posterHeight() > 0 ? RANKING_CONTENT_TOP_LIFT : 0;
+  }
+
+  @Computed
+  get headerRange(): number { return RANKING_SEARCH_HEIGHT + this.posterHeight() - this.contentTopLift; }
 
   @Computed
   get searchViewportHeight(): number {
@@ -4497,7 +4504,7 @@ export struct RankingHomePage {
     // 与书源首页相同：整段导航随外层 Scroll 移动，内部标题和占位始终保持完整高度。
     HdsNavigation() {
       Column() {
-        Column().width('100%').height(this.topSafe + this.headerRange + 48)
+        Column().width('100%').height(this.topSafe + RANKING_SEARCH_HEIGHT + this.posterHeight() + 48)
         this.rankingContent()
       }.width('100%').clip(false).backgroundColor(Color.Transparent)
     }
@@ -4515,7 +4522,8 @@ export struct RankingHomePage {
     .bindToScrollable([this.scroller])
     .systemBarStyle({ statusBarContentColor: this.statusBarContentColor },
       { statusBarContentColor: this.statusBarContentColor })
-    .width('100%').height(this.contentHeight + this.headerRange).flexShrink(0)
+    .width('100%').height(this.contentHeight + this.headerRange + this.contentTopLift).flexShrink(0)
+    .translate({ y: -this.contentTopLift })
     .backgroundColor(Color.Transparent)
   }
 

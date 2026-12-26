@@ -9,6 +9,9 @@ import { ThemePageBackdrop } from '../model/ThemeDocument';
 
 /** 页面继续使用语义入口；显式 id 用于局部预览，空 id 始终读取响应式选择。 */
 export class AppTheme {
+  /** 首页搜索框下方内容整体上移量；主题主景与插画布局的首页起点同步上移。 */
+  static readonly HomeContentTopLift: number = 8;
+
   static sceneTop(scene: string, height: number, normalTop: number): number {
     return Math.max(normalTop, height * AppTheme.pageBackground(scene).heroHeight / 100);
   }

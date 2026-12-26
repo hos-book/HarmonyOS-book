@@ -78,6 +78,7 @@ export function renderDevice(context) {
   const layered = scenes.includes(scene) && value(`background.${scene}.mode`) === 'layered';
   const hero = scenes.includes(scene) && value(`background.${scene}.mode`) === 'image' &&
     asset(`background.${scene}.image`) ? Number(value(`background.${scene}.heroHeight`)) : 0;
+  const homeContentLift = scene === 'home' ? 8 : 0;
   const edit = (element, key) => hook(element, key, colorMode);
   const phone = el('div', `app-preview ${colorMode} scene-${scene} bar-${barLayout}`);
   phone.style.width = `${width}px`;
@@ -155,7 +156,7 @@ export function renderDevice(context) {
           const widthScale = (width + bleed) / image.naturalWidth;
           if (hero && image.naturalWidth >= image.naturalHeight * 2) {
             const top = Math.min(92, height * .16);
-            const space = Math.max(0, height * hero / 100 - top);
+            const space = Math.max(0, height * hero / 100 - homeContentLift - top);
             const ratio = Math.min(width / image.naturalWidth, space / image.naturalHeight);
             const w = image.naturalWidth * ratio, h = image.naturalHeight * ratio;
             Object.assign(image.style, { width: `${w}px`, height: `${h}px`, left: `${(width - w) / 2}px`,
@@ -590,7 +591,7 @@ export function renderDevice(context) {
     if (scene === 'home' || scene === 'record') addLayer(art, 'Right');
     if (art.childElementCount) scroll.append(art);
   }
-  if (hero) scroll.style.paddingTop = `${Math.max(scene === 'home' ? 92 : 104, height * hero / 100)}px`;
+  if (hero) scroll.style.paddingTop = `${Math.max(scene === 'home' ? 84 : 104, height * hero / 100 - homeContentLift)}px`;
   if (scene === 'home') home(scroll);
   else if (scene === 'shelf') shelf(scroll);
   else if (scene === 'record') record(scroll);

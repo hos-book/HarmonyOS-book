@@ -390,6 +390,10 @@ export struct ReaderSettingsSheet {
   @Param pageTurnMode: string = PageTurnMode.Cover;
   @Param pageTurnHaptic: string = 'none';
   @Event onPageTurnHapticChange: (value: string) => void = () => {};
+  @Param pageTurnSound: string = TextReadingSettings.PAGE_TURN_SOUND_DEFAULT;
+  @Event onPageTurnSoundChange: (value: string) => void = () => {};
+  @Param pageTurnSpeed: string = TextReadingSettings.PAGE_TURN_SPEED_DEFAULT;
+  @Event onPageTurnSpeedChange: (value: string) => void = () => {};
   @Param showReadingStatus: boolean = TextReadingSettings.SHOW_READING_STATUS_DEFAULT;
   @Param alwaysShowStatusBar: boolean = TextReadingSettings.ALWAYS_SHOW_STATUS_BAR_DEFAULT;
   /** 由父页面依 themeId / customBackground 解析好的配色 */
@@ -589,16 +593,13 @@ export struct ReaderSettingsSheet {
   }
 
   private pageTurnModes(): PageTurnMode[] {
-    return this.epubOriginalEnabled ?
-      [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical] :
-      [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical, PageTurnMode.Ripple];
+    return [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical, PageTurnMode.Ripple];
   }
 
   private pageTurnLabels(): ResourceStr[] {
-    const labels: ResourceStr[] = [$r('app.string.reader_turn_none'), $r('app.string.reader_turn_cover'),
-      $r('app.string.reader_turn_simulation'), $r('app.string.reader_vertical_turn')];
-    if (!this.epubOriginalEnabled) labels.push($r('app.string.reader_turn_ripple'));
-    return labels;
+    return [$r('app.string.reader_turn_none'), $r('app.string.reader_turn_cover'),
+      $r('app.string.reader_turn_simulation'), $r('app.string.reader_vertical_turn'),
+      $r('app.string.reader_turn_ripple')];
   }
 
   @Builder
@@ -609,6 +610,29 @@ export struct ReaderSettingsSheet {
         selected: this.pageTurnModes().findIndex((mode: PageTurnMode): boolean => mode === this.pageTurnMode),
         onSelect: (index: number): void => this.onPageTurnModeChange(this.pageTurnModes()[index])
       })
+    }
+  }
+
+  @Builder
+  buildPageTurnSoundSection() {
+    ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_sound'), inline: true }) {
+      ImmersiveOptionTabs({
+        labels: [$r('app.string.reader_turn_sound_off'), $r('app.string.reader_sound_paper')],
+        selected: ['none', 'paper'].indexOf(this.pageTurnSound),
+        onSelect: (index: number): void => this.onPageTurnSoundChange(['none', 'paper'][index])
+      }).id('reader-page-turn-sound')
+    }
+  }
+
+  @Builder
+  buildPageTurnSpeedSection() {
+    ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_speed'), inline: true }) {
+      ImmersiveOptionTabs({
+        labels: [$r('app.string.reader_turn_speed_slow'), $r('app.string.reader_turn_speed_standard'),
+          $r('app.string.reader_turn_speed_fast')],
+        selected: ['slow', 'standard', 'fast'].indexOf(this.pageTurnSpeed),
+        onSelect: (index: number): void => this.onPageTurnSpeedChange(['slow', 'standard', 'fast'][index])
+      }).id('reader-page-turn-speed')
     }
   }
 
@@ -1029,6 +1053,8 @@ export struct ReaderSettingsSheet {
   readingContent() {
     if (this.readingCategory === ReadingCategory.Turn) {
       this.buildPageTurnModeSection()
+      this.buildPageTurnSoundSection()
+      this.buildPageTurnSpeedSection()
       this.buildPageTurnHapticSection()
     } else if (this.readingCategory === ReadingCategory.Controls) {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_volume_key_turn'), inline: true,

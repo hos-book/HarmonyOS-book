@@ -5,6 +5,7 @@ import { ComicReaderAppearance } from '../model/ComicReaderAppearance';
 import { ComicAppearanceSettings } from '../components/ComicAppearanceSettings';
 import { ReaderChapterJumpHint } from '../components/ReaderChapterJumpHint';
 import { ReaderHapticService } from '../service/text/ReaderHapticService';
+import { ReaderPageTurnSoundService } from '../service/text/ReaderPageTurnSoundService';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
 import { ReaderWidgetService } from '../service/ReaderWidgetService';
 import { GeneralSettings } from '../model/GeneralSettings';
@@ -148,6 +149,9 @@ export struct ComicReaderPage {
   @Local translationDirection: string = 'ja-zh';
   @Local translationConfigured: boolean = false;
   @Local pageTurnHaptic: string = 'none';
+  @Local pageTurnSound: string = TextReadingSettings.PAGE_TURN_SOUND_DEFAULT;
+  private pageTurnSoundService: ReaderPageTurnSoundService = new ReaderPageTurnSoundService();
+  @Local pageTurnSpeed: string = TextReadingSettings.PAGE_TURN_SPEED_DEFAULT;
   @Local volumeKeyPageTurn: boolean = false;
   @Local smartKeyPageTurn: boolean = false;
   @Local smartKeySupported: boolean = false;
@@ -380,6 +384,7 @@ export struct ComicReaderPage {
     ComicColorizationService.release();
     this.volumeKeys.dispose();
     this.smartKeys.dispose();
+    this.pageTurnSoundService.dispose();
     ReaderCacheService.release(this.diskCacheOwner);
     ReaderCacheService.release(`${this.diskCacheOwner}-lists`);
     this.readerVisible = false;
@@ -467,6 +472,8 @@ export struct ComicReaderPage {
         PreferenceService.getComicVolumeKeyPageTurn().then((value: boolean): void => { this.volumeKeyPageTurn = value; }),
         PreferenceService.getComicSmartKeyPageTurn().then((value: boolean): void => { this.smartKeyPageTurn = value; }),
         PreferenceService.getComicPageTurnHaptic().then((value: string): void => { this.pageTurnHaptic = value; }),
+        PreferenceService.getComicPageTurnSound().then((value: string): void => { this.pageTurnSound = value; }),
+        PreferenceService.getComicPageTurnSpeed().then((value: string): void => { this.pageTurnSpeed = value; }),
         PreferenceService.getComicBrightnessBar().then((value: boolean): void => { this.showBrightnessBar = value; }),
         PreferenceService.getComicBrightness().then((value: number): void => { this.readingBrightness = value; }),
         PreferenceService.getComicImagePreloadCount().then((value: number): void => { this.imagePreloadCount = value; }),
@@ -611,7 +618,7 @@ export struct ComicReaderPage {
   private restorePage(): void {
     if (this.usesContinuousPages()) return;
     if (this.restoreTimer >= 0) clearTimeout(this.restoreTimer);
-    if (this.usesCurlPages()) {
+    if (this.usesTurnPages()) {
       this.restoreTimer = -1;
       return;
     }
@@ -673,6 +680,9 @@ export struct ComicReaderPage {
 
   private applyMode(mode: number): void {
     this.turning = false;
+    this.curlPreviewReady?.(false);
+    this.curlPreviewReady = null;
+    this.curlPreview = null;
     this.mode = mode;
     this.refreshSplitPages(true);
     if (this.usesContinuousPages()) {
@@ -686,11 +696,18 @@ export struct ComicReaderPage {
 
   private usesJoinedPages(): boolean { return this.mode === 1 && this.pageLayout === 2; }
   private usesContinuousPages(): boolean { return this.mode === 0 || this.usesJoinedPages(); }
-  private usesCurlPages(): boolean { return this.mode === 4; }
+  /** 仿真（4）与水波纹（5）共用 ReaderPageTurnComponent 的翻页链路与跨页预取。 */
+  private usesTurnPages(): boolean { return this.mode === 4 || this.mode === 5; }
+  private turnMode(): string { return this.mode === 5 ? PageTurnMode.Ripple : PageTurnMode.Simulation; }
+
+  private turnDuration(base: number): number {
+    const scale = TextReadingSettings.pageTurnDurationScale(this.pageTurnSpeed);
+    return Math.max(60, Math.round(base * scale));
+  }
 
   @Computed
   get curlSpread(): boolean {
-    return this.usesCurlPages() && this.widthVp > this.heightVp && this.heightVp >= AdaptiveLayout.MEDIUM_WIDTH;
+    return this.usesTurnPages() && this.widthVp > this.heightVp && this.heightVp >= AdaptiveLayout.MEDIUM_WIDTH;
   }
 
   private nextCurlIndex(direction: number): number {
@@ -702,7 +719,8 @@ export struct ComicReaderPage {
   }
 
   private positionMode(): string {
-    if (this.usesCurlPages()) return 'comic:simulation';
+    if (this.mode === 5) return 'comic:ripple';
+    if (this.mode === 4) return 'comic:simulation';
     if (this.mode === 0) return 'comic:scroll';
     if (this.mode === 1) return 'comic:paged';
     return this.mode === 2 ? 'comic:rtl' : 'comic:dissolve';
@@ -822,7 +840,7 @@ export struct ComicReaderPage {
 
   private prepareCurlPage(forward: boolean): Promise<boolean> {
     const direction = forward ? 1 : -1;
-    if (this.busy || !this.usesCurlPages() || !this.canCurl(direction)) return Promise.resolve(false);
+    if (this.busy || !this.usesTurnPages() || !this.canCurl(direction)) return Promise.resolve(false);
     this.curlPreviewRaised = true;
     return new Promise<boolean>((resolve): void => {
       this.curlPreviewReady = resolve;
@@ -869,13 +887,13 @@ export struct ComicReaderPage {
     this.curlPreviewReady?.(false);
     this.curlPreviewReady = null;
     const target = this.curlPreview;
-    if (commit && this.usesCurlPages() && target) {
+    if (commit && this.usesTurnPages() && target) {
       if (target.chapter === this.chapterIndex) {
         this.updatePageIndex(target.index);
         this.refreshSplitPages();
         this.autoPage.restart();
       } else if (await this.loadChapter(target.chapter, target.page.index, false, 0, false, target.page.key)) {
-        this.playPageTurnHaptic();
+        this.playPageTurnFeedback();
       }
     }
     this.curlPreview = null;
@@ -989,7 +1007,7 @@ export struct ComicReaderPage {
       this.keyTurnRequest = (Math.abs(this.keyTurnRequest) + 1) * (direction > 0 ? 1 : -1);
       return;
     }
-    if (this.usesCurlPages()) {
+    if (this.usesTurnPages()) {
       this.keyTurnRequest = (Math.abs(this.keyTurnRequest) + 1) * (direction > 0 ? 1 : -1);
       return;
     }
@@ -1003,27 +1021,28 @@ export struct ComicReaderPage {
       return;
     }
     this.turning = true;
-    this.getUIContext().animateTo({ duration: 240, curve: Curve.EaseInOut,
-      onFinish: () => { this.turning = false; } }, () => {
+    this.getUIContext().animateTo({ duration: this.turnDuration(240), curve: Curve.EaseInOut,
+      onFinish: (): void => { this.turning = false; } }, () => {
       this.imagePreloadDirection = direction;
       this.pageIndex = target;
       this.pageFraction = 0;
     });
     this.scheduleSave();
-    this.playPageTurnHaptic();
+    this.playPageTurnFeedback();
   }
 
-  private playPageTurnHaptic(): void {
+  private playPageTurnFeedback(): void {
     if (!this.alive || !this.foreground || !this.readerVisible || this.autoPageRunning ||
       this.busy || this.failed || this.zoomActive || this.showChapters || this.showSettings || this.showSourceSwitch) return;
     ReaderHapticService.play(this.pageTurnHaptic);
+    this.pageTurnSoundService.play(this.getUIContext().getHostContext(), this.pageTurnSound);
   }
 
   private async turnToAdjacentChapter(direction: number): Promise<void> {
     if (!this.canChange(direction)) return;
     const automatic = this.autoPageRunning;
     const loaded = await this.loadChapter(this.adjacent(direction), direction < 0 ? Number.MAX_SAFE_INTEGER : 0);
-    if (loaded && !automatic) this.playPageTurnHaptic();
+    if (loaded && !automatic) this.playPageTurnFeedback();
   }
 
   private updatePageIndex(index: number): void {
@@ -1032,7 +1051,7 @@ export struct ComicReaderPage {
     this.pageIndex = index;
     this.pageFraction = 0;
     this.scheduleSave();
-    this.playPageTurnHaptic();
+    this.playPageTurnFeedback();
   }
 
   private canUseVolumeKeys(): boolean {
@@ -1106,7 +1125,7 @@ export struct ComicReaderPage {
     } else if (event.type === TouchType.Up) {
       const dx = touch.windowX - this.touchX;
       const dy = touch.windowY - this.touchY;
-      if (this.usesCurlPages()) return;
+      if (this.usesTurnPages()) return;
       if (this.mode !== 0 && this.touchTracker.canTap() && Date.now() - this.touchStartedAt < 300) {
         const action = ReaderTapPolicy.resolve(ReaderTapPolicy.DEFAULT, touch.windowX - this.leftSafe, touch.windowY,
           this.widthVp - this.leftSafe - this.rightSafe, this.heightVp, this.tapLeftPercent, this.tapRightPercent);
@@ -1257,7 +1276,7 @@ export struct ComicReaderPage {
             autoScrollReady: this.autoScrollReady, autoScrollSpeed: this.autoScrollSpeed,
             onForwardEnd: (): void => this.stopAutoPage(),
             onAutoPageDelay: (): void => this.autoPage.restart(),
-            onTurnFeedback: (): void => this.playPageTurnHaptic(),
+            onTurnFeedback: (): void => this.playPageTurnFeedback(),
             keyTurnRequest: this.keyTurnRequest, paged: this.usesJoinedPages(), overlap: this.pageOverlap,
             initialFraction: this.scrollInitialFraction,
             initialChapterIndex: this.chapterIndex, initialPageIndex: this.pageIndex,
@@ -1273,9 +1292,10 @@ export struct ComicReaderPage {
             loadPages: (index: number, preload: boolean): Promise<ComicPage[]> => this.loadScrollPages(index, preload),
             onPosition: (index: number, page: number, pages: ComicPage[], fraction: number): void => this.onScrollPosition(index, page, pages, fraction)
           }).width('100%').layoutWeight(1)
-        } else if (this.usesCurlPages()) {
-          ReaderPageTurnComponent({ mode: PageTurnMode.Simulation, liveImagePreview: true,
+        } else if (this.usesTurnPages()) {
+          ReaderPageTurnComponent({ mode: this.turnMode(), liveImagePreview: true,
             spread: this.curlSpread,
+            turnDurationScale: TextReadingSettings.pageTurnDurationScale(this.pageTurnSpeed),
             tapLeftPercent: this.tapLeftPercent, tapRightPercent: this.tapRightPercent,
             paperColor: this.canvasColor, keyTurnRequest: this.keyTurnRequest,
             selectionActive: this.zoomActive || this.busy || this.showSettings || this.showChapters || this.showSourceSwitch,
@@ -1329,7 +1349,7 @@ export struct ComicReaderPage {
               }.width('100%').height('100%').justifyContent(FlexAlign.Center)
             }, (page: ComicPage): string => page.key)
            }.width('100%').layoutWeight(1).index(this.pageIndex).loop(false).indicator(false).cachedCount(2)
-           .duration(260).curve(Curve.EaseOut)
+           .duration(this.turnDuration(260)).curve(Curve.EaseOut)
             .disableSwipe(this.zoomActive)
            .onAnimationStart((): void => { this.turning = true; })
             .onAnimationEnd((): void => { this.turning = false; this.autoPage.restart(); })
@@ -1392,7 +1412,7 @@ export struct ComicReaderPage {
           onWillAppear: (): void => { this.sheetPresented = true; },
           onDisappear: (): void => { this.sheetPresented = false; } })
       Stack({ alignContent: Alignment.BottomEnd }) {
-        if (!this.chrome && this.pageCount > 0 && !this.usesCurlPages()) {
+        if (!this.chrome && this.pageCount > 0 && !this.usesTurnPages()) {
         Text(this.usesJoinedPages() ? $r('app.string.comic_joined_position', this.chapterAtOrdinal(this.chapterIndex) + 1,
           this.book?.chapters.length ?? 0, this.pageIndex + 1, this.pageCount) :
           $r('app.string.comic_chapter_position', this.chapterAtOrdinal(this.chapterIndex) + 1,
@@ -2090,6 +2110,35 @@ export struct ComicReaderPage {
     } finally { this.settingsSaving = false; }
   }
 
+  private async setPageTurnSound(value: string): Promise<void> {
+    if (this.settingsSaving) return;
+    this.settingsSaving = true;
+    const sound = TextReadingSettings.normalizePageTurnSound(value);
+    try {
+      await PreferenceService.setComicPageTurnSound(sound);
+      if (this.alive) {
+        this.pageTurnSound = sound;
+        if (this.foreground && this.readerVisible) {
+          this.pageTurnSoundService.play(this.getUIContext().getHostContext(), sound);
+        }
+      }
+    } catch (_error) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.comic_save_failed') });
+    } finally { this.settingsSaving = false; }
+  }
+
+  private async setPageTurnSpeed(value: string): Promise<void> {
+    if (this.settingsSaving) return;
+    this.settingsSaving = true;
+    const speed = TextReadingSettings.normalizePageTurnSpeed(value);
+    try {
+      await PreferenceService.setComicPageTurnSpeed(speed);
+      if (this.alive) this.pageTurnSpeed = speed;
+    } catch (_error) {
+      this.getUIContext().getPromptAction().showToast({ message: $r('app.string.comic_save_failed') });
+    } finally { this.settingsSaving = false; }
+  }
+
   private setColorization(enabled: boolean): void {
     if (enabled && !this.membership.hasAccess) {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.membership_feature_required') });
@@ -2281,9 +2330,30 @@ export struct ComicReaderPage {
     if (this.settingsCategory === ComicSettingsCategory.Reading) {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_title'), inline: true }) {
         ImmersiveOptionTabs({ labels: [$r('app.string.comic_scroll'), $r('app.string.comic_paged'),
-          $r('app.string.comic_rtl'), $r('app.string.comic_dissolve'), $r('app.string.reader_turn_simulation')],
+          $r('app.string.comic_rtl'), $r('app.string.comic_dissolve'), $r('app.string.reader_turn_simulation'),
+          $r('app.string.reader_turn_ripple')],
           selected: this.mode,
           onSelect: (index: number): void => { this.changeMode(index); } }).enabled(!this.settingsSaving)
+      }
+      ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_sound'), inline: true }) {
+        ImmersiveOptionTabs({ labels: [$r('app.string.reader_turn_sound_off'), $r('app.string.reader_sound_paper')],
+          selected: ['none', 'paper'].indexOf(this.pageTurnSound),
+          onSelect: (index: number): void => { this.setPageTurnSound(['none', 'paper'][index]); }
+        }).id('comic-page-turn-sound').enabled(!this.settingsSaving)
+      }
+      ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_haptic'), inline: true }) {
+        ImmersiveOptionTabs({ labels: [$r('app.string.reader_turn_none'), $r('app.string.reader_haptic_strong'),
+          $r('app.string.reader_haptic_medium'), $r('app.string.reader_haptic_weak')],
+          selected: ['none', 'strong', 'medium', 'weak'].indexOf(this.pageTurnHaptic),
+          onSelect: (index: number): void => { this.setPageTurnHaptic(['none', 'strong', 'medium', 'weak'][index]); }
+        }).id('comic-page-turn-haptic').enabled(!this.settingsSaving)
+      }
+      ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_speed'), inline: true }) {
+        ImmersiveOptionTabs({ labels: [$r('app.string.reader_turn_speed_slow'),
+          $r('app.string.reader_turn_speed_standard'), $r('app.string.reader_turn_speed_fast')],
+          selected: ['slow', 'standard', 'fast'].indexOf(this.pageTurnSpeed),
+          onSelect: (index: number): void => { this.setPageTurnSpeed(['slow', 'standard', 'fast'][index]); }
+        }).id('comic-page-turn-speed').enabled(!this.settingsSaving)
       }
       if (this.mode !== 0 && this.displayMode === 0) {
         ReaderSettingCard({ compact: true, title: $r('app.string.comic_page_layout'), inline: true,
@@ -2330,13 +2400,6 @@ export struct ComicReaderPage {
     } else if (this.settingsCategory === ComicSettingsCategory.Look) {
       this.appearanceSection('background')
     } else if (this.settingsCategory === ComicSettingsCategory.Turn) {
-      ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_haptic'), inline: true }) {
-        ImmersiveOptionTabs({ labels: [$r('app.string.reader_turn_none'), $r('app.string.reader_haptic_strong'),
-          $r('app.string.reader_haptic_medium'), $r('app.string.reader_haptic_weak')],
-          selected: ['none', 'strong', 'medium', 'weak'].indexOf(this.pageTurnHaptic),
-          onSelect: (index: number): void => { this.setPageTurnHaptic(['none', 'strong', 'medium', 'weak'][index]); }
-        }).id('comic-page-turn-haptic').enabled(!this.settingsSaving)
-      }
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_volume_key_turn'), inline: true,
         description: $r('app.string.reader_volume_key_hint') }) {
         Toggle({ type: ToggleType.Switch, isOn: this.volumeKeyPageTurn }).selectedColor(AppColor.Brand)

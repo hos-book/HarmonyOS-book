@@ -90,6 +90,8 @@ export struct ReaderPageTurnComponent {
   private tapTracker: ReaderTouchTracker = new ReaderTouchTracker();
   @Param keyTurnRequest: number = 0;
   @Param mode: string = PageTurnMode.Cover;
+  /** 翻页动画时长倍率（>1 更慢，<1 更快），由「翻页速度」设置换算。 */
+  @Param turnDurationScale: number = 1;
   @Param spread: boolean = false;
   @Param nativePagePreview: boolean = false;
   @Param stableSurface: boolean = false;
@@ -537,7 +539,8 @@ export struct ReaderPageTurnComponent {
       if (!nativePaper) await this.pageFrame(32, textSimulation);
       if (ticket !== this.serial) return;
       if (ripple || comicReturn || (this.stableTurn && (this.spread || !this.liveImagePreview))) {
-        const target = ripple || this.liveImagePreview ?
+        // 稳定表面（EPUB 精排等）需校验目标页是否已刷新，避免水波纹把旧帧当目标页。
+        const target = this.liveImagePreview || (ripple && !this.stableSurface) ?
           await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
         if (ticket !== this.serial) { target.release().catch((): void => {}); return; }
         this.targetSnapshot = target;
@@ -879,13 +882,15 @@ export struct ReaderPageTurnComponent {
     // 点击与松手都由显式进度驱动，避免新挂载的 V2 截图层只收到属性过渡终点。
     // 覆盖模式仍只平移同一张 Image，不逐帧清空、重画 Canvas。
     const distance = Math.abs(end - this.progress);
-    const duration = simulation && this.liveImagePreview ?
+    const baseDuration = simulation && this.liveImagePreview ?
       Math.max(160, Math.round((commit ? 520 : 300) * Math.sqrt(distance))) :
       simulation ? (accelerated ? 90 : Math.max(100, Math.round((commit ? 280 : 180) * Math.sqrt(distance)))) :
       this.mode === PageTurnMode.Cover ?
         (accelerated ? 80 : Math.max(90, Math.round(280 * distance))) :
       this.mode === PageTurnMode.Ripple ? Math.max(150, Math.round((commit ? 460 : 270) * Math.sqrt(distance))) :
         Math.max(140, Math.round(380 * distance));
+    const duration = Math.max(40, Math.round(baseDuration *
+      (Number.isFinite(this.turnDurationScale) && this.turnDurationScale > 0 ? this.turnDurationScale : 1)));
     if (this.settleTimer >= 0) clearTimeout(this.settleTimer);
     const animation = this.getUIContext().createAnimator({
       duration: duration,

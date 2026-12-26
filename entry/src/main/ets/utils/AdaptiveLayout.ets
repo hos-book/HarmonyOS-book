@@ -91,7 +91,7 @@ export class AdaptiveLayout {
     return Math.min(availableWidth, heightBound);
   }
 
-  static playerNeedsScroll(height: number): boolean {
+  static isShortPlayer(height: number): boolean {
     return height > 0 && height < AdaptiveLayout.PLAYER_FIXED_HEIGHT + AdaptiveLayout.PLAYER_MIN_COVER;
   }
 

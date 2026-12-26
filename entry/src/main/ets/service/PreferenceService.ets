@@ -7,6 +7,7 @@ import { BookPresentation, BookPresentationEdit } from '../model/BookPresentatio
 import lazy { MembershipService } from './MembershipService';
 import { MembershipState } from '../model/MembershipState';
 import { preferences } from '@kit.ArkData';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { i18n } from '@kit.LocalizationKit';
 import { ReadingSessionService } from './ReadingSessionService';
 import { application, common, ConfigurationConstant, Want } from '@kit.AbilityKit';
@@ -457,6 +458,28 @@ export class PreferenceService {
     await PreferenceService.saveComicPreference('comic_page_turn_haptic', level, 'none');
   }
 
+  static async getComicPageTurnSound(): Promise<string> {
+    const store = await PreferenceService.ensureStore();
+    const value = store.getSync('comic_page_turn_sound', 'none');
+    return value === 'paper' ? 'paper' : 'none';
+  }
+
+  static async setComicPageTurnSound(value: string): Promise<void> {
+    const sound = value === 'paper' ? 'paper' : 'none';
+    await PreferenceService.saveComicPreference('comic_page_turn_sound', sound, 'none');
+  }
+
+  static async getComicPageTurnSpeed(): Promise<string> {
+    const store = await PreferenceService.ensureStore();
+    const value = store.getSync('comic_page_turn_speed', 'standard');
+    return value === 'slow' || value === 'fast' ? value : 'standard';
+  }
+
+  static async setComicPageTurnSpeed(value: string): Promise<void> {
+    const speed = value === 'slow' || value === 'fast' ? value : 'standard';
+    await PreferenceService.saveComicPreference('comic_page_turn_speed', speed, 'standard');
+  }
+
   static async getComicSmartKeyPageTurn(): Promise<boolean> {
     const store = await PreferenceService.ensureStore();
     return store.getSync('comic_smart_key_page_turn', false) === true;
@@ -475,7 +498,7 @@ export class PreferenceService {
     if (!bookId) return 0;
     const store = await PreferenceService.ensureStore();
     const value = store.getSync('comic_reading_mode_book_' + bookId, 0);
-    return value === 1 || value === 2 || value === 3 || value === 4 ? value : 0;
+    return value === 1 || value === 2 || value === 3 || value === 4 || value === 5 ? value : 0;
   }
 
   static async getComicImagePreloadCount(): Promise<number> {
@@ -584,7 +607,7 @@ export class PreferenceService {
   static async setComicReadingMode(mode: number, bookId: string): Promise<void> {
     if (!bookId) throw new Error('Comic book id is required');
     await PreferenceService.saveComicPreference('comic_reading_mode_book_' + bookId,
-      mode === 1 || mode === 2 || mode === 3 || mode === 4 ? mode : 0, 0);
+      mode === 1 || mode === 2 || mode === 3 || mode === 4 || mode === 5 ? mode : 0, 0);
   }
 
   static async getComicChapterBar(fallback: boolean = true): Promise<boolean> {
@@ -785,7 +808,12 @@ export class PreferenceService {
   }
 
   static async init(context: common.BaseContext): Promise<void> {
-    await ThemePackageService.ready();
+    try {
+      await ThemePackageService.ready();
+    } catch (_error) {
+      // 主题包加载失败只影响主题库，不能阻塞账号、书架等偏好存储的初始化。
+      hilog.warn(0x0000, 'PreferenceService', 'Theme packages unavailable during preference initialization');
+    }
     PreferenceService.widgetContext = context;
     if (PreferenceService.initPromise) {
       await PreferenceService.initPromise;

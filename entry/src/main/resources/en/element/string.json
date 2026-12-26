@@ -1317,7 +1317,7 @@
     },
     {
       "name": "search_by_author",
-      "value": "Search author"
+      "value": "Author only"
     },
     {
       "name": "search_text_only",
@@ -4872,6 +4872,18 @@
       "value": "Page turning effect"
     },
     {
+      "name": "reader_turn_sound",
+      "value": "Page turn sound"
+    },
+    {
+      "name": "reader_turn_sound_off",
+      "value": "Off"
+    },
+    {
+      "name": "reader_sound_paper",
+      "value": "Paper book"
+    },
+    {
       "name": "reader_turn_none",
       "value": "No effect"
     },
@@ -4886,6 +4898,22 @@
     {
       "name": "reader_turn_ripple",
       "value": "Ripple"
+    },
+    {
+      "name": "reader_turn_speed",
+      "value": "Page turn speed"
+    },
+    {
+      "name": "reader_turn_speed_slow",
+      "value": "Slow"
+    },
+    {
+      "name": "reader_turn_speed_standard",
+      "value": "Standard"
+    },
+    {
+      "name": "reader_turn_speed_fast",
+      "value": "Fast"
     },
     {
       "name": "appearance_material_system",
