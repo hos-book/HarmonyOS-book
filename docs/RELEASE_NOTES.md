@@ -2,8 +2,17 @@
 
 1. 应用更名为「简听阅读」。
 2. 修复从个人页打开书源管理时的返回按钮显示问题。
+3. 优化顶部按钮、书架批量管理及阅听记录操作，改善漫画长图阅读的内存占用。
 
 版本代码为 1083001，构建号为 1。
+
+## 构建与发布记录
+
+- 书源管理页通过 ArkTS 静态检查。市场签名 APP 使用 Release SDK 26.0.1.130 构建，包内最低 API 为 20，目标 API 为 26。
+- 邀测已提交审核，版本 ID 为 `2114681571830183680`，软件包 ID 为 `2114681590427744384`。沿用现有三个邀测群组，测试期为北京时间 2026 年 12 月 27 日 16:54:39 至 2027 年 1 月 3 日 16:54:39。[打开本版邀测](https://appgallery.huawei.com/apptest/join/32bd06a64bd32c600caa7661bde43ea1)
+- 正式版软件包已解析，版本 ID 为 `2113247172106451072`，软件包 ID 为 `2114681323116317888`。平台因应用更名次数已达上限退回提审，错误码为 `204144692`。在架版本为「简听」1.1.64。
+- 两个发布渠道均已关联「简听阅读」托管隐私政策 `2114683263611101632`。市场签名 APP、混淆映射及回执存放于 `artifacts/releases/1.1.73-1083001/`。
+- 流程参考：[邀测](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/references/scene/inviteTest.md)、[正式上架](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/05-launch-and-distribute/hmos-connect-api-cli-skill/references/scene/launch.md)。
 
 ---
 
