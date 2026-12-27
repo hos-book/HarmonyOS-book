@@ -97,7 +97,7 @@
     },
     {
       "name": "splash_brand_name",
-      "value": "简听"
+      "value": "简听阅读"
     },
     {
       "name": "splash_brand_tagline",
@@ -2853,7 +2853,7 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "简听"
+      "value": "简听阅读"
     },
     {
       "name": "keep_background_running_reason",
@@ -2865,11 +2865,11 @@
     },
     {
       "name": "PlayerFormAbility_label",
-      "value": "简听"
+      "value": "简听阅读"
     },
     {
       "name": "player_card_label",
-      "value": "简听"
+      "value": "简听阅读"
     },
     {
       "name": "player_card_desc",
@@ -9157,7 +9157,7 @@
     },
     {
       "name": "reader_excerpt_brand",
-      "value": "简听"
+      "value": "简听阅读"
     },
     {
       "name": "reader_excerpt_share_failed",

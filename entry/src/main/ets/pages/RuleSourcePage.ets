@@ -1455,7 +1455,6 @@ export struct RuleSourcePage {
           if (visible) this.scheduleRefreshCheck();
           else this.stopRefreshCheck();
         })
-          .visibility(this.profileRoot && this.managementView.length === 0 && !this.isEditMode ? Visibility.None : Visibility.Visible)
     }
   }
 
@@ -1682,6 +1681,8 @@ export struct RuleSourcePage {
         .backgroundColor(Color.Transparent)
         .borderRadius(AppRadius.Pill)
         .accessibilityText($r('app.string.common_back'))
+        .visibility(this.profileRoot && this.managementView.length === 0 && !this.isEditMode ?
+          Visibility.None : Visibility.Visible)
         .onClick(() => {
           if (!this.requestBack()) this.navStack.pop();
         })
