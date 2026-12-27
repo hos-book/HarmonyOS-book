@@ -1360,7 +1360,7 @@ export struct ReadingStatsPage {
       Text($r('app.string.record_history_heading')).fontSize(18).fontWeight(FontWeight.Bold)
         .fontColor(AppTheme.TextPrimary).layoutWeight(1).maxLines(1)
       this.buildHistoryFilter()
-    }.width('100%').constraintSize({ minHeight: 38 })
+    }.width('100%').padding({ right: AppSpace.Xxs }).constraintSize({ minHeight: 38 })
   }
 
   @Builder
