@@ -366,7 +366,7 @@ AI 封面超分、漫画超分与漫画 AI 翻译为有效会员权益；漫画 
 
 - 电子书 TTS 播放页默认显示当前章节正文。正文可在播放前加载，开始朗读后沿用段落高亮和进度跟随；点击顶部小封面可切换至封面视图。
 
-- TTS 中断诊断沿用本机日志开关和导出：`tts.pause` 保存暂停来源、暂停前播放/加载状态、章节片段、字符位置、定时设置及后台资格；`tts.device.change`、`tts.output.change`、`tts.output.interrupt` 记录设备和焦点事件；`tts.http.failed`、`tts.synthesis.failed`、`tts.http.transfer`、`tts.shengqiao.request`、`tts.shengqiao.transfer`、`tts.player.failed` 保存失败阶段、错误码、重试次数及已接收字节数。HTTP 起播按现有一分钟间隔记录，错误信息统一脱敏，正文与凭据保留在业务链路内。
+- TTS 中断诊断沿用本机日志开关和导出：`tts.pause` 保存暂停来源、暂停前播放/加载状态、章节片段、字符位置、定时设置及后台资格；`tts.device.change`、`tts.output.change`、`tts.output.interrupt` 记录设备和焦点事件；`tts.http.failed`、`tts.http.rebuild`（回前台重建在途合成与取消分支重启）、`tts.output.stalled`（渲染器停滞自愈）、`tts.synthesis.failed`、`tts.http.transfer`、`tts.shengqiao.request`、`tts.shengqiao.transfer`、`tts.player.failed` 保存失败阶段、错误码、重试次数及已接收字节数。HTTP 起播按现有一分钟间隔记录，错误信息统一脱敏，正文与凭据保留在业务链路内。
 
 - 长时间运行的封面资源有独立预算：预下载最多 4 路、待处理队列和延迟重试各最多 128 项，结果/请求头最多 512 项、预连接域名最多 64 项；取消、成功和失败都会清理回调及对应计时器，迟到回调不能影响替代请求。媒体中心合并同 URL 的在途封面解码，最多保留 8 张 512×512 位图，保留当前元数据使用的封面；原图最多 4 MiB，失败和销毁后迟到的解码结果均释放。封面组件离页或换图会取消自己的重试计时器。
 - 偶发退出诊断沿用手动开启的本机日志：冷启动记录 `app.lastExit`（系统退出原因和脱敏说明），系统内存告警记录 `app.memory`（级别、运行秒数、前后台）；`audio.event` 记录状态切换、焦点/设备打断、暂停来源和后台资格，`widget.command` 记录卡片播控，`app.destroy` 记录 Ability 销毁。后台任务日志保留任务 ID；API 26 起附加系统取消的详细原因，API 20–25 保留原取消原因。没有故障日志或连续内存样本时，不将一次内存快照或模拟回归通过视为已定位用户闪退。

@@ -13,6 +13,7 @@ import { CustomTtsConfig } from '../../model/CustomTtsConfig';
 import { CustomTtsConfigParser } from './CustomTtsConfigParser';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { SpeechAudioStream, SpeechPcmOutput } from './SpeechStreamAudio';
+import { SpeechNetworkGate } from './SpeechNetworkGate';
 import { DiagnosticLogService } from '../DiagnosticLogService';
 
 class TtsErrorDetail {
@@ -249,6 +250,9 @@ export class HttpTtsAudioOutput {
 /** 合成可提前执行；播放复用会话输出，取消释放预取音频和迟到结果。 */
 export class HttpTtsPlayer {
   private static sequence: number = 0;
+  private static readonly NETWORK_RETRIES: number = 5;
+  private static readonly NETWORK_BACKOFF_CAP_MS: number = 8000;
+  private static readonly NETWORK_WAIT_MS: number = 15000;
   private readonly taskId: number = ++HttpTtsPlayer.sequence;
   private stage: string = 'created';
 
@@ -325,7 +329,7 @@ export class HttpTtsPlayer {
   }
 
   private async synthesize(config: CustomTtsConfig, text: string, speed: number): Promise<void> {
-    for (let attempt = 0; attempt <= this.retries; attempt++) {
+    for (let attempt = 0; attempt <= Math.max(this.retries, HttpTtsPlayer.NETWORK_RETRIES); attempt++) {
       this.check();
       try {
         if (config.provider === MATCHA_PROVIDER) {
@@ -378,14 +382,48 @@ export class HttpTtsPlayer {
         this.trace('failed:' + (error instanceof HttpTtsFailure ? error.kind : 'preparation'));
         this.check();
         if (!(error instanceof HttpTtsFailure)) throw new HttpTtsFailure('config', false);
-        if (!error.retryable || attempt >= this.retries || this.streamConsumed) throw error;
+        // 网络类失败（含回前台后旧连接失效）需要更长的恢复窗口：延长重试次数并指数退避。
+        const network = error.kind === 'network';
+        const limit = network ? Math.max(this.retries, HttpTtsPlayer.NETWORK_RETRIES) : this.retries;
+        if (!error.retryable || attempt >= limit || this.streamConsumed) throw error;
         if (this.stream !== null) { this.stream.cancel(); this.stream = new SpeechAudioStream(); this.streamReady = false; }
-        await new Promise<void>((resolve, reject): void => {
-          const timer = setTimeout((): void => { this.rejectPlayback = null; resolve(); }, 300 * (attempt + 1));
-          this.rejectPlayback = (reason: Error): void => { clearTimeout(timer); reject(reason); };
-        });
+        await this.waitRetry(attempt, network);
       }
     }
+  }
+
+  private waitRetry(attempt: number, network: boolean): Promise<void> {
+    return new Promise<void>((resolve, reject): void => {
+      let settled = false;
+      let timer = -1;
+      let unsubscribe: (() => void) | null = null;
+      const settle = (): void => {
+        if (timer !== -1) clearTimeout(timer);
+        if (unsubscribe !== null) { unsubscribe(); unsubscribe = null; }
+        this.rejectPlayback = null;
+      };
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        settle();
+        resolve();
+      };
+      const fail = (reason: Error): void => {
+        if (settled) return;
+        settled = true;
+        settle();
+        reject(reason);
+      };
+      this.rejectPlayback = fail;
+      if (network && !SpeechNetworkGate.getInstance().isOnline()) {
+        // 系统已无可用默认网络：等网络恢复立即重试，单次最多等 NETWORK_WAIT_MS。
+        timer = setTimeout(finish, HttpTtsPlayer.NETWORK_WAIT_MS);
+        unsubscribe = SpeechNetworkGate.getInstance().whenAvailable(finish);
+        return;
+      }
+      const delay = network ? Math.min(HttpTtsPlayer.NETWORK_BACKOFF_CAP_MS, 1000 * Math.pow(2, attempt)) : 300 * (attempt + 1);
+      timer = setTimeout(finish, delay);
+    });
   }
 
   private async synthesizeOnce(config: CustomTtsConfig, text: string, speed: number): Promise<void> {

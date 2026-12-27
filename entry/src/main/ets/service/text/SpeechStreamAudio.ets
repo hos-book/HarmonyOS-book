@@ -3,6 +3,11 @@ import { systemDateTime } from '@kit.BasicServicesKit';
 import { NativeSpeechStreamStatus, createSpeechStream, feedSpeechStream, finishSpeechStream,
   startSpeechStream, cancelSpeechStream, readSpeechPcm, speechStreamStatus } from 'libhsda_core.so';
 
+/** 渲染器长时间不推进播放帧（如后台被系统挂起后音频输出失效），由播放服务重建输出。 */
+export class SpeechOutputStalledError extends Error {
+  constructor() { super('TTS audio stalled'); }
+}
+
 export class SpeechAudioStream {
   private handle: Object = createSpeechStream();
   private bytes: number = 0;
@@ -63,6 +68,7 @@ class SpeechOutputSegment {
 /** Queue prepared speech into one renderer; progress follows audible speech frames. */
 export class SpeechPcmOutput {
   private static readonly GAP_LIMIT_MS: number = 60000;
+  private static readonly STALL_TIMEOUT_MS: number = 8000;
   private renderer: audio.AudioRenderer | null = null;
   private current: SpeechOutputSegment | null = null;
   private queued: SpeechOutputSegment[] = [];
@@ -216,9 +222,13 @@ export class SpeechPcmOutput {
     this.continuing = true;
     let started = false;
     let buffering = false;
+    let lastPosition = 0;
+    let lastAdvanceAt = 0;
+    let stallResumes = 0;
     try {
       await this.applyPlaybackState();
       if (stream.cancelled) throw new Error('TTS cancelled');
+      lastAdvanceAt = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP);
       await new Promise<void>((resolve, reject): void => {
         this.reject = reject;
         const poll = (): void => {
@@ -227,15 +237,32 @@ export class SpeechPcmOutput {
             const status = stream.status();
             if (status.error) throw new Error(status.error);
             if (this.paused) {
+              lastAdvanceAt = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP);
               timer = setTimeout((): void => { poll(); }, 100);
               return;
             }
+            const now = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP);
             const frame = this.playedFrames(renderer);
             const position = playback.played(frame);
             if (!started && position > 0) { started = true; onStart(); }
             if (started && status.duration > 0) onProgress?.(position * 1000 / status.rate, status.duration);
             const waiting = started && !status.done && position >= playback.frames;
-            if (waiting !== buffering) { buffering = waiting; onBuffering(waiting); }
+            if (waiting !== buffering) {
+              buffering = waiting;
+              if (!buffering) lastAdvanceAt = now;
+              onBuffering(waiting);
+            }
+            if (position > lastPosition) {
+              lastPosition = position;
+              lastAdvanceAt = now;
+            } else if (!buffering && lastAdvanceAt > 0 && now - lastAdvanceAt >= SpeechPcmOutput.STALL_TIMEOUT_MS) {
+              // 播放帧长时间不前进：先尝试恢复渲染器运行，仍无效则交给上层重建音频输出。
+              if (stallResumes < 1 && renderer.state !== audio.AudioState.STATE_RUNNING) {
+                stallResumes++;
+                lastAdvanceAt = now;
+                this.applyPlaybackState().catch((): void => {});
+              } else throw new SpeechOutputStalledError();
+            }
             if (status.done && status.queued === 0 && playback.frames > 0 && frame >= playback.endFrame) {
               onProgress?.(status.duration, status.duration);
               resolve();
@@ -269,7 +296,9 @@ export class SpeechPcmOutput {
     const renderer = this.renderer;
     this.renderer = null;
     await this.playbackControl.catch((): void => {});
-    if (renderer !== null) await renderer.release();
+    if (renderer !== null) {
+      try { await renderer.release(); } catch (_error) { /* 已失效的渲染器不再持有。 */ }
+    }
   }
 
   async release(): Promise<void> { this.cancel(); this.paused = false; await this.releaseRenderer(); }

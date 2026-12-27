@@ -16,6 +16,7 @@ import { ShengqiaoTtsService } from './ShengqiaoTtsService';
 import { CustomTtsConfigParser } from './CustomTtsConfigParser';
 import { HttpTtsAudioOutput, HttpTtsPlayer, HttpTtsFailure } from './HttpTtsPlayer';
 import { SpeechPcmBuffer } from './SpeechPcmBuffer';
+import { SpeechOutputStalledError } from './SpeechStreamAudio';
 import { DiagnosticLogService } from '../DiagnosticLogService';
 import { ReadingSessionService, SessionLocation } from '../ReadingSessionService';
 import { common } from '@kit.AbilityKit';
@@ -98,6 +99,9 @@ export class TextToSpeechService {
   private speechBuffering: boolean = false;
   private httpPlaybackChain: Promise<void> = Promise.resolve();
   private httpPrefetchTimer: number = -1;
+  private httpRepairTimer: number = -1;
+  private stallRecoveryCount: number = 0;
+  private stallRecoveryAt: number = 0;
   private unavailableVoices: Map<string, number> = new Map();
   private pluginHidden: Set<string> = new Set<string>();
   private httpTasks: Map<number, HttpTtsPlayer> = new Map();
@@ -1467,6 +1471,8 @@ export class TextToSpeechService {
   private clearHttpPrefetch(preserveNextChapter: boolean = false): void {
     if (this.httpPrefetchTimer !== -1) clearTimeout(this.httpPrefetchTimer);
     this.httpPrefetchTimer = -1;
+    if (this.httpRepairTimer !== -1) clearTimeout(this.httpRepairTimer);
+    this.httpRepairTimer = -1;
     if (!preserveNextChapter) this.clearNextChapterSpeech();
     this.nextSystemId = '';
     this.nextSystemIndex = -1;
@@ -1764,7 +1770,14 @@ export class TextToSpeechService {
           this.httpPrefetchTimer = -1;
         }
         this.prefetchHttp(config, this.generation, this.state.playing && !this.state.loading, true);
-      }).catch((): void => { /* 到该段时由播放路径处理已重试的失败。 */ });
+      }).catch((): void => {
+        // 预取片段在重试后仍失败：移除失效任务并稍后重新合成；当前正在等待的段交给播放路径报错。
+        if (index <= this.segmentIndex || this.httpTasks.get(index) !== task || this.segments[index] !== segment ||
+          this.playbackPaused || !PlaybackCoordinator.speechActive) return;
+        this.httpTasks.delete(index);
+        this.httpTaskVoices.delete(index);
+        this.scheduleHttpPrefetchRepair();
+      });
     }
     if (playing) this.prefetchNextChapterSpeech();
     this.queueHttpSpeech();
@@ -1982,6 +1995,17 @@ export class TextToSpeechService {
         this.speakNext(this.generation);
       } catch (error) {
         if (this.validRequest(id)) {
+          if (error instanceof Error && error.message === 'TTS cancelled') {
+            // 回前台重建主动换掉在途任务：重新准备当前段，不按播放失败暂停。
+            DiagnosticLogService.info('tts.http.rebuild',
+              `chapter=${this.state.chapterIndex}; segment=${index}; offset=${this.state.charOffset}; ` +
+              `foreground=${this.foreground}; bg=${BackgroundTaskService.isRunning()}`);
+            this.clearWatchdog();
+            this.requestId = '';
+            this.speakNext(this.generation);
+            return;
+          }
+          if (error instanceof SpeechOutputStalledError && this.tryRecoverOutputStall(config, index, error.message)) return;
           DiagnosticLogService.failure('tts.http.failed', error,
             `provider=${config.provider || 'http'}; kind=${error instanceof HttpTtsFailure ? error.kind : 'playback'}; ` +
             `chapter=${this.state.chapterIndex}; segment=${index}; offset=${this.state.playbackOffset}; ` +
@@ -2024,10 +2048,72 @@ export class TextToSpeechService {
   }
 
   setForeground(foreground: boolean): void {
+    const resumed = foreground && !this.foreground;
     this.foreground = foreground;
     if (!foreground) this.savePosition(true);
     this.scheduleSleepTimer();
+    if (resumed) this.rebuildPendingHttpSynthesis();
     if (foreground) this.notify();
+  }
+
+  /** 回到前台后旧连接可能已被系统网络回收：换掉未完成的预取任务，用新连接重新合成。 */
+  private rebuildPendingHttpSynthesis(): void {
+    if (!PlaybackCoordinator.speechActive || this.playbackPaused || this.book === null ||
+      (!this.state.playing && !this.state.loading)) return;
+    let cancelled = 0;
+    let cancelledCurrent = false;
+    this.httpTasks.forEach((task: HttpTtsPlayer, index: number): void => {
+      if (task.complete || task.consumed) return;
+      if (index === this.segmentIndex) cancelledCurrent = true;
+      task.cancel();
+      cancelled++;
+    });
+    if (cancelled > 0) {
+      this.httpTasks.forEach((task: HttpTtsPlayer, index: number): void => {
+        if (!task.complete && !task.consumed) { this.httpTasks.delete(index); this.httpTaskVoices.delete(index); }
+      });
+    }
+    let nextCancelled = 0;
+    const slot = this.nextChapterSpeech;
+    if (slot !== null) {
+      slot.tasks.forEach((task: HttpTtsPlayer): void => { if (!task.complete && !task.consumed) nextCancelled++; });
+      if (nextCancelled > 0) this.clearNextChapterSpeech();
+    }
+    if (cancelled === 0 && nextCancelled === 0) return;
+    DiagnosticLogService.info('tts.http.rebuild',
+      `chapter=${this.state.chapterIndex}; segment=${this.segmentIndex}; tasks=${cancelled}; nextChapter=${nextCancelled}; ` +
+      `offset=${this.state.charOffset}; foreground=${this.foreground}; bg=${BackgroundTaskService.isRunning()}`);
+    // 当前等待中的段被换掉后由 speakHttp 的取消分支重新准备；其余预取在这里补齐。
+    if (!cancelledCurrent) this.prefetchHttp(null, this.generation, this.state.playing && !this.state.loading, true);
+    else this.prefetchHttp(null, this.generation, false, true);
+  }
+
+  /** 预取失败后移除失效任务并稍后补新任务，避免播到该段才发现没有音频。 */
+  private scheduleHttpPrefetchRepair(): void {
+    if (this.httpRepairTimer !== -1) return;
+    const ticket = this.generation;
+    this.httpRepairTimer = setTimeout((): void => {
+      this.httpRepairTimer = -1;
+      if (!this.valid(ticket) || this.playbackPaused || !PlaybackCoordinator.speechActive ||
+        (!this.state.playing && !this.state.loading)) return;
+      this.prefetchHttp(null, ticket, this.state.playing && !this.state.loading, true);
+    }, 1000);
+  }
+
+  private tryRecoverOutputStall(config: CustomTtsConfig, index: number, message: string): boolean {
+    const now = systemDateTime.getUptime(systemDateTime.TimeType.STARTUP);
+    if (now - this.stallRecoveryAt > 60000) this.stallRecoveryCount = 0;
+    DiagnosticLogService.info('tts.output.stalled',
+      `provider=${config.provider || 'http'}; chapter=${this.state.chapterIndex}; segment=${index}; ` +
+      `offset=${this.state.playbackOffset}; attempt=${this.stallRecoveryCount + 1}; foreground=${this.foreground}; ` +
+      `bg=${BackgroundTaskService.isRunning()}; error=${message}`);
+    if (this.stallRecoveryCount >= 2) return false;
+    this.stallRecoveryCount++;
+    this.stallRecoveryAt = now;
+    // 渲染器不再推进：清理当前输出与失效预取，再从当前字符位置恢复朗读。
+    this.pause(false, false, 'output-stalled');
+    this.resume(false).catch((recoverError: Error): void => { this.report(recoverError); });
+    return true;
   }
 
   private highlightParagraph(): void {
