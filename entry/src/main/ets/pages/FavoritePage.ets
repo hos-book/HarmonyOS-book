@@ -74,7 +74,6 @@ import { PlayerDragState, PlayerDragTransition } from '../utils/PlayerDragTransi
 import { WindowUtils } from '../utils/WindowUtils';
 import { BookDataSource } from '../utils/BookDataSource';
 import { ShelfReaderOpenState, ShelfReaderRouteParams } from '../utils/ShelfReaderTransition';
-import { ShelfBatchActions, SHELF_BATCH_ACTIONS_HEIGHT } from '../components/ShelfBatchActions';
 import { PhysicalBookCover, PHYSICAL_BOOK_COVER_RADIUS } from '../components/PhysicalBookCover';
 import { HomeRecommendationDataSource } from '../utils/HomeRecommendationDataSource';
 import { ShelfUpdateService, ShelfUpdateReport, BookUpdateInfo } from '../service/ShelfUpdateService';
@@ -713,20 +712,25 @@ export struct FavoritePage {
           .id('shelf-hidden-title')
           .gesture(LongPressGesture({ repeat: false, duration: 800 }).onAction((): void => { this.unlockHiddenShelf(); }))
       }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      if (this.canAddCollectionBooks()) {
+      if (this.isManaging) {
+        this.buildShelfBatchInline()
+      }
+      if (!this.isManaging && this.canAddCollectionBooks()) {
         ImmersiveCircleButton({ icon: $r('sys.symbol.plus'), label: $r('app.string.collection_add_books'),
           themeButtonRole: ThemeButtonRole.ShelfAdd,
           diameter: 30, iconSize: 16, useMaterial: false,
           onPress: (): void => this.openCollectionPicker() })
-          .enabled(!this.isManaging && !this.removingBook && !this.loading)
+          .enabled(!this.removingBook && !this.loading)
           .id('shelf-collection-add-books')
       }
-      ImmersiveCircleButton({ icon: this.collectionExpanded ? $r('sys.symbol.arrow_down_right_and_arrow_up_left') :
-        $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
-        label: this.collectionExpanded ? $r('app.string.collection_collapse') : $r('app.string.collection_expand'),
-        themeButtonRole: this.collectionExpanded ? ThemeButtonRole.ShelfCollapse : ThemeButtonRole.ShelfExpand,
-        diameter: 30, iconSize: 16, useMaterial: false,
-        onPress: (): void => this.onCollectionExpand() }).id('shelf-collection-expand')
+      if (!this.isManaging) {
+        ImmersiveCircleButton({ icon: this.collectionExpanded ? $r('sys.symbol.arrow_down_right_and_arrow_up_left') :
+          $r('sys.symbol.arrow_up_left_and_arrow_down_right'),
+          label: this.collectionExpanded ? $r('app.string.collection_collapse') : $r('app.string.collection_expand'),
+          themeButtonRole: this.collectionExpanded ? ThemeButtonRole.ShelfCollapse : ThemeButtonRole.ShelfExpand,
+          diameter: 30, iconSize: 16, useMaterial: false,
+          onPress: (): void => this.onCollectionExpand() }).id('shelf-collection-expand')
+      }
       ImmersiveCircleButton({ icon: $r('sys.symbol.xmark'), label: $r('app.string.common_close'),
         themeButtonRole: ThemeButtonRole.ShelfClose,
         diameter: 30, iconSize: 16, useMaterial: false,
@@ -938,9 +942,9 @@ export struct FavoritePage {
     }
   }
 
-  @Monitor('isManaging', 'visible', 'bottomTabInset', 'miniPlayerVisible', 'viewMode')
+  @Monitor('visible', 'bottomTabInset', 'miniPlayerVisible', 'viewMode')
   private onShelfBottomLayoutChanged(): void {
-    if (!this.alive || !this.visible || !(this.isManaging || (this.viewMode === 4 && this.miniPlayerVisible))) {
+    if (!this.alive || !this.visible || !(this.viewMode === 4 && this.miniPlayerVisible)) {
       this.stopShelfBottomLayoutObserver();
       this.shelfFloatingBottom = -1;
       return;
@@ -963,14 +967,12 @@ export struct FavoritePage {
   }
 
   private shelfContentEndOffset(): number {
-    if (this.collectionGroup !== undefined && !this.isManaging) return WindowUtils.getBottomSafeVp() + 24;
-    return this.isManaging
-      ? this.shelfFloatingBottomInset() + SHELF_BATCH_ACTIONS_HEIGHT + SHELF_FLOATING_GAP
-      : WindowUtils.getFloatingTabBottomVp();
+    if (this.collectionGroup !== undefined) return WindowUtils.getBottomSafeVp() + 24;
+    return WindowUtils.getFloatingTabBottomVp();
   }
 
   private updateShelfFloatingPosition(): void {
-    if (!this.alive || !this.visible || (!this.isManaging && this.viewMode !== 4)) return;
+    if (!this.alive || !this.visible || this.viewMode !== 4) return;
     let bottom = this.bottomTabInset + SHELF_FLOATING_GAP;
     if (this.miniPlayerVisible) {
       try {
@@ -3250,15 +3252,6 @@ export struct FavoritePage {
             if (id.length > 0 && this.alive) this.onBookTap(id);
           }
         })
-
-      if (this.isManaging) {
-        Stack({ alignContent: Alignment.Bottom }) {
-          this.buildBatchActions()
-        }
-        .width('100%')
-        .height('100%')
-        .hitTestBehavior(HitTestMode.Transparent)
-      }
     }
     .width('100%')
     .height('100%')
@@ -3407,21 +3400,39 @@ export struct FavoritePage {
     .hitTestBehavior(HitTestMode.None)
   }
 
-  @Builder
-  buildBatchActions() {
-    ShelfBatchActions({
-      selectedCount: this.selectedBookIds.size,
-      totalCount: this.filteredShelfBooks.length,
-      allSelected: this.allVisibleBooksSelected(),
-      busy: this.removingBook || this.savingHidden,
-      hiddenShelf: this.hiddenShelf,
-      onHide: (): void => { this.setBooksHidden(Array.from(this.selectedBookIds)); },
-      onSelectAll: (): void => this.toggleSelectAllBooks(),
-      onDelete: (): void => this.confirmBatchDelete(),
-      onGroup: (): void => { this.showBatchGroup = true; }
-    })
-      .width(`calc(100% - ${AppSpace.Md * 2}vp)`)
-      .margin({ bottom: this.shelfFloatingBottomInset() })
+  /** 批量管理操作直接放在标题栏右侧，不再使用底部悬浮操作条。 */
+  @LocalBuilder
+  buildShelfBatchInline() {
+    Row({ space: AppSpace.Sm }) {
+      Text(this.allVisibleBooksSelected() ? $r('app.string.shelf_deselect_all') : $r('app.string.shelf_select_all'))
+        .fontSize(AppFont.Body).fontColor(AppColor.Brand).maxLines(1)
+        .height(36).padding({ left: 2, right: 2 })
+        .enabled(!this.removingBook && !this.savingHidden && this.filteredShelfBooks.length > 0)
+        .opacity(this.removingBook || this.savingHidden || this.filteredShelfBooks.length === 0 ? 0.4 : 1)
+        .id('shelf-batch-select-all')
+        .onClick((): void => this.toggleSelectAllBooks())
+      Text($r('app.string.book_group_action'))
+        .fontSize(AppFont.Body).fontColor(AppColor.Brand).maxLines(1)
+        .height(36).padding({ left: 2, right: 2 })
+        .enabled(this.selectedBookIds.size > 0 && !this.removingBook && !this.savingHidden)
+        .opacity(this.selectedBookIds.size > 0 && !this.removingBook && !this.savingHidden ? 1 : 0.4)
+        .id('shelf-batch-group')
+        .onClick((): void => { this.showBatchGroup = true; })
+      Text(this.hiddenShelf ? $r('app.string.shelf_unhide_action') : $r('app.string.shelf_hide_action'))
+        .fontSize(AppFont.Body).fontColor(AppColor.Brand).maxLines(1)
+        .height(36).padding({ left: 2, right: 2 })
+        .enabled(this.selectedBookIds.size > 0 && !this.removingBook && !this.savingHidden)
+        .opacity(this.selectedBookIds.size > 0 && !this.removingBook && !this.savingHidden ? 1 : 0.4)
+        .id('shelf-batch-hide')
+        .onClick((): void => { this.setBooksHidden(Array.from(this.selectedBookIds)); })
+      Text($r('app.string.shelf_delete_count', this.selectedBookIds.size))
+        .fontSize(AppFont.Body).fontColor($r('sys.color.ohos_id_color_warning')).maxLines(1)
+        .height(36).padding({ left: 2, right: 2 })
+        .enabled(this.selectedBookIds.size > 0 && !this.removingBook && !this.savingHidden)
+        .opacity(this.selectedBookIds.size > 0 && !this.removingBook && !this.savingHidden ? 1 : 0.4)
+        .id('shelf-batch-delete')
+        .onClick((): void => this.confirmBatchDelete())
+    }.alignItems(VerticalAlign.Center).flexShrink(0)
   }
 
   @Builder
@@ -3506,32 +3517,36 @@ export struct FavoritePage {
           .accessibilityDescription($r('app.string.shelf_hidden_open_hint'))
           .fontSize(AppTitleBar.TabTitle).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        Row({ space: AppSpace.Sm }) {
-          Stack() {
-            if (!this.showShelfSearch) {
-              ImmersiveCircleButton({
-                diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
-                icon: $r('sys.symbol.magnifyingglass'), label: $r('app.string.shelf_search_expand'),
-                themeButtonRole: this.shelfKeyword.trim().length > 0 ?
-                  ThemeButtonRole.ShelfSearchActive : ThemeButtonRole.ShelfSearch,
-                iconColor: this.shelfKeyword.trim().length > 0 ? AppColor.Brand : AppTheme.IconPrimary,
-                onPress: (): void => this.toggleShelfSearch()
-              })
-                .geometryTransition(SHELF_SEARCH_GEOMETRY_ID).transition(TransitionEffect.OPACITY)
-                .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
-            } else {
-              ImmersiveCircleButton({
-                diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
-                icon: $r('sys.symbol.magnifyingglass'), label: $r('app.string.shelf_search_collapse'),
-                themeButtonRole: ThemeButtonRole.ShelfSearchActive, iconColor: AppColor.Brand,
-                onPress: (): void => this.toggleShelfSearch()
-              })
-                .transition(TransitionEffect.OPACITY)
-                .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
-            }
-          }.id('shelf-search-toggle').width(36).height(36).clip(false)
-          this.buildShelfToolsButton()
-        }.alignItems(VerticalAlign.Center).translate({ y: -2 }).flexShrink(0)
+        if (this.isManaging) {
+          this.buildShelfBatchInline()
+        } else {
+          Row({ space: AppSpace.Sm }) {
+            Stack() {
+              if (!this.showShelfSearch) {
+                ImmersiveCircleButton({
+                  diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+                  icon: $r('sys.symbol.magnifyingglass'), label: $r('app.string.shelf_search_expand'),
+                  themeButtonRole: this.shelfKeyword.trim().length > 0 ?
+                    ThemeButtonRole.ShelfSearchActive : ThemeButtonRole.ShelfSearch,
+                  iconColor: this.shelfKeyword.trim().length > 0 ? AppColor.Brand : AppTheme.IconPrimary,
+                  onPress: (): void => this.toggleShelfSearch()
+                })
+                  .geometryTransition(SHELF_SEARCH_GEOMETRY_ID).transition(TransitionEffect.OPACITY)
+                  .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
+              } else {
+                ImmersiveCircleButton({
+                  diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+                  icon: $r('sys.symbol.magnifyingglass'), label: $r('app.string.shelf_search_collapse'),
+                  themeButtonRole: ThemeButtonRole.ShelfSearchActive, iconColor: AppColor.Brand,
+                  onPress: (): void => this.toggleShelfSearch()
+                })
+                  .transition(TransitionEffect.OPACITY)
+                  .enabled(!this.isManaging && !this.removingBook && !this.showBatchDelete && !this.shelfSearchAnimating)
+              }
+            }.id('shelf-search-toggle').width(36).height(36).clip(false)
+            this.buildShelfToolsButton()
+          }.alignItems(VerticalAlign.Center).translate({ y: -2 }).flexShrink(0)
+        }
       }.width('100%').height(MINI_TITLE_BAR_HEIGHT)
         .alignItems(VerticalAlign.Center)
         .padding({ left: AppSpace.Md, right: AppSpace.Md }).clip(false)

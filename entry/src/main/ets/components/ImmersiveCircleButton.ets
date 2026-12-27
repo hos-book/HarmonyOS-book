@@ -1,7 +1,7 @@
 import { HdsTabs } from '@kit.UIDesignKit';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { HdsCompat } from '../utils/HdsCompat';
-import { AppColor, AppTheme, ShelfFilterSurface } from '../theme/Theme';
+import { AppColor, AppTheme, ShelfFilterSurface, AppFloatShadow } from '../theme/Theme';
 import { ThemeButtonRole } from '../model/AppThemeVisual';
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from './ThemeIconComponent';
@@ -41,6 +41,8 @@ export struct ImmersiveCircleButton {
   /** 密集工具栏使用原生薄磨砂按钮，避免每个入口创建 HdsTabs 智感材质宿主。 */
   @Param useMaterial: boolean = true;
   @Param useShelfFilterStyle: boolean = false;
+  /** 阅读、漫画、播放页顶部按钮保持无投影。 */
+  @Param floatShadow: boolean = true;
   /** 图标色；已选态（如已加入书架）传品牌色。 */
   @Param iconColor: ResourceColor | undefined = undefined;
   @Param longPressEnabled: boolean = false;
@@ -170,5 +172,6 @@ export struct ImmersiveCircleButton {
       .attributeModifier(this.useShelfFilterStyle && this.useMaterial && this.buttonImage() === undefined ?
         new ShelfFilterSurface(this.diameter / 2) :
         new ImmersiveCircleClip(this.diameter / 2, this.useMaterial, this.buttonImage() !== undefined))
+      .shadow(this.floatShadow && this.buttonImage() === undefined ? AppFloatShadow.Button : AppFloatShadow.None)
   }
 }

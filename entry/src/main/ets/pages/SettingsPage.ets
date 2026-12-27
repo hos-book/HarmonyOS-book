@@ -13,12 +13,13 @@ import { MembershipState } from '../model/MembershipState';
 import { VipFeatureBadge } from '../components/VipFeatureBadge';
 import { MembershipService } from '../service/MembershipService';
 import { ImmersiveActionButton } from '../components/ImmersiveActionButton';
+import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { ImmersiveOptionTabs } from '../components/ImmersiveOptionTabs';
 import { ConfigurationConstant } from '@kit.AbilityKit';
 import { common } from '@kit.AbilityKit';
 import { Binding, UIUtils } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { AppTheme, AppRadius, AppSpace, AppFont, AppColor } from '../theme/Theme';
+import { AppTheme, AppRadius, AppSpace, AppFont, AppColor, AppTitleBar } from '../theme/Theme';
 import { AudioPlaybackMode, PreferenceService } from '../service/PreferenceService';
 import { AudioService } from '../service/AudioService';
 import { AudioFocusService } from '../service/AudioFocusService';
@@ -675,17 +676,20 @@ export struct SettingsPage {
 
   @Builder
   buildHeader() {
-    Row() {
-      SymbolGlyph($r('sys.symbol.chevron_left'))
-        .fontSize(24)
-        .fontColor([AppTheme.TextPrimary])
-        .onClick(() => this.navStack.pop())
-        .visibility(this.profileRoot ? Visibility.None : Visibility.Visible)
+    Row({ space: AppSpace.Xs }) {
+      if (!this.profileRoot) {
+        ImmersiveCircleButton({
+          icon: $r('sys.symbol.chevron_left'),
+          label: $r('app.string.common_back'),
+          diameter: AppTitleBar.ButtonSize,
+          iconSize: AppTitleBar.IconSize,
+          onPress: (): void => { this.navStack.pop(); }
+        })
+      }
       Text($r('app.string.reader_settings'))
         .fontSize(AppFont.TitleL)
         .fontColor(AppTheme.TextPrimary)
         .fontWeight(FontWeight.Bold)
-        .margin({ left: this.profileRoot ? 0 : AppSpace.Sm })
     }
     .width('100%')
     .constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({

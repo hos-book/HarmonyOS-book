@@ -952,12 +952,12 @@ export struct ReaderPage {
   @Builder
   private buildSourceActions(): void {
     Row({ space: 8 }) {
-      ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'),
+      ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), floatShadow: false,
         label: $r('app.string.comic_back'), onPress: (): void => { this.saveProgress(); this.navStack.pop(); } })
       ReaderBookTitle({ title: this.book?.title ?? '' }).layoutWeight(1)
       if (this.book !== null && !this.book.id.startsWith('import_')) {
         ImmersiveCircleButton({
-          icon: $r('sys.symbol.arrow_left_arrow_right'), iconSize: 24,
+          icon: $r('sys.symbol.arrow_left_arrow_right'), iconSize: 24, floatShadow: false,
           label: $r('app.string.source_switch_title'),
           onPress: (): void => { this.showSourceSwitch = true; }
         })
@@ -969,12 +969,12 @@ export struct ReaderPage {
           })
       }
       ImmersiveCircleButton({
-        icon: $r('sys.symbol.info_circle'), iconSize: 24,
+        icon: $r('sys.symbol.info_circle'), iconSize: 24, floatShadow: false,
         label: $r('app.string.reader_details'),
         onPress: (): void => { this.openBookDetail(); }
       })
       ImmersiveCircleButton({
-        icon: $r('sys.symbol.square_grid_2x2'), iconSize: 24,
+        icon: $r('sys.symbol.square_grid_2x2'), iconSize: 24, floatShadow: false,
         label: $r('app.string.reader_more'),
         onPress: (): void => { this.showReaderMenu = !this.showReaderMenu; }
       })
@@ -4344,14 +4344,9 @@ export struct ReaderPage {
             this.farFromCurrentChapter = false;
             if (!this.chapterSegmented && this.chapterQuery.length === 0) this.scrollChapterListToCurrent();
           })
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.xmark')).fontSize(18).fontColor([$r('sys.color.font_secondary')])
-        }.width(36).height(36).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.common_close')).id('reader-chapters-close')
-          .onClick((): void => this.closeChapterSheet())
       }
       .width('100%')
-      .padding({ left: 16, right: 8, top: 4 })
+      .padding({ left: 16, right: 16, top: 4 })
 
       if (this.fullTextSearch && this.showChapterSheet) {
         ReaderFullTextSearchPanel({ book: this.book, session: this.searchSession, editQuery: this.editSearchQuery,

@@ -18,12 +18,14 @@ import { PluginCaptions } from '../components/PluginCaptions';
 import { MediaVersion } from '../model/PluginMedia';
 import { MembershipState } from '../model/MembershipState';
 import { MembershipService } from '../service/MembershipService';
-import { DesktopLyricButton } from '../components/DesktopLyricButton';
+import { DesktopLyricState } from '../model/DesktopLyric';
+import { AVSessionService } from '../service/AVSessionService';
+import { PipSubtitleSettings } from '../components/PipSubtitleSettings';
 import { image } from '@kit.ImageKit';
 import { BookSourceSwitchSheet } from '../components/BookSourceSwitchSheet';
 import { BookSourcePromptService } from '../service/BookSourcePromptService';
 import { common } from '@kit.AbilityKit';
-import { AppStorageV2, curves, FrameCallback } from '@kit.ArkUI';
+import { AppStorageV2, curves, FrameCallback, SymbolGlyphModifier } from '@kit.ArkUI';
 import { LibrarySyncActivity } from '../service/sync/LibrarySyncModel';
 import { effectKit, text as graphicsText } from '@kit.ArkGraphics2D';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -296,6 +298,9 @@ export struct PlayerPage {
   @Local speechTextVisible: boolean = true;
   @Local membership: MembershipState = MembershipState.current;
   @Local savingSubtitleMode: boolean = false;
+  @Local showPlayerMenu: boolean = false;
+  @Local showPipSettings: boolean = false;
+  @Local desktopLyric: DesktopLyricState = AVSessionService.getInstance().desktopLyric;
 
   /** 取消 pending 的延迟加载 timer,返回前调用避免阻塞返回响应 */
   private cancelPendingClearTimers(): void {
@@ -1868,6 +1873,8 @@ export struct PlayerPage {
           this.buildSpeedSheet()
         }
       }
+      Column().width(0).height(0).hitTestBehavior(HitTestMode.None)
+        .bindSheet($$this.showPipSettings, this.buildPipSettings(), this.pipSheetOptions())
     }
     .width('100%')
     .height('100%')
@@ -2163,15 +2170,6 @@ export struct PlayerPage {
         this.navStack.pop();
       })
       Blank()
-      if (!this.isLiveBook()) {
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.info_circle')).fontSize(22).fontColor(['#FFFFFF'])
-        }.width(40).height(40)
-          .backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.reader_details'))
-          .margin({ right: AppSpace.Xxs })
-          .onClick((): void => { this.openBookDetail(); }).id('player-book-detail')
-      }
       if (PlatformCompat.supports(21)) {
         Column({ space: 2 }) {
           SymbolGlyph($r('sys.symbol.speaker_wave_2_fill')).fontSize(24)
@@ -2199,14 +2197,6 @@ export struct PlayerPage {
           .margin({ right: AppSpace.Xxs })
           .onClick((): void => { this.closeSpeechToReader(true); })
       }
-      Button({ type: ButtonType.Circle }) {
-        SymbolGlyph($r('sys.symbol.arrow_clockwise')).fontSize(22).fontColor(['#FFFFFF'])
-      }
-        .width(40).height(40).backgroundColor(Color.Transparent)
-        .accessibilityText($r('app.string.content_reload'))
-        .onClick((): void => { this.reloadCurrentChapter(); })
-        .margin({ right: AppSpace.Xxs })
-        .enabled(!this.reloadingChapter && !this.playbackLoading() && this.book !== null)
       if (this.isSpeechBook() || (this.sourceVoiceAvailable && !this.isLiveBook())) {
         Button({ type: ButtonType.Circle }) {
           PlaybackWaveIcon({ playing: this.playbackPlaying() && !this.playbackLoading() })
@@ -2234,12 +2224,95 @@ export struct PlayerPage {
             blurStyle: AppMaterial.ReaderSheetBlur, systemMaterial: AppMaterial.ReaderSheetThick
           })
       }
-      if (!this.isLiveBook()) {
-        DesktopLyricButton({ available: this.book !== null && !this.playbackLoading(), compact: true, color: '#FFFFFF' })
+      Button({ type: ButtonType.Circle }) {
+        SymbolGlyph($r('sys.symbol.square_grid_2x2')).fontSize(24).fontColor(['#FFFFFF'])
       }
+        .width(40).height(40).backgroundColor(Color.Transparent)
+        .accessibilityText($r('app.string.reader_more'))
+        .id('player-more-menu')
+        .onClick((): void => { this.showPlayerMenu = !this.showPlayerMenu; })
+        .bindMenu(this.showPlayerMenu, this.buildPlayerMenu(), this.playerMenuOptions())
     }
     .width('100%')
     .height(48)
+  }
+
+  private playerMenuOptions(): MenuOptions {
+    const options: MenuOptions = {
+      placement: Placement.BottomRight,
+      backgroundColor: AppMaterial.SheetBackground,
+      onDisappear: (): void => { this.showPlayerMenu = false; }
+    };
+    if (PlatformCompat.immersiveMaterial) options.systemMaterial = AppMaterial.Sheet;
+    else options.backgroundBlurStyle = AppMaterial.SheetBlur;
+    return options;
+  }
+
+  private desktopLyricAvailable(): boolean {
+    return this.book !== null && !this.playbackLoading();
+  }
+
+  private async changeDesktopLyricVisibility(): Promise<void> {
+    const visible = !this.desktopLyric.visible;
+    if (visible && !await MembershipService.instance.hasCurrentEntitlement()) {
+      if (!this.isLeaving) this.showToast($r('app.string.desktop_lyric_vip_required'));
+      return;
+    }
+    const success = await AVSessionService.getInstance().setDesktopLyricVisible(visible);
+    if (!success && !this.isLeaving) this.showToast($r('app.string.desktop_lyric_failed'));
+  }
+
+  private async changeDesktopLyricLock(): Promise<void> {
+    const success = await AVSessionService.getInstance().setDesktopLyricLocked(!this.desktopLyric.locked);
+    if (!success && !this.isLeaving) this.showToast($r('app.string.desktop_lyric_failed'));
+  }
+
+  @Builder
+  private buildPlayerMenu(): void {
+    Menu() {
+      MenuItem({ content: $r('app.string.content_reload'),
+        symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.arrow_clockwise')) })
+        .enabled(!this.reloadingChapter && !this.playbackLoading() && this.book !== null)
+        .onClick((): void => { this.showPlayerMenu = false; this.reloadCurrentChapter(); }).id('player-menu-reload')
+      if (!this.isLiveBook()) {
+        MenuItem({ content: $r('app.string.reader_details'),
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.info_circle')) })
+          .onClick((): void => { this.showPlayerMenu = false; this.openBookDetail(); }).id('player-menu-detail')
+        MenuItem({ content: !this.desktopLyric.supported && this.desktopLyric.checked ?
+            $r('app.string.desktop_lyric_unsupported') :
+            this.desktopLyric.visible ? $r('app.string.desktop_lyric_hide') : $r('app.string.desktop_lyric_show'),
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.rectangle_on_rectangle')) })
+          .enabled(this.desktopLyric.supported && !this.desktopLyric.busy &&
+            (this.desktopLyricAvailable() || this.desktopLyric.visible))
+          .onClick((): void => { this.showPlayerMenu = false; this.changeDesktopLyricVisibility(); })
+          .id('player-menu-desktop-lyric')
+        MenuItem({ content: this.desktopLyric.locked ? $r('app.string.desktop_lyric_unlock') :
+            $r('app.string.desktop_lyric_lock'),
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.lock')) })
+          .enabled(this.desktopLyric.visible && !this.desktopLyric.busy)
+          .onClick((): void => { this.showPlayerMenu = false; this.changeDesktopLyricLock(); })
+          .id('player-menu-desktop-lyric-lock')
+        MenuItem({ content: $r('app.string.pip_subtitle_title'),
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.rectangle_on_rectangle')) })
+          .onClick((): void => { this.showPlayerMenu = false; this.showPipSettings = true; })
+          .id('player-menu-pip-subtitles')
+      }
+    }
+  }
+
+  private pipSheetOptions(): SheetOptions {
+    const options: SheetOptions = {
+      height: '92%', detents: ['92%', SheetSize.LARGE], dragBar: true, showClose: true,
+      backgroundColor: AppMaterial.SheetBackground, blurStyle: AppMaterial.ReaderSheetBlur
+    };
+    if (PlatformCompat.immersiveMaterial) options.systemMaterial = AppMaterial.ReaderSheetThick;
+    return options;
+  }
+
+  @Builder
+  private buildPipSettings(): void {
+    PipSubtitleSettings({ available: this.desktopLyricAvailable(),
+      onOpened: (): void => { this.showPipSettings = false; } })
   }
 
   private speechHeaderSubtitle(): ResourceStr {
@@ -2841,10 +2914,9 @@ export struct PlayerPage {
             this.chapterGridVisible = !this.chapterGridVisible;
             if (!this.chapterGridVisible) this.applyChapterFilter(this.chapterSearchKeyword);
           })
-        this.buildPlayerPanelCloseButton()
       }
       .width('100%')
-      .padding({ left: 12, right: 8, top: 4 })
+      .padding({ left: 12, right: 12, top: 4 })
 
       ChapterSheetActions({
         descending: this.chapterDescending,

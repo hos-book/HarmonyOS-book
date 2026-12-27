@@ -2,6 +2,7 @@ import { display, FrameCallback, UIContext } from '@kit.ArkUI';
 import { taskpool } from '@kit.ArkTS';
 import { hidebug } from '@kit.PerformanceAnalysisKit';
 import { ComicImageLoader } from './ComicImageLoader';
+import { ComicBitmapQueue } from './ComicBitmapQueue';
 import { comicPssKiB } from './ComicImageWorker';
 import { DiagnosticLogService } from './DiagnosticLogService';
 
@@ -10,6 +11,13 @@ export class ComicScrollDiagnostics extends FrameCallback {
   static pendingImages: number = 0;
   static created: number = 0;
   static removed: number = 0;
+  static liveBitmaps: number = 0;
+  static liveBitmapKiB: number = 0;
+
+  static trackBitmap(kib: number, delta: number): void {
+    ComicScrollDiagnostics.liveBitmaps = Math.max(0, ComicScrollDiagnostics.liveBitmaps + delta);
+    ComicScrollDiagnostics.liveBitmapKiB = Math.max(0, ComicScrollDiagnostics.liveBitmapKiB + delta * kib);
+  }
   private static memoryAt: number = 0;
   private ui: UIContext;
   private context: () => string;
@@ -55,7 +63,9 @@ export class ComicScrollDiagnostics extends FrameCallback {
   }
 
   private details(): string {
-    return `${this.context()} pendingImages=${ComicScrollDiagnostics.pendingImages} ${ComicImageLoader.workload()}`;
+    return `${this.context()} pendingImages=${ComicScrollDiagnostics.pendingImages} ` +
+      `liveBitmaps=${ComicScrollDiagnostics.liveBitmaps}/${Math.round(ComicScrollDiagnostics.liveBitmapKiB / 1024)}MiB ` +
+      `bitmapQueue=${ComicBitmapQueue.active()}a/${ComicBitmapQueue.pending()}q ${ComicImageLoader.workload()}`;
   }
 
   private flush(): void {
@@ -81,7 +91,12 @@ export class ComicScrollDiagnostics extends FrameCallback {
     try {
       const pss = await taskpool.execute(comicPssKiB);
       const gpu = await hidebug.getGraphicsMemory();
-      DiagnosticLogService.info('comic.memory', `pssKiB=${pss} gpuKiB=${gpu} ${DiagnosticLogService.environment()}`);
+      let nativeKiB = 0;
+      try { nativeKiB = Math.round(Number(hidebug.getNativeHeapAllocatedSize()) / 1024); } catch (_error) { nativeKiB = 0; }
+      DiagnosticLogService.info('comic.memory', `pssKiB=${pss} gpuKiB=${gpu} nativeKiB=${nativeKiB} ` +
+        `liveBitmaps=${ComicScrollDiagnostics.liveBitmaps}/${Math.round(ComicScrollDiagnostics.liveBitmapKiB / 1024)}MiB ` +
+        `bitmapQueue=${ComicBitmapQueue.active()}a/${ComicBitmapQueue.pending()}q ` +
+        `${DiagnosticLogService.environment()}`);
     } catch (_error) {
       DiagnosticLogService.info('comic.memory', DiagnosticLogService.environment());
     }

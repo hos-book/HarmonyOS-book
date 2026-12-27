@@ -216,7 +216,17 @@ struct Index {
     this.activeStack().pushPathByName('ruleSourceLogin', route);
   };
 
+  private applyImageMemoryLimits(): void {
+    if (!PlatformCompat.supports(23)) return;
+    try {
+      const ui = this.getUIContext();
+      ui.setImageCacheCount(4);
+      ui.setImageRawDataCacheSize(8 * 1024 * 1024);
+    } catch (_error) { /* ignore */ }
+  }
+
   aboutToAppear(): void {
+    this.applyImageMemoryLimits();
     WindowUtils.addReaderColorListener(this.detailStatusBarColorListener);
     AppStorage.setOrCreate<boolean>('gelStartupSplashShown', true);
     this.companionEnabled = GeneralSettings.current.jianjianCompanionEnabled;
@@ -281,6 +291,7 @@ struct Index {
   }
 
   onPageShow(): void {
+    this.applyImageMemoryLimits();
     this.companionActive = true;
     this.startNightCare();
     const pending = AppStorage.get<WidgetRoute>(KEY_WIDGET_ROUTE);

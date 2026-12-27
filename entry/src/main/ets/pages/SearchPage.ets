@@ -1758,8 +1758,7 @@ export struct SearchPage {
   private searchOptionsMenuWidth(): number {
     const labels: Resource[] = [
       $r('app.string.search_selected_sources'), $r('app.string.search_simplified_traditional'),
-      $r('app.string.search_exact'), $r('app.string.search_by_author'), $r('app.string.search_text_only'),
-      $r('app.string.search_audio_only'), $r('app.string.search_comic_only')
+      $r('app.string.search_exact'), $r('app.string.search_by_author')
     ];
     const ui = this.getUIContext();
     const measure = ui.getMeasureUtils();
@@ -1795,27 +1794,6 @@ export struct SearchPage {
         label: $r('app.string.search_by_author'), selected: this.searchByAuthor,
         onToggle: (): void => {
           this.searchByAuthor = !this.searchByAuthor;
-          this.updateSearchOptions();
-        }
-      })
-      SearchOptionItem({
-        label: $r('app.string.search_text_only'), selected: this.searchTextOnly,
-        onToggle: (): void => {
-          this.searchTextOnly = !this.searchTextOnly;
-          this.updateSearchOptions();
-        }
-      })
-      SearchOptionItem({
-        label: $r('app.string.search_audio_only'), selected: this.searchAudioOnly,
-        onToggle: (): void => {
-          this.searchAudioOnly = !this.searchAudioOnly;
-          this.updateSearchOptions();
-        }
-      })
-      SearchOptionItem({
-        label: $r('app.string.search_comic_only'), selected: this.searchComicOnly,
-        onToggle: (): void => {
-          this.searchComicOnly = !this.searchComicOnly;
           this.updateSearchOptions();
         }
       })

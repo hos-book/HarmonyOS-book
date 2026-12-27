@@ -388,7 +388,7 @@ export struct ComicContinuousComponent {
       List({ scroller: this.scroller, space: 0, initialIndex: this.initialPageIndex }) {
         LazyForEach(this.source, (row: ComicScrollRow) => {
           ListItem() {
-            ComicPageImage({ page: row.page, pluginsActive: this.pluginsActive, pluginRevision: this.pluginRevision, pageWidth: this.pageWidth, superResolution: this.superResolution,
+            ComicPageImage({ page: row.page, managedBitmap: true, pluginsActive: this.pluginsActive, pluginRevision: this.pluginRevision, pageWidth: this.pageWidth, superResolution: this.superResolution,
               pageHeight: this.pageHeight, displayMode: this.displayMode, trimWhiteBorder: this.trimWhiteBorder, appearance: this.appearance,
               placeholderColor: this.placeholderColor,
               viewportTop: this.viewportTop, zoomOwner: this.zoomOwner,

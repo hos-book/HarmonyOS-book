@@ -1,4 +1,4 @@
-import { AppFont, AppMaterial, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
+import { AppFont, AppMaterial, AppFloatShadow, AppRadius, AppSpace, AppTheme } from '../theme/Theme';
 
 @ComponentV2
 export struct HomeSearchEntry {
@@ -26,6 +26,7 @@ export struct HomeSearchEntry {
     .borderRadius(AppRadius.Pill)
     .backgroundColor(Color.Transparent)
     .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveClean))
+    .shadow(AppFloatShadow.Pill)
     .onClick(() => this.onSearchTap())
   }
 }

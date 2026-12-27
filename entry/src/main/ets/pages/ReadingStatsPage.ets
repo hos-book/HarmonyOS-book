@@ -1075,16 +1075,20 @@ export struct ReadingStatsPage {
           diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
           onPress: (): void => { if (!this.handleBack()) this.navStack.pop(); } })
       }
-      Text(this.pageTitle()).fontSize(AppTitleBar.TabTitle).fontWeight(FontWeight.Bold)
-        .fontColor(AppTheme.TextPrimary).maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        .accessibilityDescription(this.onlyUnfavorited ? $r('app.string.record_favorited_back') :
-          $r('app.string.record_unfavorited_title'))
-        .onClick((): void => {
-          this.contentFilterVisible = false;
-          if (this.onlyUnfavorited) this.navStack.pop();
-          else this.navStack.pushPathByName('unfavoriteHistory', null, false);
-        })
+      if (this.selectMode) {
+        Blank()
+      } else {
+        Text(this.pageTitle()).fontSize(AppTitleBar.TabTitle).fontWeight(FontWeight.Bold)
+          .fontColor(AppTheme.TextPrimary).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          .accessibilityDescription(this.onlyUnfavorited ? $r('app.string.record_favorited_back') :
+            $r('app.string.record_unfavorited_title'))
+          .onClick((): void => {
+            this.contentFilterVisible = false;
+            if (this.onlyUnfavorited) this.navStack.pop();
+            else this.navStack.pushPathByName('unfavoriteHistory', null, false);
+          })
+      }
       // 标题操作统一使用沉浸光感材质。
       Row({ space: 4 }) {
         if (this.illustratedRecord) {
@@ -1097,6 +1101,9 @@ export struct ReadingStatsPage {
               this.chartExpanded = !this.chartExpanded;
               if (this.chartExpanded) this.scroller.scrollEdge(Edge.Top);
             } })
+        }
+        if (this.selectMode) {
+          this.buildEditActions()
         }
         ImmersiveCircleButton({ icon: $r('sys.symbol.funnel'), themeIconRole: ThemeIconRole.Filter,
           themeButtonRole: this.contentFilter > 0 ? ThemeButtonRole.RecordFilterActive : ThemeButtonRole.RecordFilter,
@@ -1160,6 +1167,7 @@ export struct ReadingStatsPage {
             }
             ListItem() { this.buildHistoryHeader() }.margin({ bottom: 2 })
               .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
+              .clip(false)
             if (this.loading) {
               ListItem() { this.buildLoadingState() }
                 .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
@@ -1167,14 +1175,6 @@ export struct ReadingStatsPage {
               ListItem() { this.buildEmptyState() }
                 .padding({ left: this.recordBodyInset, right: this.recordBodyInset })
             } else {
-              if (this.selectMode) {
-                ListItem() {
-                  Row() {
-                    Blank()
-                    this.buildEditActions()
-                  }.width('100%')
-                }.padding({ left: this.recordBodyInset, right: this.recordBodyInset })
-              }
               LazyForEach(this.recordDataSource, (item: ListenRecordView) => {
                 ListItem() {
                   Column() {
@@ -1197,7 +1197,7 @@ export struct ReadingStatsPage {
           }
           .width('100%')
           .height('100%')
-          .cachedCount(5)
+          .cachedCount(2)
           .enableScrollInteraction(!this.deletingRecords)
           .onScrollStart((): void => {
             this.listScrolling = true;

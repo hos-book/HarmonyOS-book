@@ -1378,10 +1378,12 @@ export struct ComicReaderPage {
       if (this.chrome) {
         Row({ space: 8 }) {
           ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), label: $r('app.string.comic_back'),
+            floatShadow: false,
             onPress: (): void => { this.savePosition(); this.navStack.pop(); } })
           ReaderBookTitle({ title: this.book?.title ?? '' }).layoutWeight(1)
           Stack({ alignContent: Alignment.Bottom }) {
             ImmersiveCircleButton({ icon: $r('sys.symbol.translate'), label: $r('app.string.comic_ai_translate'),
+              floatShadow: false,
               iconColor: this.translation && this.membership.hasAccess ? AppColor.Brand : $r('sys.color.font_primary'),
               onPress: (): void => { this.showTranslationMenu = !this.showTranslationMenu; } }).id('comic-translation-toggle')
               .bindMenu(this.showTranslationMenu, this.translationMenu(), this.translationMenuOptions())
@@ -1392,10 +1394,12 @@ export struct ComicReaderPage {
             }
           }
           ImmersiveCircleButton({ icon: $r('sys.symbol.paintpalette'), label: $r('app.string.comic_ai_color'),
+            floatShadow: false,
             iconColor: this.colorization && this.membership.hasAccess ? AppColor.Brand : $r('sys.color.font_primary'),
             onPress: (): void => { this.setColorization(!this.colorization); } })
             .id('comic-colorization-toggle').enabled(ComicColorizationService.supported())
           ImmersiveCircleButton({ icon: $r('sys.symbol.square_grid_2x2'), label: $r('app.string.reader_more'),
+            floatShadow: false,
             onPress: (): void => { this.showReaderMenu = !this.showReaderMenu; } })
             .id('comic-reader-functions')
             .bindMenu(this.showReaderMenu, this.readerMenu(), this.readerMenuOptions())
@@ -1912,14 +1916,9 @@ export struct ComicReaderPage {
             this.farFromCurrentChapter = false;
             if (!this.chapterSegmented && this.chapterQuery.length === 0) this.scrollChapterListToCurrent();
           })
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.xmark')).fontSize(18).fontColor([$r('sys.color.font_secondary')])
-        }.width(36).height(36).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.common_close')).id('comic-chapters-close')
-          .onClick((): void => this.closeChapterSheet())
       }
       .width('100%')
-      .padding({ left: 16, right: 8, top: 4 })
+      .padding({ left: 16, right: 16, top: 4 })
 
       ChapterSheetActions({
         descending: this.chapterDescending,
@@ -2311,11 +2310,6 @@ export struct ComicReaderPage {
         Text($r('app.string.reader_panel_settings')).fontSize(18).fontWeight(FontWeight.Bold)
           .fontColor($r('sys.color.font_primary')).layoutWeight(1)
         SettingsHintButton({ title: $r('app.string.comic_settings_gesture_title'), message: $r('app.string.comic_gesture_hint') })
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.xmark')).fontSize(18).fontColor([$r('sys.color.font_secondary')])
-        }.width(36).height(36).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.common_close')).id('comic-settings-close')
-          .onClick((): void => { this.showSettings = false; })
       }.width('100%').padding({ left: 18, right: 10, top: 8, bottom: 8 })
         .onAreaChange((_old, area) => { this.settingsPanelSize.titleHeight = Number(area.height); })
       ReaderSettingsColumns({ panelSize: this.settingsPanelSize, labels: this.settingsCategories, selected: this.settingsCategory,

@@ -972,18 +972,6 @@ export struct ReaderSettingsSheet {
             .backgroundColor(AppColor.GlassSheetControlTint)
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.97 })
             .onClick(() => this.onResetDefaults())
-          Stack({ alignContent: Alignment.Center }) {
-            SymbolGlyph($r('sys.symbol.xmark'))
-              .fontSize(18)
-              .fontColor([$r('sys.color.font_secondary')])
-          }
-          .width(36)
-          .height(36)
-          .borderRadius(18)
-          .margin({ left: AppSpace.Xs })
-          .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
-          .accessibilityText($r('app.string.common_close')).id('reader-settings-close')
-          .onClick(() => this.onClose())
         }
         .width('100%')
         .alignItems(VerticalAlign.Center)

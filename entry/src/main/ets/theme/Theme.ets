@@ -110,6 +110,22 @@ export class AppColor {
   static readonly GlassBgDark: string = '#33000000';
 }
 
+/** 顶部悬浮标签、胶囊与圆按钮共用的柔和投影，让玻璃表面从内容上方浮起。 */
+export class AppFloatShadow {
+  /** 胶囊形标签与统计胶囊。 */
+  static readonly Pill: ShadowOptions = {
+    radius: 12, color: AppColor.GlassShadow, offsetX: 0, offsetY: 4
+  };
+  /** 圆形图标按钮与小控件。 */
+  static readonly Button: ShadowOptions = {
+    radius: 10, color: AppColor.GlassShadow, offsetX: 0, offsetY: 3
+  };
+  /** 自定义主题图片按钮保持原图观感，不叠加投影。 */
+  static readonly None: ShadowOptions = {
+    radius: 0, color: Color.Transparent, offsetX: 0, offsetY: 0
+  };
+}
+
 /** 原生材质统一入口；每次外观变更清空缓存，避免重复创建或保留旧光感色。 */
 export class AppMaterial {
   private static cache: Map<string, uiMaterial.Material> = new Map<string, uiMaterial.Material>();

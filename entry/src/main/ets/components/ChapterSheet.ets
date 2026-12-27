@@ -213,12 +213,6 @@ export struct ChapterSheet {
           .backgroundColor(Color.Transparent)
           .onClick((): void => this.toggleLayout())
       }
-      if (!this.embedded) {
-        SymbolGlyph($r('sys.symbol.xmark'))
-          .fontSize(20)
-          .fontColor([$r('sys.color.font_secondary')])
-          .onClick((): void => this.onClose())
-      }
     }
     .width('100%')
     .padding({ left: AppSpace.Lg, right: AppSpace.Lg, top: this.embedded ? 0 : AppSpace.Md })

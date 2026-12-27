@@ -9,7 +9,7 @@ import { AVSessionService } from '../service/AVSessionService';
 import { HiCarService } from '../service/HiCarService';
 import lazy { TextToSpeechService } from '../service/text/TextToSpeechService';
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want, Configuration } from '@kit.AbilityKit';
-import { hilog } from '@kit.PerformanceAnalysisKit';
+import { hilog, hidebug } from '@kit.PerformanceAnalysisKit';
 import { window, AppStorageV2, UIUtils } from '@kit.ArkUI';
 import { rpc } from '@kit.IPCKit';
 import { BusinessError, emitter } from '@kit.BasicServicesKit';
@@ -151,7 +151,13 @@ export default class EntryAbility extends UIAbility {
   }
 
   onMemoryLevel(level: AbilityConstant.MemoryLevel): void {
-    const detail = `level=${level}; uptimeSec=${Math.max(0, Math.floor((Date.now() - this.createdAt) / 1000))}; ` +
+    let pssKiB: number = 0;
+    try {
+      pssKiB = Number(hidebug.getPss());
+    } catch (_error) {
+      pssKiB = 0;
+    }
+    const detail = `level=${level}; pssKiB=${pssKiB}; uptimeSec=${Math.max(0, Math.floor((Date.now() - this.createdAt) / 1000))}; ` +
       `foreground=${this.isInForeground}`;
     hilog.warn(DOMAIN, TAG, 'Memory pressure: %{public}s', detail);
     DiagnosticLogService.info('app.memory', detail);

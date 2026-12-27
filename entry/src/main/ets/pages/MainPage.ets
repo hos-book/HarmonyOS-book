@@ -248,11 +248,11 @@ export struct MainPage {
     this.syncVerticalBars();
   }
   @Local currentTab: number = 0;
+  // 切页动画开始时的目标页签；动画期间同时挂载来源与目标页，结束后回到只保留当前页。
+  @Local transientTab: number = -1;
   @Local homeShelfSliding: boolean = false;
   @Local shelfRecordsSliding: boolean = false;
   private tabSlideTimer: number = -1;
-  private tabPreloadTimer: number = -1;
-  private preloadedTabs: Set<number> = new Set();
 
   @Computed
   private get tabContentActive(): boolean { return this.contentActive; }
@@ -469,7 +469,6 @@ export struct MainPage {
 
   private cancelLayoutTimers(): void {
     this.endTabSlide();
-    this.cancelTabPreload();
     if (this.miniBarExpandTimer !== -1) clearTimeout(this.miniBarExpandTimer);
     this.miniBarExpandTimer = -1;
     if (this.viewportUpdateTimerId !== -1) {
@@ -544,7 +543,6 @@ export struct MainPage {
       this.tabController.setTabBarTranslate({ y: 0 });
       this.tabController.setTabBarOpacity(1);
     }
-    this.scheduleTabPreload();
   }
 
   private handleViewportSizeChange(newValue: SizeOptions): void {
@@ -706,7 +704,15 @@ export struct MainPage {
     this.currentTab = index;
     this.nativeTabIndex = MainTabPolicy.physical(index, this.generalSettings);
     this.pendingInitialTab = -1;
+    this.transientTab = -1;
     this.tabsReady = true;
+  }
+
+  /** 仅挂载当前页与切页过渡中的目标页，避免四个主页面在冷启动或闲置时常驻内存。 */
+  private isTabPageMounted(logicalIndex: number): boolean {
+    // API 23+ 由 HdsTabs.cachedMaxCount 懒加载与释放，低版本用条件挂载兜底。
+    if (this.tabsReady && PlatformCompat.floatingTabs) return true;
+    return this.tabsReady && (logicalIndex === this.currentTab || logicalIndex === this.transientTab);
   }
 
   /**
@@ -751,9 +757,9 @@ export struct MainPage {
     const logical = MainTabPolicy.resolve(this.currentTab, this.generalSettings);
     this.nativeTabIndex = MainTabPolicy.physical(logical, this.generalSettings);
     this.currentTab = logical;
+    this.transientTab = -1;
     this.tabController.changeIndex(this.nativeTabIndex);
     this.lastTabClickIndex = -1;
-    this.scheduleTabPreload();
   }
 
   private buildTabBar(icon: Resource, label: string, role: ThemeIconRole): BottomTabBarStyle {
@@ -977,6 +983,8 @@ export struct MainPage {
     if (this.tabSlideTimer !== -1) clearTimeout(this.tabSlideTimer);
     const fromLogical: number = MainTabPolicy.logical(from, this.generalSettings);
     const toLogical: number = MainTabPolicy.logical(to, this.generalSettings);
+    this.transientTab = !PlatformCompat.floatingTabs && this.tabsReady && toLogical !== this.currentTab ?
+      toLogical : -1;
     const pair = (a: number, b: number): boolean =>
       (fromLogical === a && toLogical === b) || (fromLogical === b && toLogical === a);
     this.homeShelfSliding = pair(0, 1);
@@ -997,64 +1005,18 @@ export struct MainPage {
   }
 
   private handleTabChange(index: number): void {
-    this.cancelTabPreload();
     const previous: number = this.currentTab;
     this.nativeTabIndex = index;
     this.currentTab = MainTabPolicy.logical(index, this.generalSettings);
-    this.preloadedTabs.add(this.currentTab);
+    this.transientTab = -1;
     if (previous !== this.currentTab) {
       this.onCloseTabDetail();
       this.resetTabStyle();
     }
-    this.scheduleTabPreload();
-  }
-
-  private cancelTabPreload(): void {
-    if (this.tabPreloadTimer !== -1) clearTimeout(this.tabPreloadTimer);
-    this.tabPreloadTimer = -1;
   }
 
   private resetTabPreparation(): void {
     this.endTabSlide();
-    this.cancelTabPreload();
-    this.preloadedTabs.clear();
-  }
-
-  @Monitor('contentActive')
-  private onContentActivityChanged(): void {
-    if (this.contentActive) this.scheduleTabPreload();
-    else this.cancelTabPreload();
-  }
-
-  /** 四个固定页签分次准备节点，预加载子页保持 inactive，不启动书单/统计加载。 */
-  private scheduleTabPreload(): void {
-    this.cancelTabPreload();
-    if (!this.miniPlayerIdleAlive || !this.tabsReady || !this.tabContentActive) return;
-    this.preloadedTabs.add(this.currentTab);
-    const next: number | undefined = MainTabPolicy.order(this.generalSettings)
-      .find((logical: number): boolean => !this.preloadedTabs.has(logical));
-    if (next === undefined) return;
-    const controller: HdsTabsController = this.tabController;
-    const timer = setTimeout((): void => {
-      this.getUIContext().postFrameCallback(new MainIdleFrame((): void => {
-        if (this.tabPreloadTimer !== timer) return;
-        this.preloadTab(controller, next);
-      }));
-    }, 500);
-    this.tabPreloadTimer = timer;
-  }
-
-  private preloadTab(controller: HdsTabsController, next: number): void {
-    this.tabPreloadTimer = -1;
-    if (!this.miniPlayerIdleAlive || !this.tabContentActive || controller !== this.tabController) return;
-    try {
-      controller.preloadItems([MainTabPolicy.physical(next, this.generalSettings)])
-        .then((): void => {
-          if (!this.miniPlayerIdleAlive || controller !== this.tabController) return;
-          this.preloadedTabs.add(next);
-          this.scheduleTabPreload();
-        }).catch((): void => { /* 未挂载时留给正常切页创建。 */ });
-    } catch (_error) { /* 原生容器已卸载。 */ }
   }
 
   /** 榜单卡片复用既有阅读/播放入口，默认恢复已保存位置。 */
@@ -1161,7 +1123,7 @@ export struct MainPage {
         if (this.generalSettings.showHomeTab) {
         TabContent() {
           Stack() {
-            this.classicHome()
+            if (this.isTabPageMounted(0)) this.classicHome()
           }.width('100%').height('100%')
           // 播控转场期间冻结首页内容，保留独立的底栏动画。
           .freeze(this.playerTransitionState.active && !this.playerTransitionState.settling)
@@ -1173,6 +1135,7 @@ export struct MainPage {
         }
 
         TabContent() {
+          if (this.isTabPageMounted(1)) {
           FavoritePage({
             parallelNavigation: this.parallelNavigation,
             onBackHandlerChange: (handler: (() => boolean) | undefined): void => {
@@ -1201,11 +1164,13 @@ export struct MainPage {
           .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 }).tag('main-tab-swipe')
             .onActionEnd((event: GestureEvent): void => this.handleTabSwipe(event)))
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeTabSwipe(info))
+          }
         }
         .tabBar(this.buildTabBar($r('sys.symbol.bookshelf'), AppLocale.text($r('app.string.hicar_shelf')), ThemeIconRole.Shelf))
 
         if (this.generalSettings.recordTabVisible) {
         TabContent() {
+          if (this.isTabPageMounted(2)) {
           ReadingStatsPage({
             parallelNavigation: this.parallelNavigation,
             visible: this.currentTab === 2 && this.tabContentActive,
@@ -1222,11 +1187,13 @@ export struct MainPage {
           .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 }).tag('main-tab-swipe')
             .onActionEnd((event: GestureEvent): void => this.handleTabSwipe(event)))
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeTabSwipe(info))
+          }
         }
         .tabBar(this.buildTabBar($r('sys.symbol.calendar_fill'), AppLocale.text($r('app.string.guide_group_record')), ThemeIconRole.Record))
         }
 
         TabContent() {
+          if (this.isTabPageMounted(3)) {
           ProfilePage({
             onOpenMenu: (name: string): void => this.onOpenProfileMenu(name),
             active: this.currentTab === 3 && this.tabContentActive,
@@ -1238,6 +1205,7 @@ export struct MainPage {
           .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 }).tag('main-tab-swipe')
             .onActionEnd((event: GestureEvent): void => this.handleTabSwipe(event)))
           .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeTabSwipe(info))
+          }
         }
         .tabBar(this.buildTabBar($r('sys.symbol.person_fill'), AppLocale.text($r('app.string.bottom_tab_icon_profile')), ThemeIconRole.Profile))
   }
@@ -1264,6 +1232,9 @@ export struct MainPage {
       .onAppear((): void => this.onTabsAppeared())
       // 主 Tab 内容采用原生横向滑动动画，底栏沿用原生选中反馈。
       .animationDuration(TAB_SLIDE_DURATION)
+      // 四个主页面各自持有大量列表与主题节点；默认缓存全部页签会在冷启动时同时常驻，内存超限被系统查杀。
+      // 仅保留当前页与最近切过的上一页，离开较久的页签释放后再按需重建。
+      .cachedMaxCount(1, TabsCacheMode.CACHE_LATEST_SWITCHED)
       .width('100%')
       .height('100%')
       .backgroundColor(this.tabsAppearance.background)

@@ -19,6 +19,9 @@ import { ComicZoomTransform } from '../utils/ComicZoomGeometry';
 import { ComicCropRect } from '../utils/ComicWhiteBorderGeometry';
 import { ComicWhiteBorderService } from '../service/ComicWhiteBorderService';
 import { ComicLongImage } from './ComicLongImage';
+import { ComicBitmapQueue } from '../service/ComicBitmapQueue';
+
+const COMIC_BITMAP_SETTLE_MS: number = 100;
 
 @ComponentV2
 export struct ComicPageImage {
@@ -38,6 +41,8 @@ export struct ComicPageImage {
   private cropSerial: number = 0;
   @Param autoPageRequest: number = 0;
   @Param autoPageActive: boolean = false;
+  // 连续滚动会频繁创建/回收长列表节点；由组件显式解码并释放 PixelMap，避免依赖 Image(uri) 内部缓存。
+  @Param managedBitmap: boolean = false;
   @Event onAutoPageEnd: () => void = (): void => {};
   @Event onAutoPageFailure: () => void = (): void => {};
   @Event onAutoPageDelay: () => void = (): void => {};
@@ -86,6 +91,17 @@ export struct ComicPageImage {
   @Local membership: MembershipState = MembershipState.current;
   @Local enhancementFailed: boolean = false;
   @Local resolvedUrl: string = '';
+  @Local pageBitmap: image.PixelMap | undefined = undefined;
+  @Local bitmapFailed: boolean = false;
+  private bitmapSerial: number = 0;
+  private bitmapUri: string = '';
+  private bitmapScale: number = 1;
+  private bitmapKiB: number = 0;
+  private bitmapLoading: boolean = false;
+  private pendingBitmapUri: string = '';
+  private pendingBitmapScale: number = 1;
+  private bitmapTimer: number = -1;
+  private imageReadyReported: boolean = false;
   private visible: boolean = false;
   private alive: boolean = false;
   private imageSerial: number = 0;
@@ -126,11 +142,12 @@ export struct ComicPageImage {
 
   aboutToDisappear(): void {
     ComicScrollDiagnostics.removed++;
+    this.alive = false;
+    this.visible = false;
+    this.releaseManagedBitmap();
     this.finishImage('removed');
     this.resetZoom();
-    this.alive = false;
     emitter.off('app.comic.image.ready', this.imageReadyHandler);
-    this.visible = false;
     this.imageSerial++;
     this.enhancementSerial++;
     this.colorSerial++;
@@ -162,6 +179,10 @@ export struct ComicPageImage {
 
   private loadImage(): void {
     this.finishImage('reload');
+    this.releaseManagedBitmap();
+    this.bitmapFailed = false;
+    this.imageReadyReported = false;
+    this.resolvedUrl = '';
     this.resetZoom();
     const page = this.page;
     page.trimWhiteBorderReady = false;
@@ -172,7 +193,6 @@ export struct ComicPageImage {
     this.loaded = false;
     this.cropSerial++;
     this.crop = this.displayCrop(new ComicCropRect());
-    this.resolvedUrl = '';
     this.processedWidth = 0;
     this.processedUrl = ''; this.pluginBusy = false; this.pluginFailed = false; this.pluginSerial++;
     this.enhancedUrl = '';
@@ -244,6 +264,135 @@ export struct ComicPageImage {
   private protectImage(): void {
     if (this.visible) ReaderCacheService.protect(this.cacheOwner, [this.resolvedUrl, this.processedUrl, this.enhancedUrl, this.coloredUrl]);
     else ReaderCacheService.release(this.cacheOwner);
+    this.refreshManagedBitmap();
+  }
+
+  private localBitmapPath(): string {
+    const uri = this.displayUrl();
+    if (uri.length === 0) return '';
+    if (uri.startsWith('file://')) {
+      try { return new fileUri.FileUri(uri).path; } catch (_error) { return ''; }
+    }
+    return uri.startsWith('/') ? uri : '';
+  }
+
+  private managedBitmapActive(): boolean {
+    return this.managedBitmap && !this.usesLongImage() && !this.bitmapFailed && this.localBitmapPath().length > 0;
+  }
+
+  private cancelPendingBitmap(): void {
+    if (this.bitmapTimer >= 0) {
+      clearTimeout(this.bitmapTimer);
+      this.bitmapTimer = -1;
+    }
+    this.bitmapSerial++;
+    ComicBitmapQueue.cancel(this.cacheOwner);
+    this.bitmapLoading = false;
+    this.pendingBitmapUri = '';
+    this.pendingBitmapScale = 1;
+  }
+
+  private releaseBitmapLater(bitmap: image.PixelMap): void {
+    // 等 Image 节点解除绑定后再释放，避免 PixelMap 在渲染节点仍引用时被标记释放导致原生缓冲迟迟不回收。
+    setTimeout((): void => {
+      bitmap.release().catch((error: Error): void => {
+        if (DiagnosticLogService.isEnabled()) {
+          DiagnosticLogService.info('comic.bitmap.releaseFailed', `stage=deferred error=${error ? error.message : 'unknown'}`);
+        }
+      });
+    }, 32);
+  }
+
+  private releaseManagedBitmap(): void {
+    this.cancelPendingBitmap();
+    this.bitmapUri = '';
+    const bitmap = this.pageBitmap;
+    if (bitmap !== undefined) {
+      this.pageBitmap = undefined;
+      const kib = this.bitmapKiB;
+      this.bitmapKiB = 0;
+      if (kib > 0) ComicScrollDiagnostics.trackBitmap(kib, -1);
+      this.releaseBitmapLater(bitmap);
+    }
+  }
+
+  private refreshManagedBitmap(): void {
+    if (!this.managedBitmap) return;
+    if (!this.alive || !this.visible || !this.managedBitmapActive()) {
+      if (this.pageBitmap !== undefined || this.bitmapLoading || this.bitmapTimer >= 0) this.releaseManagedBitmap();
+      return;
+    }
+    const uri = this.displayUrl();
+    const scale = this.decodeScale;
+    if (this.pageBitmap !== undefined && this.bitmapUri === uri && this.bitmapScale === scale) return;
+    if ((this.bitmapLoading || this.bitmapTimer >= 0) &&
+      this.pendingBitmapUri === uri && this.pendingBitmapScale === scale) return;
+    // 快速滑动时页面会在几十毫秒内离开屏幕；等可见区域稳定后再解码，避免为路过页反复分配整页位图。
+    this.cancelPendingBitmap();
+    const ticket = this.bitmapSerial;
+    this.pendingBitmapUri = uri;
+    this.pendingBitmapScale = scale;
+    this.bitmapLoading = true;
+    this.bitmapTimer = setTimeout((): void => {
+      this.bitmapTimer = -1;
+      if (ticket !== this.bitmapSerial || !this.alive || !this.visible || !this.managedBitmapActive() ||
+        uri !== this.displayUrl() || scale !== this.decodeScale) {
+        if (ticket === this.bitmapSerial) this.bitmapLoading = false;
+        return;
+      }
+      const cancelled = (): boolean => ticket !== this.bitmapSerial || !this.alive || !this.visible ||
+        uri !== this.displayUrl() || scale !== this.decodeScale || !this.managedBitmapActive();
+      ComicBitmapQueue.schedule(this.cacheOwner,
+        (): Promise<void> => this.loadManagedBitmap(ticket, uri, scale), cancelled);
+    }, COMIC_BITMAP_SETTLE_MS);
+  }
+
+  @Monitor('decodeScale')
+  private onDecodeScaleChanged(): void {
+    if (this.alive && this.visible && this.resolvedUrl.length > 0) this.refreshManagedBitmap();
+  }
+
+  private async loadManagedBitmap(ticket: number, uri: string, scale: number): Promise<void> {
+    const active = (): boolean => ticket === this.bitmapSerial && this.alive && this.visible &&
+      uri === this.displayUrl() && scale === this.decodeScale && this.managedBitmapActive();
+    if (!active()) return;
+    const path = this.localBitmapPath();
+    if (path.length === 0) return;
+    const width = this.decodeWidth();
+    const height = Math.max(1, Math.floor(width * this.originalRatio()));
+    let source: image.ImageSource | undefined = undefined;
+    try {
+      source = image.createImageSource(path);
+      if (source === undefined) throw new Error('comic image source unavailable');
+      const bitmap = await source.createPixelMap({
+        desiredSize: { width: width, height: height },
+        desiredPixelFormat: image.PixelMapFormat.RGBA_8888
+      });
+      if (!active()) {
+        await bitmap.release().catch((): void => {});
+        return;
+      }
+      const previous = this.pageBitmap;
+      const previousKiB = this.bitmapKiB;
+      this.pageBitmap = bitmap;
+      this.bitmapUri = uri;
+      this.bitmapScale = scale;
+      this.bitmapKiB = Math.round(width * height * 4 / 1024);
+      this.bitmapLoading = false;
+      ComicScrollDiagnostics.trackBitmap(this.bitmapKiB, 1);
+      if (previous !== undefined && previous !== bitmap) {
+        if (previousKiB > 0) ComicScrollDiagnostics.trackBitmap(previousKiB, -1);
+        this.releaseBitmapLater(previous);
+      }
+      this.applyImageReady(width, height, true);
+    } catch (_error) {
+      if (ticket === this.bitmapSerial) {
+        this.bitmapFailed = true;
+        this.releaseManagedBitmap();
+      }
+    } finally {
+      if (source !== undefined) await source.release().catch((): void => {});
+    }
   }
 
   @Monitor('pluginRevision')
@@ -473,6 +622,32 @@ export struct ComicPageImage {
     }
   }
 
+  private applyImageReady(width: number, height: number, complete: boolean): void {
+    if (width > 0 && height > 0) {
+      if (!this.coloredUrl && !this.enhancedUrl && this.ratio <= 0) this.ratio = height / width;
+      // 懒加载节点回收后仍保留已知比例，避免回滚时先按占位高度再跳一次。
+      if (!this.coloredUrl && !this.enhancedUrl && this.page.width <= 0) {
+        this.page.width = width; this.page.height = height;
+      }
+    }
+    this.loaded = true;
+    if (complete && !this.imageReadyReported) {
+      this.imageReadyReported = true;
+      this.finishImage('ready');
+      this.onPresentationReady();
+    }
+    if (complete && this.coloredUrl && this.colorReadyAt > 0) {
+      console.info(`[ComicAiView] trace=${this.colorTrace} stage=image-complete ` +
+        `display=${Date.now() - this.colorReadyAt}ms total=${Date.now() - this.colorStartedAt}ms`);
+      this.colorReadyAt = 0;
+    }
+    if (width > 0 && height > 0 && !this.displayLogged) {
+      this.displayLogged = true;
+      hilog.info(0x0001, 'ComicReader', 'image displayed page=%{public}d ms=%{public}d',
+        this.page.index + 1, Date.now() - this.startedAt);
+    }
+  }
+
   private onImageError(): void {
     this.finishImage('error');
     if (this.coloredUrl) { this.coloredUrl = ''; this.colorFailed = true; this.onColorError('comic_ai_invalid_image'); }
@@ -593,6 +768,20 @@ export struct ComicPageImage {
             .position({ x: -this.crop.x * this.imageWidth() * this.zoomState.scale / this.crop.width,
               y: -this.crop.y * this.imageHeight() * this.zoomState.scale / this.crop.height })
             .accessibilityText($r('app.string.comic_page_number', this.page.index + 1))
+        } else if (this.managedBitmapActive()) {
+          if (this.pageBitmap !== undefined) {
+            Image(this.pageBitmap)
+            .id(`${this.page.key}:${this.retry}`)
+            .width(this.imageWidth() * this.zoomState.scale / this.crop.width)
+            .height(this.imageHeight() * this.zoomState.scale / this.crop.height)
+            .position({ x: -this.crop.x * this.imageWidth() * this.zoomState.scale / this.crop.width,
+              y: -this.crop.y * this.imageHeight() * this.zoomState.scale / this.crop.height })
+            .draggable(false)
+            .objectFit(ImageFit.Fill)
+            .autoResize(false)
+            .onError(() => this.onImageError())
+            .accessibilityText($r('app.string.comic_page_number', this.page.index + 1))
+          }
         } else {
           Image(this.displayUrl())
           .id(`${this.page.key}:${this.retry}`)
@@ -608,26 +797,7 @@ export struct ComicPageImage {
           .sourceSize(this.decodeSize())
           .onComplete((event) => {
             if (event && event.width > 0 && event.height > 0) {
-              if (this.coloredUrl && this.colorReadyAt > 0 && event.loadingStatus === 1) {
-                console.info(`[ComicAiView] trace=${this.colorTrace} stage=image-complete ` +
-                  `display=${Date.now() - this.colorReadyAt}ms total=${Date.now() - this.colorStartedAt}ms`);
-                this.colorReadyAt = 0;
-              }
-              if (!this.coloredUrl && !this.enhancedUrl && this.ratio <= 0) this.ratio = event.height / event.width;
-              // 懒加载节点回收后仍保留已知比例，避免回滚时先按占位高度再跳一次。
-              if (!this.coloredUrl && !this.enhancedUrl && this.page.width <= 0) {
-                this.page.width = event.width; this.page.height = event.height;
-              }
-              this.loaded = true;
-              if (event.loadingStatus === 1) {
-                this.finishImage('ready');
-                this.onPresentationReady();
-              }
-              if (!this.displayLogged) {
-                this.displayLogged = true;
-                hilog.info(0x0001, 'ComicReader', 'image displayed page=%{public}d ms=%{public}d',
-                  this.page.index + 1, Date.now() - this.startedAt);
-              }
+              this.applyImageReady(event.width, event.height, event.loadingStatus === 1);
             }
           })
           .onError(() => this.onImageError())

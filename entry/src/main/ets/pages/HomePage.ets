@@ -14,7 +14,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   HdsNavigation, HdsNavigationTitleMode, HideMode, BottomBuilderParams, BuilderOptions, TitleBarContentOptions
 } from '@kit.UIDesignKit';
-import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppCurve, HomeTheme, AppTheme } from '../theme/Theme';
+import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppFloatShadow, AppCurve, HomeTheme, AppTheme } from '../theme/Theme';
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from '../components/ThemeIconComponent';
 import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
@@ -333,6 +333,7 @@ export struct HomePage {
           this.rankingId = '';
           this.homeSourceMenuVisible = true;
           this.loadHomeSourceMenu();
+          this.scrollHomeSourceMenuToSelection();
         })
       MenuItem({ content: $r('app.string.ranking_home') })
         .onClick((): void => {
@@ -1443,12 +1444,6 @@ export struct HomePage {
   }
 
   @Computed
-  get homeSourcePopupWidth(): number {
-    const sideMargin: number = AppSpace.Md + Math.max(this.leftSafeVp, this.rightSafeVp);
-    return Math.max(1, Math.min(720, this.homeSourceMenuViewportWidth - sideMargin * 2));
-  }
-
-  @Computed
   get homeSourceMenuHeight(): number {
     return ImmersiveMenu.height(this.homeSourceMenuViewportHeight, 620);
   }
@@ -1569,30 +1564,14 @@ export struct HomePage {
     }));
   }
 
-  private homeSourceMenuOptions(): CustomPopupOptions {
-    const options: CustomPopupOptions = {
-      builder: (): void => { this.buildHomeSourceMenu(); },
-      placement: Placement.Bottom,
-      width: this.homeSourcePopupWidth,
-      radius: AppRadius.Xl,
-      enableArrow: false,
-      targetSpace: AppSpace.Xs,
-      autoCancel: true,
-      focusable: true,
-      showInSubWindow: false,
-      popupColor: AppMaterial.SheetBackground,
-      onStateChange: (event): void => {
-        this.homeSourceMenuVisible = event.isVisible;
-        if (event.isVisible) this.scrollHomeSourceMenuToSelection();
-        else this.homeSourceKindMenuVisible = false;
-      }
-    };
-    if (PlatformCompat.immersiveMaterial) {
-      options.backgroundBlurStyle = BlurStyle.NONE;
-      options.systemMaterial = AppMaterial.Sheet;
-    } else {
-      options.backgroundBlurStyle = AppMaterial.SheetBlur;
-    }
+  private homeSourceMenuOptions(): MenuOptions {
+    const options: MenuOptions = ImmersiveMenu.options((): void => {
+      this.homeSourceMenuVisible = false;
+      this.homeSourceKindMenuVisible = false;
+    }, Placement.Bottom);
+    options.layoutRegionMargin = { top: this.homeCategoryMenuTopInset,
+      bottom: Math.max(this.bottomTabInset, this.homeMenuBottomInset) + AppSpace.Xs,
+      left: AppSpace.Md + this.leftSafeVp, right: AppSpace.Md + this.rightSafeVp };
     return options;
   }
 
@@ -1716,7 +1695,7 @@ export struct HomePage {
           .constraintSize({ maxHeight: this.homeSourceMenuListMaxHeight })
           .lanes(this.homeSourceMenuColumns, AppSpace.Sm).scrollBar(BarState.Off)
       }
-    }.width('100%')
+    }.width(this.homeSourceMenuWidth)
       .constraintSize({ maxWidth: '100%', maxHeight: this.homeSourceMenuHeight }).padding(AppSpace.Xs)
       .onTouch(ImmersiveMenu.keepOpen)
       .id('home-source-menu')
@@ -1740,11 +1719,15 @@ export struct HomePage {
         .borderRadius(AppRadius.Pill)
         .backgroundColor(Color.Transparent)
         .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveThin))
+        .shadow(AppFloatShadow.Pill)
         .enabled(!this.savingHomeSource)
         .accessibilityDescription($r('app.string.home_source_setting'))
         .onClick((): void => {
           this.homeSourceMenuVisible = !this.homeSourceMenuVisible;
-          if (this.homeSourceMenuVisible) this.loadHomeSourceMenu();
+          if (this.homeSourceMenuVisible) {
+            this.loadHomeSourceMenu();
+            this.scrollHomeSourceMenuToSelection();
+          }
         })
 
       if (this.customRankings.length > 0) {
@@ -1753,6 +1736,7 @@ export struct HomePage {
           .constraintSize({ maxWidth: '30%' }).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           .padding({ left: AppSpace.Sm, right: AppSpace.Sm }).borderRadius(AppRadius.Pill)
           .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveThin))
+          .shadow(AppFloatShadow.Pill)
           .bindMenu(this.rankingMenu)
       }
 
@@ -1760,7 +1744,7 @@ export struct HomePage {
     .width('100%')
     .height(SEARCH_FIELD_ROW_HEIGHT)
     // 全宽标题栏作为锚点：单列、双列均与底部导航栏对齐。
-    .bindPopup(this.homeSourceMenuVisible, this.homeSourceMenuOptions())
+    .bindMenu(this.homeSourceMenuVisible, this.buildHomeSourceMenu, this.homeSourceMenuOptions())
     .padding({ left: AppSpace.Md, right: AppSpace.Md })
     .alignItems(VerticalAlign.Center)
     .backgroundColor(Color.Transparent)
@@ -2748,6 +2732,7 @@ export struct HomePage {
           .borderRadius(AppRadius.Pill)
           .backgroundColor(Color.Transparent)
           .attributeModifier(AppMaterial.modifier(AppMaterial.InteractiveThin))
+          .shadow(AppFloatShadow.Button)
           .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
           .onClick(() => this.onSearchTap())
         }
