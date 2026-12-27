@@ -46,6 +46,6 @@ export struct ContentTypeSpringTabs {
       .attributeModifier(this.shelfMaterial ? new ShelfFilterSurface(this.controlHeight / 2) :
         AppMaterial.modifier(AppMaterial.SurfaceClean, Color.Transparent))
       .border({ width: 1, color: $r('app.color.shelf_filter_border'), radius: this.controlHeight / 2 })
-      .borderRadius(this.controlHeight / 2).clip(true).shadow(AppFloatShadow.Pill).enabled(this.interactive)
+      .borderRadius(this.controlHeight / 2).shadow(AppFloatShadow.Pill).enabled(this.interactive)
   }
 }
