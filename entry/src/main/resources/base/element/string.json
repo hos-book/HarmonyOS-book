@@ -97,7 +97,7 @@
     },
     {
       "name": "splash_brand_name",
-      "value": "简听阅读"
+      "value": "简听"
     },
     {
       "name": "splash_brand_tagline",
@@ -2853,7 +2853,7 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "简听阅读"
+      "value": "简听"
     },
     {
       "name": "keep_background_running_reason",
@@ -2865,11 +2865,11 @@
     },
     {
       "name": "PlayerFormAbility_label",
-      "value": "简听阅读"
+      "value": "简听"
     },
     {
       "name": "player_card_label",
-      "value": "简听阅读"
+      "value": "简听"
     },
     {
       "name": "player_card_desc",
@@ -6010,10 +6010,6 @@
     {
       "name": "membership_period_title",
       "value": "会员周期"
-    },
-    {
-      "name": "membership_half_price_deadline",
-      "value": "会员半价活动截至到 2026年12月25日"
     },
     {
       "name": "membership_close",

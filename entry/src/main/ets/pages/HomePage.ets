@@ -4,7 +4,6 @@ import { ImmersiveMenu } from '../utils/ImmersiveMenu';
 import { HdsCompat } from '../utils/HdsCompat';
 import { GeneralSettings } from '../model/GeneralSettings';
 import { curves, FrameCallback, LengthMetrics } from '@kit.ArkUI';
-import { text } from '@kit.ArkGraphics2D';
 import { ImmersiveTabComponent } from '../components/ImmersiveTabComponent';
 import { HomeSearchEntry } from '../components/HomeSearchEntry';
 import { OpenPack, OpenPluginService, PluginInput, PluginRoute } from '../service/OpenPluginService';
@@ -14,7 +13,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   HdsNavigation, HdsNavigationTitleMode, HideMode, BottomBuilderParams, BuilderOptions, TitleBarContentOptions
 } from '@kit.UIDesignKit';
-import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppFloatShadow, AppCurve, HomeTheme, AppTheme } from '../theme/Theme';
+import { AppColor, AppRadius, AppSpace, AppFont, AppMaterial, AppFloatShadow, AppCurve, HomeTheme, AppTheme, AppTitleBar } from '../theme/Theme';
 import { ThemeIconRole } from '../theme/ThemeIcons';
 import { ThemeIconComponent } from '../components/ThemeIconComponent';
 import { ThemeSceneArtwork } from '../components/ThemeSceneArtwork';
@@ -492,8 +491,6 @@ export struct HomePage {
   };
 
   aboutToAppear(): void {
-    text.FontCollection.getGlobalInstance().loadFontSync('SourceHanSerifCN',
-      $rawfile('fonts/SourceHanSerifCN-Bold.otf'));
     this.pluginService.initialize(this.getUIContext().getHostContext()!);
     this.homeAlive = true;
     this.statusBarColorListener();
@@ -535,6 +532,22 @@ export struct HomePage {
     emitter.off(EVT_FAVORITES_CHANGED, this.favoritesChangedHandler);
     this.homeGen++;
     this.homeSourceMenuSerial++;
+  }
+
+  private homeFontRegistered: boolean = false;
+
+  /** 书源首页标题字体在确认进入书源首页后再异步注册，不阻塞冷启动首帧。 */
+  private ensureHomeFont(): void {
+    if (this.homeFontRegistered) return;
+    this.homeFontRegistered = true;
+    try {
+      this.getUIContext().getFont().registerFont({
+        familyName: 'SourceHanSerifCN',
+        familySrc: $rawfile('fonts/SourceHanSerifCN-Bold.otf')
+      });
+    } catch (_error) {
+      hilog.warn(DOMAIN, TAG, 'Failed to register home title font');
+    }
   }
 
   private async loadFavorites(): Promise<void> {
@@ -730,7 +743,10 @@ export struct HomePage {
       this.aggregateMode = preferred === HomeSourceService.SOURCE_RANKINGS_URL;
       this.rankingMode = this.aggregateMode || preferred === HomeSourceService.RANKINGS_URL;
       this.homeResolved = true;
-      if (!this.rankingMode) this.onScrollerReady(this.headerScroller);
+      if (!this.rankingMode) {
+        this.onScrollerReady(this.headerScroller);
+        this.ensureHomeFont();
+      }
       const source: LocalRuleSource | undefined = this.rankingMode ? undefined :
         await HomeSourceService.getSelectedSource(preferred);
       if (generation !== this.homeGen) return;
@@ -1704,7 +1720,7 @@ export struct HomePage {
   /** 标题栏主区域：放入 Navigation 生效范围，启用原生沉浸光感。 */
   @LocalBuilder
   buildSearchTitleBar() {
-    Row({ space: AppSpace.Sm }) {
+    Row({ space: AppTitleBar.ControlGap }) {
       HomeSearchEntry({ onSearchTap: (): void => this.onSearchTap() }).layoutWeight(1)
 
       Text(this.rankingMode ? (this.aggregateMode ? $r('app.string.source_rankings_title') : $r('app.string.ranking_home')) :

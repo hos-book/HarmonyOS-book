@@ -128,6 +128,20 @@ export class NetworkRankingService {
     await Promise.all([worker(), worker(), worker(), worker(), worker(), worker()]);
   }
 
+  /** 按配置顺序列出已启用平台的全部榜单槽位；先占位再就地填充，避免分批到达时列表重排。 */
+  static catalog(enabled: RankingPlatform[]): RankingBoard[] {
+    const result: RankingBoard[] = [];
+    const config = NetworkRankingService.config;
+    if (config.platforms.length === 0) return result;
+    for (const rule of config.boards) {
+      const platform = config.platforms.find((p: NetworkRankingPlatform): boolean => p.id === rule.platform);
+      if (!platform) continue;
+      if (!enabled.some((p: RankingPlatform): boolean => p.id === platform.id)) continue;
+      result.push(new RankingBoard(rule.id, platform.id, platform.name, rule.title));
+    }
+    return result;
+  }
+
   static ordered(boards: RankingBoard[], enabled: RankingPlatform[]): RankingBoard[] {
     const result: RankingBoard[] = [];
     for (const rule of NetworkRankingService.config.boards) {

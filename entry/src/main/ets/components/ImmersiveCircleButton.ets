@@ -38,6 +38,13 @@ export struct ImmersiveCircleButton {
   @Param label: Resource = $r('app.string.content_reload');
   @Param diameter: number = 40;
   @Param iconSize: number = 24;
+  /** 使用自定义图标内容（如播放页动态声波、带数值的音量入口），仍复用同一圆形材质与点击态。 */
+  @Param useCustomIcon: boolean = false;
+  @BuilderParam customIcon: () => void = this.emptyIcon;
+  /** 仅保留透明圆底与外描边圆环，不使用沉浸/磨砂材质与模糊。 */
+  @Param ringOnly: boolean = false;
+  /** ringOnly 模式的外圈描边色，默认跟随主题分割线色。 */
+  @Param ringColor: ResourceColor | undefined = undefined;
   /** 密集工具栏使用原生薄磨砂按钮，避免每个入口创建 HdsTabs 智感材质宿主。 */
   @Param useMaterial: boolean = true;
   @Param useShelfFilterStyle: boolean = false;
@@ -90,9 +97,17 @@ export struct ImmersiveCircleButton {
   }
 
   @Builder
+  emptyIcon(): void {
+  }
+
+  @Builder
   iconContent() {
-    ThemeIconComponent({ role: this.themeIconRole, symbol: this.icon,
-      iconSize: this.iconSize, tint: this.iconColor ?? AppTheme.IconPrimary })
+    if (this.useCustomIcon) {
+      this.customIcon()
+    } else {
+      ThemeIconComponent({ role: this.themeIconRole, symbol: this.icon,
+        iconSize: this.iconSize, tint: this.iconColor ?? AppTheme.IconPrimary })
+    }
   }
 
   build() {
@@ -103,6 +118,16 @@ export struct ImmersiveCircleButton {
             .objectFit(ImageFit.Contain).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
         }.width(this.diameter).height(this.diameter).padding(0).borderRadius(0)
           .backgroundColor(Color.Transparent).opacity(this.touching ? 0.78 : 1)
+          .onTouch((event: TouchEvent): void => this.updateTouch(event))
+          .accessibilityText(this.label).onClick((): void => this.handlePress())
+          .priorityGesture(LongPressGesture({ repeat: false, duration: 500 })
+            .tag('immersive-circle-long-press').onAction((): void => this.handleLongPress()))
+          .onGestureJudgeBegin((info: GestureInfo): GestureJudgeResult => this.judgeLongPress(info))
+      } else if (this.ringOnly) {
+        Button({ type: ButtonType.Circle, stateEffect: false }) { this.iconContent() }
+          .width(this.diameter).height(this.diameter).padding(0)
+          .backgroundColor(Color.Transparent)
+          .border({ width: 1, color: this.ringColor ?? AppTheme.Divider })
           .onTouch((event: TouchEvent): void => this.updateTouch(event))
           .accessibilityText(this.label).onClick((): void => this.handlePress())
           .priorityGesture(LongPressGesture({ repeat: false, duration: 500 })
@@ -169,9 +194,10 @@ export struct ImmersiveCircleButton {
           .opacity(this.touching ? 1 : 0).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
       }
     }.width(this.diameter).height(this.diameter)
-      .attributeModifier(this.useShelfFilterStyle && this.useMaterial && this.buttonImage() === undefined ?
+      .attributeModifier(this.useShelfFilterStyle && this.useMaterial && !this.ringOnly &&
+        this.buttonImage() === undefined ?
         new ShelfFilterSurface(this.diameter / 2) :
-        new ImmersiveCircleClip(this.diameter / 2, this.useMaterial, this.buttonImage() !== undefined))
+        new ImmersiveCircleClip(this.diameter / 2, this.useMaterial && !this.ringOnly, this.buttonImage() !== undefined))
       .shadow(this.floatShadow && this.buttonImage() === undefined ? AppFloatShadow.Button : AppFloatShadow.None)
   }
 }

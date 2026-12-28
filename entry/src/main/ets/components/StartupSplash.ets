@@ -25,10 +25,13 @@ function startupHeartbeatDashOffset(offset: number) {
 export struct StartupSplash {
   @Event onFinished: () => void = (): void => {};
   @Local glowVisible: boolean = false;
+  @Local detailVisible: boolean = false;
   @Local titleVisible: boolean = false;
   @Local taglineVisible: boolean = false;
   @Local heartbeatTravel: number = 0;
   @Local splashOpacity: number = 1;
+  @Local logoScale: number = 1;
+  @Local logoShiftY: number = 0;
   @Local viewportHeight: number = 667;
   @Local artworkScale: number = 1;
   private timers: number[] = [];
@@ -53,29 +56,47 @@ export struct StartupSplash {
     // 首帧提交后再启动，避免初始透明态被合并进动画终态。
     this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
       if (this.disposed) return;
-      this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, (): void => {
-        this.glowVisible = true;
+      // 系统启动窗口把 1024 前景图按 288vp 居中展示；首帧用同一张图、同尺寸同位置承接，
+      // 等系统窗口交叉淡入结束后再把图标平滑收拢到开屏主视觉位置。
+      this.later(80, (): void => {
+        if (this.disposed) return;
+        const logoBaseSize: number = 288;
+        // 尺寸回调可能晚于首帧回调，进入动画时再按实际视口计算最终位置与大小。
+        const targetScale: number = (130 * this.artworkScale) / logoBaseSize;
+        const targetShiftY: number = -this.viewportHeight * 0.07 - 2 * this.artworkScale;
+        this.getUIContext().animateTo({ duration: 340, curve: Curve.EaseInOut }, (): void => {
+          this.logoScale = targetScale;
+          this.logoShiftY = targetShiftY;
+          this.glowVisible = true;
+        });
       });
-      // 亮线沿心电图向右流动，短尾迹随开屏节奏完成。
-      this.getUIContext().animateTo({ duration: 1050, curve: Curve.Linear }, (): void => {
-        this.heartbeatTravel = 192;
+      // 图标落位后再让文案与心跳线依次入场。
+      this.later(420, (): void => {
+        if (this.disposed) return;
+        this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, (): void => {
+          this.detailVisible = true;
+        });
+        // 亮线沿心电图向右流动，短尾迹随开屏节奏完成。
+        this.getUIContext().animateTo({ duration: 640, curve: Curve.Linear }, (): void => {
+          this.heartbeatTravel = 192;
+        });
       });
-      this.later(580, (): void => {
+      this.later(450, (): void => {
         this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut }, (): void => {
           this.titleVisible = true;
         });
       });
-      this.later(660, (): void => {
+      this.later(530, (): void => {
         this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut }, (): void => {
           this.taglineVisible = true;
         });
       });
-      this.later(1120, (): void => {
-        this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, (): void => {
+      this.later(1060, (): void => {
+        this.getUIContext().animateTo({ duration: 170, curve: Curve.EaseOut }, (): void => {
           this.splashOpacity = 0;
         });
       });
-      this.later(1300, (): void => this.onFinished());
+      this.later(1230, (): void => this.onFinished());
     }));
     // 即使首帧回调异常也释放遮罩。
     this.later(1700, (): void => this.onFinished());
@@ -91,15 +112,12 @@ export struct StartupSplash {
         .translate({ x: -360 * this.artworkScale, y: -360 * this.artworkScale })
         .scale({ x: this.glowVisible ? 1.05 : 0.72, y: this.glowVisible ? 1.05 : 0.72 })
         .opacity(this.glowVisible ? 0.45 : 0)
-      Stack() {
-        StartupSplashBar({ artwork: $r('app.media.splash_gel_bar1'), delayMs: 150 })
-        StartupSplashBar({ artwork: $r('app.media.splash_gel_bar2'), delayMs: 270 })
-        StartupSplashBar({ artwork: $r('app.media.splash_gel_bar3'), delayMs: 390 })
-        StartupSplashBar({ artwork: $r('app.media.splash_gel_bar4'), delayMs: 510 })
-      }
-      .width(132 * this.artworkScale).height(132 * this.artworkScale)
-      .position({ x: '50%', y: '43%' })
-      .translate({ x: -66 * this.artworkScale, y: -63 * this.artworkScale })
+      Image($r('app.media.app_icon_gel_foreground'))
+        .width(288).height(288)
+        .objectFit(ImageFit.Contain)
+        .position({ x: '50%', y: '50%' })
+        .translate({ x: -144, y: -144 + this.logoShiftY })
+        .scale({ x: this.logoScale, y: this.logoScale })
       Column({ space: 12 }) {
         Text($r('app.string.splash_brand_name'))
           .fontSize(26).fontWeight(FontWeight.Medium).letterSpacing(3)
@@ -136,7 +154,7 @@ export struct StartupSplash {
       .viewPort({ x: '0px', y: '0px', width: '120px', height: '28px' })
       .width(120).height(28)
       .position({ x: '50%', y: '84%' }).translate({ x: -60, y: -14 })
-      .opacity(this.glowVisible ? 1 : 0)
+      .opacity(this.detailVisible ? 1 : 0)
     }
     .width('100%').height('100%')
     .backgroundColor($r('app.color.start_window_background'))
@@ -148,31 +166,5 @@ export struct StartupSplash {
     })
     .onAppear((): void => this.start())
     .hitTestBehavior(HitTestMode.Block)
-  }
-}
-
-@ComponentV2
-struct StartupSplashBar {
-  @Param artwork: Resource = $r('app.media.splash_gel_bar1');
-  @Param delayMs: number = 0;
-  @Local illuminated: boolean = false;
-  private timer: number = -1;
-
-  aboutToDisappear(): void {
-    if (this.timer >= 0) clearTimeout(this.timer);
-  }
-
-  build() {
-    Image(this.artwork)
-      .width('100%').height('100%').objectFit(ImageFit.Contain)
-      .opacity(this.illuminated ? 1 : 0)
-      .translate({ y: this.illuminated ? 0 : 10 })
-      .onAppear((): void => {
-        this.timer = setTimeout((): void => {
-          this.getUIContext().animateTo({ duration: 144, curve: Curve.EaseOut }, (): void => {
-            this.illuminated = true;
-          });
-        }, this.delayMs);
-      })
   }
 }

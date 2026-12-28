@@ -116,6 +116,8 @@ export struct BookPosterCarousel {
   private alive: boolean = false;
   private revision: number = 0;
   private timer: number = -1;
+  private deckCategory: string = '';
+  private deckBookId: string = '';
 
   aboutToAppear(): void { this.alive = true; this.resetDeck(); }
   aboutToDisappear(): void { this.alive = false; this.revision++; this.stopTimer(); }
@@ -134,14 +136,22 @@ export struct BookPosterCarousel {
   @Monitor('deckKey')
   resetDeck(): void {
     this.revision++;
-    this.current = 0;
+    if (this.categoryId !== this.deckCategory) {
+      this.deckBookId = '';
+      this.deckCategory = this.categoryId;
+    }
+    // 榜单数据陆续补齐时只增删牌堆成员：停留在正在展示的那本书，不回闪到 TOP1。
+    const keep: number = this.deckBookId.length > 0 ?
+      this.items.findIndex((book: PosterBook): boolean => book.id === this.deckBookId) : -1;
+    this.current = keep >= 0 ? keep : 0;
+    this.deckBookId = this.items[this.current]?.id ?? '';
     this.dragX = 0;
     this.turning = false;
     this.returningIndex = -1;
     this.returnProgress = 0;
     this.dragging = false;
     this.touching = false;
-    this.onCoverChange(this.items[0]?.coverUrl ?? '');
+    this.onCoverChange(this.items[this.current]?.coverUrl ?? '');
     this.schedule();
   }
 
@@ -198,6 +208,7 @@ export struct BookPosterCarousel {
         this.returningIndex = this.current;
         this.returnProgress = 0;
         this.current = (this.current + 1) % this.items.length;
+        this.deckBookId = this.items[this.current]?.id ?? '';
         this.dragX = 0;
         this.getUIContext().animateTo({ duration: 300, curve: Curve.EaseInOut,
           onFinish: (): void => {
@@ -341,7 +352,7 @@ export struct BookPosterCarousel {
             .zIndex(this.items.length - this.depth(index))
             .hitTestBehavior(HitTestMode.None)
             .accessibilityLevel('no')
-          }, (item: PosterBook): string => this.deckKey + item.id)
+          }, (item: PosterBook): string => item.id)
         }.width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_DECK_HEIGHT)
         .onAreaChange((_old: Area, area: Area): void => {
           this.deckWidth = Number(area.width);
@@ -358,7 +369,7 @@ export struct BookPosterCarousel {
           Row().width(index === this.current ? 16 : 5).height(5).borderRadius(3)
             .id('ranking-poster-dot-' + indicatorItem.id)
             .backgroundColor(index === this.current ? $r('sys.color.font_secondary') : AppColor.Divider)
-        }, (item: PosterBook): string => this.deckKey + item.id)
+        }, (item: PosterBook): string => item.id)
       }.height(16).justifyContent(FlexAlign.Center)
     }.height(BOOK_POSTER_HEIGHT).width('100%').clip(true)
     .onTouch((event: TouchEvent): void => this.handleTouch(event))

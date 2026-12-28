@@ -26,6 +26,16 @@
             ]
           }
         }
+      },
+      // 真机（手机/平板/2in1）只使用 arm64-v8a；debug 构建保留 x86_64 供模拟器验证。
+      "externalNativeOptions": {
+        "path": "./src/main/cpp/CMakeLists.txt",
+        "abiFilters": ["arm64-v8a"]
+      },
+      "nativeLib": {
+        "filter": {
+          "excludes": ["x86_64/**"]
+        }
       }
     },
   ],

@@ -249,6 +249,10 @@
       "value": "This e-book cannot be opened at the moment"
     },
     {
+      "name": "localized_reader_page_006",
+      "value": "This chapter is too long (%1$s characters; limit %2$s per chapter) to paginate"
+    },
+    {
       "name": "localized_reading_stats_page_001",
       "value": "Unknown books"
     },

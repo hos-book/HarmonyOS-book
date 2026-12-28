@@ -365,6 +365,8 @@ export class AppTitleBar {
   static readonly ButtonSize: number = 36;
   static readonly IconSize: number = 22;
   static readonly TabTitle: number = 24;
+  /** 顶部操作控件之间的统一间距（首页、书架、记录共用）。 */
+  static readonly ControlGap: number = 8;
 }
 
 export class AppFont {

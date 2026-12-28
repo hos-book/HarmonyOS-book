@@ -249,6 +249,10 @@
       "value": "暂时无法打开这本电子书"
     },
     {
+      "name": "localized_reader_page_006",
+      "value": "本章正文过长（%1$s 字，超过单章 %2$s 字上限），无法分页阅读"
+    },
+    {
       "name": "localized_reading_stats_page_001",
       "value": "未知书籍"
     },

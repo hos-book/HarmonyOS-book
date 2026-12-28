@@ -1068,7 +1068,7 @@ export struct ReadingStatsPage {
 
   @LocalBuilder
   buildRecordTitleBar() {
-    Row({ space: 4 }) {
+    Row({ space: AppTitleBar.ControlGap }) {
       if (!this.inTab) {
         ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), label: $r('app.string.app_icon_back'),
           themeButtonRole: ThemeButtonRole.RecordBack,
@@ -1090,7 +1090,7 @@ export struct ReadingStatsPage {
           })
       }
       // 标题操作统一使用沉浸光感材质。
-      Row({ space: 4 }) {
+      Row({ space: AppTitleBar.ControlGap }) {
         if (this.illustratedRecord) {
           ImmersiveCircleButton({ icon: this.chartExpanded ? $r('sys.symbol.histogram_fill') : $r('sys.symbol.histogram'),
             themeButtonRole: this.chartExpanded ? ThemeButtonRole.RecordChartActive : ThemeButtonRole.RecordChart,
@@ -1421,7 +1421,7 @@ export struct ReadingStatsPage {
   @Builder
   buildEditActions() {
     if (this.selectMode) {
-      Row({ space: AppSpace.Md }) {
+      Row({ space: AppTitleBar.ControlGap }) {
         Text($r('app.string.shelf_select_all'))
           .fontSize(AppFont.Body)
           .fontColor(AppColor.Brand)

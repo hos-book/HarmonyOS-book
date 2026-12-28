@@ -701,7 +701,7 @@ export struct FavoritePage {
 
   @LocalBuilder
   private buildCollectionTitleBar() {
-    Row({ space: 8 }) {
+    Row({ space: AppTitleBar.ControlGap }) {
       Column({ space: 3 }) {
         Text(this.isManaging ? $r('app.string.shelf_selected_count', this.selectedBookIds.size) :
           this.hiddenShelf ? $r('app.string.shelf_hidden_title') :
@@ -3403,7 +3403,7 @@ export struct FavoritePage {
   /** 批量管理操作直接放在标题栏右侧，不再使用底部悬浮操作条。 */
   @LocalBuilder
   buildShelfBatchInline() {
-    Row({ space: AppSpace.Sm }) {
+    Row({ space: AppTitleBar.ControlGap }) {
       Text(this.allVisibleBooksSelected() ? $r('app.string.shelf_deselect_all') : $r('app.string.shelf_select_all'))
         .fontSize(AppFont.Body).fontColor(AppColor.Brand).maxLines(1)
         .height(36).padding({ left: 2, right: 2 })
@@ -3509,7 +3509,7 @@ export struct FavoritePage {
     if (this.collectionGroup !== undefined) {
       this.buildCollectionTitleBar()
     } else {
-      Row({ space: 4 }) {
+      Row({ space: AppTitleBar.ControlGap }) {
         Text(this.isManaging ? $r('app.string.shelf_selected_count', this.selectedBookIds.size) :
           $r('app.string.shelf_title'))
           .id('shelf-title')
@@ -3520,7 +3520,7 @@ export struct FavoritePage {
         if (this.isManaging) {
           this.buildShelfBatchInline()
         } else {
-          Row({ space: AppSpace.Sm }) {
+          Row({ space: AppTitleBar.ControlGap }) {
             Stack() {
               if (!this.showShelfSearch) {
                 ImmersiveCircleButton({

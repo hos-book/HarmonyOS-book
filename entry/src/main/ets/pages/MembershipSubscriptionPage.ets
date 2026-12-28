@@ -24,6 +24,7 @@ export struct MembershipSubscriptionPage {
   @Local selectedPlan: string = 'lastVip';
   @Local showDetails: boolean = false;
   @Local agreed: boolean = false;
+  private scrollScroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     const context = this.abilityContext();
@@ -115,6 +116,12 @@ export struct MembershipSubscriptionPage {
     return plan !== undefined && (!!plan.offerId || plan.introductory);
   }
 
+  private planOriginalPrice(productId: string): string {
+    if (productId === 'lastVip') return '¥199';
+    if (productId === 'iconYear') return '¥80';
+    return '¥8';
+  }
+
   @Builder
   planCard(productId: string) {
     Stack({ alignContent: Alignment.Top }) {
@@ -127,9 +134,8 @@ export struct MembershipSubscriptionPage {
           .fontWeight(FontWeight.Bold)
           .fontColor(productId === 'iconMonth' ? '#202020' : productId === 'iconYear' ? '#AD8450' : '#514125')
           .maxLines(1)
-        Text(this.findPlan(productId)?.regularPrice ?? '').fontSize(11).fontColor('#7A6A55')
+        Text(this.planOriginalPrice(productId)).fontSize(11).fontColor('#7A6A55')
           .decoration({ type: TextDecorationType.LineThrough }).constraintSize({ minHeight: 14 })
-          .visibility(this.hasPlanOffer(productId) ? Visibility.Visible : Visibility.Hidden)
         Text(productId === 'lastVip' ? $r('app.string.membership_lifetime_period') :
           productId === 'iconMonth' ? $r('app.string.membership_month_period') : $r('app.string.membership_year_period'))
           .fontSize(10).fontColor('#7A6A55').textAlign(TextAlign.Center).maxLines(1)
@@ -285,16 +291,12 @@ export struct MembershipSubscriptionPage {
         .onClick((): void => { if (this.inSheet) this.onClose(); else this.navStack.pop(); })
       }.width('100%').padding({ top: this.inSheet ? 14 : WindowUtils.getStatusBarHeightVp() + 14,
         left: 16, right: 16, bottom: 8 })
-      Scroll() {
+      Scroll(this.scrollScroller) {
         Column({ space: 12 }) {
           this.accountHeader()
           this.benefitCard()
-          Row({ space: AppSpace.Sm }) {
-            Text($r('app.string.membership_period_title')).fontSize(15).fontWeight(FontWeight.Medium)
-              .fontColor('#665C4D').flexShrink(0)
-            Text($r('app.string.membership_half_price_deadline')).fontSize(12).fontColor('#806039')
-              .layoutWeight(1).id('membership-half-price-deadline')
-          }.width('100%').margin({ top: 4 }).alignItems(VerticalAlign.Center)
+          Text($r('app.string.membership_period_title')).fontSize(15).fontWeight(FontWeight.Medium)
+            .fontColor('#665C4D').width('100%').margin({ top: 4 })
           Scroll() {
             Flex({ direction: FlexDirection.Row, justifyContent: FlexAlign.SpaceBetween,
               alignItems: ItemAlign.Stretch }) {
@@ -345,6 +347,10 @@ export struct MembershipSubscriptionPage {
         }.width('100%').constraintSize({ maxWidth: 680 })
         .padding({ left: AppSpace.Md, right: AppSpace.Md, top: AppSpace.Sm, bottom: AppSpace.Md })
       }.width('100%').layoutWeight(1).scrollBar(BarState.Off).align(Alignment.Top)
+      .onAppear((): void => {
+        this.scrollScroller.scrollEdge(Edge.Top);
+        setTimeout((): void => { this.scrollScroller.scrollEdge(Edge.Top); }, 0);
+      })
       Column({ space: 10 }) {
         if (!this.state.active || !this.state.lifetime) {
           Row({ space: AppSpace.Sm }) {

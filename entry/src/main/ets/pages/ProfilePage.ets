@@ -21,6 +21,7 @@ import { MembershipState } from '../model/MembershipState';
 import { MembershipBadge } from '../components/MembershipBadge';
 import { MembershipService } from '../service/MembershipService';
 import { VipFeatureBadge } from '../components/VipFeatureBadge';
+import { UpdateService } from '../service/UpdateService';
 
 class ProfileItem {
   icon: Resource;
@@ -81,6 +82,7 @@ export struct ProfilePage {
   @Local compact: boolean = false;
   @Local profileHeight: number = 0;
   @Local accountHeight: number = 96;
+  @Local appVersion: string = '0.0.0';
 
   private scrollScroller: Scroller = new Scroller();
   private readonly profileTitleBarBuilder: CustomBuilder = (): void => this.buildProfileTitleBar();
@@ -89,6 +91,7 @@ export struct ProfilePage {
 
   aboutToAppear(): void {
     this.alive = true;
+    this.appVersion = UpdateService.getCurrentVersion();
     this.onScrollerReady(this.scrollScroller);
     this.startServices();
   }
@@ -367,7 +370,7 @@ export struct ProfilePage {
     .backgroundImagePosition(Alignment.Center)
     .borderRadius(AppRadius.Lg).clip(true)
     .bindSheet($$this.showMembership, this.membershipSheet(), {
-      height: '90%', detents: ['90%', '45%', SheetSize.LARGE], preferType: SheetType.BOTTOM, showClose: false, dragBar: true,
+      height: SheetSize.LARGE, detents: [SheetSize.LARGE, '45%'], preferType: SheetType.BOTTOM, showClose: false, dragBar: true,
       backgroundColor: MEMBERSHIP_BACKGROUND_TOP
     })
   }
@@ -396,21 +399,26 @@ export struct ProfilePage {
     Column({ space: TILE_GAP }) {
       this.buildShortcutRow(TRANSFER_ITEMS)
 
-      Row({ space: TILE_GAP }) {
-        this.buildFeature(MEDAL_ITEM, $r('app.color.profile_medal_ink'))
-        this.buildFeature(THEME_ITEM, $r('app.color.profile_theme_ink'))
-      }.width('100%')
-
       Column() {
-        this.buildToolRow(READING_ITEM, JIANJIAN_ITEM)
-        Row({ space: 24 }) {
-          Divider().strokeWidth(0.5).color(this.menuDivider()).layoutWeight(1)
-          Divider().strokeWidth(0.5).color(this.menuDivider()).layoutWeight(1)
-        }.width('100%').padding({ left: 12, right: 12 })
-        this.buildToolRow(LAB_ITEM, MODEL_ITEM)
+        Row() {
+          this.buildGridCell(MEDAL_ITEM)
+          Divider().vertical(true).height(54).strokeWidth(0.5).color(this.menuDivider())
+          this.buildGridCell(THEME_ITEM)
+          Divider().vertical(true).height(54).strokeWidth(0.5).color(this.menuDivider())
+          this.buildGridCell(READING_ITEM)
+        }.width('100%')
+
+        Divider().strokeWidth(0.5).color(this.menuDivider()).margin({ left: AppSpace.Md, right: AppSpace.Md })
+
+        Row() {
+          this.buildGridCell(JIANJIAN_ITEM)
+          Divider().vertical(true).height(54).strokeWidth(0.5).color(this.menuDivider())
+          this.buildGridCell(LAB_ITEM)
+          Divider().vertical(true).height(54).strokeWidth(0.5).color(this.menuDivider())
+          this.buildGridCell(MODEL_ITEM)
+        }.width('100%')
       }
-      .width('100%').padding({ top: 5, bottom: 5 })
-      .backgroundColor(this.menuSurface()).borderRadius(20)
+      .width('100%').backgroundColor(this.menuSurface()).borderRadius(AppRadius.Lg)
 
       Text($r('app.string.localized_profile_page_001'))
         .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary).margin({ left: 5, top: 8 })
@@ -435,30 +443,38 @@ export struct ProfilePage {
   }
 
   @Builder
-  buildFeature(item: ProfileItem, ink: ResourceColor) {
-    Row({ space: 4 }) {
-      Text(item.label).fontSize(this.compact ? 14 : 15).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
-        .layoutWeight(1).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
-      if (item.id === 'membership') {
-        Image(CoverTheme.placeholder(this.appearance.themeBundleId))
-          .width(this.compact ? 31 : 36).height(this.compact ? 41 : 48)
-          .objectFit(ImageFit.Contain).borderRadius(2).rotate({ angle: 8 }).accessibilityLevel('no')
-      } else if (item.id === 'achievements' && this.auth.isLoggedIn && this.medalService.ready &&
-        this.medalService.accountId === this.auth.openID && this.medalService.selectedMedalId !== '') {
-        Image(this.medalService.selected()?.badge)
-          .width(this.compact ? 42 : 52).height(this.compact ? 42 : 52).objectFit(ImageFit.Contain)
-          .accessibilityText(this.medalService.selected()?.name ?? $r('app.string.account_medal_list'))
-      } else {
-        Stack() {
-          SymbolGlyph(item.icon)
-            .fontSize(this.compact ? '36vp' : '42vp')
-            .fontColor([this.featureIconColor(ink)]).accessibilityLevel('no')
-        }.width(this.compact ? 36 : 42).height(this.compact ? 36 : 42)
-      }
+  buildGridCell(item: ProfileItem) {
+    Column({ space: 8 }) {
+      Stack() {
+        if (item.id === 'achievements') {
+          if (this.auth.isLoggedIn && this.medalService.ready &&
+            this.medalService.accountId === this.auth.openID && this.medalService.selectedMedalId !== '') {
+            Image(this.medalService.selected()?.badge)
+              .width(32).height(32).objectFit(ImageFit.Contain)
+              .accessibilityText(this.medalService.selected()?.name ?? $r('app.string.account_medal_list'))
+          } else {
+            SymbolGlyph(item.icon).fontSize(this.compact ? '28vp' : '30vp')
+              .fontColor([this.featureIconColor($r('app.color.profile_medal_ink'))]).accessibilityLevel('no')
+          }
+        } else if (item.id === 'membership') {
+          Image(CoverTheme.placeholder(this.appearance.themeBundleId))
+            .width(28).height(36)
+            .objectFit(ImageFit.Cover).borderRadius(2).accessibilityLevel('no')
+        } else {
+          this.buildIcon(item)
+        }
+      }.height(36).alignContent(Alignment.Center)
+      Row({ space: 4 }) {
+        Text(item.label).fontSize(this.compact ? 12 : 13).fontWeight(FontWeight.Medium)
+          .fontColor(AppTheme.TextPrimary).maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+        if (item.id === 'jianjianSettings') {
+          VipFeatureBadge()
+        }
+      }.alignItems(VerticalAlign.Center).constraintSize({ maxWidth: '100%' })
     }
-    .layoutWeight(1).height(72)
-    .padding({ left: this.compact ? 10 : 14, right: this.compact ? 8 : 12 })
-    .backgroundColor(this.menuSurface()).borderRadius(20)
+    .layoutWeight(1).height(this.compact ? 76 : 86)
+    .justifyContent(FlexAlign.Center)
     .onClick(() => this.onItemTap(item.id)).id(`profile-${item.id}`)
   }
 
@@ -482,32 +498,6 @@ export struct ProfilePage {
   }
 
   @Builder
-  buildToolRow(left: ProfileItem, right: ProfileItem) {
-    Row() {
-      this.buildTool(left)
-      Divider().vertical(true).height(25).strokeWidth(0.5).color(this.menuDivider())
-      this.buildTool(right)
-    }.width('100%')
-  }
-
-  @Builder
-  buildTool(item: ProfileItem) {
-    Row({ space: this.compact ? 6 : 9 }) {
-      this.buildIcon(item)
-      Row({ space: 4 }) {
-        Text(item.label).fontSize(this.compact ? 13 : 14).fontWeight(FontWeight.Medium)
-          .fontColor(AppTheme.TextPrimary)
-          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
-        if (item.id === 'jianjianSettings') {
-          VipFeatureBadge()
-        }
-      }.layoutWeight(1)
-    }
-    .layoutWeight(1).constraintSize({ minHeight: 56 }).padding({ left: this.compact ? 8 : 13, right: 5 })
-    .onClick(() => this.onItemTap(item.id)).id(`profile-${item.id}`)
-  }
-
-  @Builder
   buildSupport(item: ProfileItem) {
     Row({ space: AppSpace.Sm }) {
       this.buildIcon(item)
@@ -517,6 +507,13 @@ export struct ProfilePage {
           Text(item.subtitle).fontSize(AppFont.Caption).fontColor(AppTheme.TextTertiary)
         }
       }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+      if (item.id === 'about') {
+        Text(`V${this.appVersion}`)
+          .fontSize(AppFont.Body)
+          .fontColor(AppTheme.TextTertiary)
+          .maxLines(1).flexShrink(1)
+          .hitTestBehavior(HitTestMode.None)
+      }
       SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(18).fontColor([AppTheme.TextTertiary])
         .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
     }

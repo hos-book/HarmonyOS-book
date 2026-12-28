@@ -93,7 +93,7 @@
     },
     {
       "name": "splash_brand_name",
-      "value": "Jianting Reader"
+      "value": "Jianting"
     },
     {
       "name": "splash_brand_tagline",
@@ -1537,7 +1537,7 @@
     },
     {
       "name": "privacy_data_local_backup",
-      "value": "You can export or restore the backup through \"My → Account and Backup → Local Backup\" without logging in to a Huawei account. Local backups contain the same range of data as cloud backups described below, including search, discovery, details, table of contents, and text rules, as well as grouping, switching, locking, pinning, and sorting information. The backup is saved as an unencrypted JSON file to a location of your choice. Please keep it properly; Jianting Reader does not actively upload the file. Files are verified and confirmed by you before recovery, then the local snapshot is retained and the data is recovered. Uninstalling the app will not delete the separately exported backup, please delete it yourself in the file management."
+      "value": "You can export or restore the backup through \"My → Account and Backup → Local Backup\" without logging in to a Huawei account. Local backups contain the same range of data as cloud backups described below, including search, discovery, details, table of contents, and text rules, as well as grouping, switching, locking, pinning, and sorting information. The backup is saved as an unencrypted JSON file to a location of your choice. Please keep it properly; Jianting does not actively upload the file. Files are verified and confirmed by you before recovery, then the local snapshot is retained and the data is recovered. Uninstalling the app will not delete the separately exported backup, please delete it yourself in the file management."
     },
     {
       "name": "cloud_title",
@@ -2485,7 +2485,7 @@
     },
     {
       "name": "privacy_title",
-      "value": "JianTingRead Privacy Policy"
+      "value": "Jianting Privacy Policy"
     },
     {
       "name": "privacy_overview_title",
@@ -2493,11 +2493,11 @@
     },
     {
       "name": "privacy_overview_identity",
-      "value": "JianTingReading, developed by ylwang, is a local-first audio listening and novel reading application. Using Jianting Reader does not require you to register for a Jianting Reader account, and developers do not collect names, phone numbers, ID cards, location or address books through the application."
+      "value": "Jiantinging, developed by ylwang, is a local-first audio listening and novel reading application. Using Jianting does not require you to register for a Jianting account, and developers do not collect names, phone numbers, ID cards, location or address books through the application."
     },
     {
       "name": "privacy_overview_local",
-      "value": "In order to provide collection, resumption, continued reading and personalized settings, Jianting Reader saves bookshelf, search history, playback and reading records, usage statistics, book source definitions and application settings locally on the device. This data is not uploaded to the developer server as usage analytics."
+      "value": "In order to provide collection, resumption, continued reading and personalized settings, Jianting saves bookshelf, search history, playback and reading records, usage statistics, book source definitions and application settings locally on the device. This data is not uploaded to the developer server as usage analytics."
     },
     {
       "name": "privacy_network_title",
@@ -2505,15 +2505,15 @@
     },
     {
       "name": "privacy_network_huawei_account",
-      "value": "You can voluntarily choose a Huawei account to log in in \"My\". Login and data authorization are handled by Huawei Account Kit; Jianting Reader obtains and saves the account ID (UnionID, OpenID), login time, and nickname returned by authorization locally, and downloads the avatar to the local cache for display and recovery of account information. When the app returns to the foreground, it checks the account status with the system. These data are not uploaded to the developer server, nor are they migrated with the application backup; Huawei account passwords are not read, and the anonymous mobile phone number or email address returned by Huawei may be displayed when a nickname is not set. You can update authorization information or log out and clear local account information in \"Account and Backup\". The processing of information by Huawei Account Service is governed by its authorization page and privacy policy."
+      "value": "You can voluntarily choose a Huawei account to log in in \"My\". Login and data authorization are handled by Huawei Account Kit; Jianting obtains and saves the account ID (UnionID, OpenID), login time, and nickname returned by authorization locally, and downloads the avatar to the local cache for display and recovery of account information. When the app returns to the foreground, it checks the account status with the system. These data are not uploaded to the developer server, nor are they migrated with the application backup; Huawei account passwords are not read, and the anonymous mobile phone number or email address returned by Huawei may be displayed when a nickname is not set. You can update authorization information or log out and clear local account information in \"Account and Backup\". The processing of information by Huawei Account Service is governed by its authorization page and privacy policy."
     },
     {
       "name": "privacy_network_sources",
-      "value": "Jianting Reader accesses the Internet to download the book source rules you choose to import, requests search, recommendation, classification, details, table of contents and text from the enabled imported book source, loads the cover, plays the audio and downloads the chapters you choose. Book source and related content services receive search terms, content addresses, request headers, and network connection information (such as IP addresses) required for requests."
+      "value": "Jianting accesses the Internet to download the book source rules you choose to import, requests search, recommendation, classification, details, table of contents and text from the enabled imported book source, loads the cover, plays the audio and downloads the chapters you choose. Book source and related content services receive search terms, content addresses, request headers, and network connection information (such as IP addresses) required for requests."
     },
     {
       "name": "privacy_network_accounts",
-      "value": "Some book sources require login. The book source account information you fill in will be sent to the corresponding service for authentication according to the book source agreement; website login is handled by the corresponding website. In order to maintain the logged-in status, Jianting Reader encrypts and saves book source sessions and cookies isolated by source and site locally, and does not upload them to developers. The processing of information by third-party services is subject to their own privacy policies."
+      "value": "Some book sources require login. The book source account information you fill in will be sent to the corresponding service for authentication according to the book source agreement; website login is handled by the corresponding website. In order to maintain the logged-in status, Jianting encrypts and saves book source sessions and cookies isolated by source and site locally, and does not upload them to developers. The processing of information by third-party services is subject to their own privacy policies."
     },
     {
       "name": "privacy_network_updates",
@@ -2521,7 +2521,7 @@
     },
     {
       "name": "privacy_network_tracking",
-      "value": "Jianting Reader does not use advertising tracking or developer-side user behavior statistics services. The content and login operation of third-party book sources are up to you. Please confirm that the source is trustworthy before importing and logging in."
+      "value": "Jianting does not use advertising tracking or developer-side user behavior statistics services. The content and login operation of third-party book sources are up to you. Please confirm that the source is trustworthy before importing and logging in."
     },
     {
       "name": "privacy_permissions_title",
@@ -2569,7 +2569,7 @@
     },
     {
       "name": "privacy_data_delete",
-      "value": "You can delete bookshelf entries, search history, listening and listening records, downloads and book sources on the corresponding page; deleting a book source will clear its session and cookies, and locked book sources must be unlocked first. Clearing application data or uninstalling the application will clear the local application data, and separately exported files and system backups need to be managed in the corresponding system functions. Logging out of Jianting Reader will not delete the backup of Huawei Cloud Space. Application data and synchronization settings can be managed in the system cloud space."
+      "value": "You can delete bookshelf entries, search history, listening and listening records, downloads and book sources on the corresponding page; deleting a book source will clear its session and cookies, and locked book sources must be unlocked first. Clearing application data or uninstalling the application will clear the local application data, and separately exported files and system backups need to be managed in the corresponding system functions. Logging out of Jianting will not delete the backup of Huawei Cloud Space. Application data and synchronization settings can be managed in the system cloud space."
     },
     {
       "name": "record_title",
@@ -2633,7 +2633,7 @@
     },
     {
       "name": "privacy_children_body",
-      "value": "Jianting Reader does not serve children under the age of fourteen as its main target. Minors should read this policy and use the application under the guidance of their guardians."
+      "value": "Jianting does not serve children under the age of fourteen as its main target. Minors should read this policy and use the application under the guidance of their guardians."
     },
     {
       "name": "privacy_contact_title",
@@ -2845,11 +2845,11 @@
     },
     {
       "name": "EntryAbility_desc",
-      "value": "Jianting Reader main entrance"
+      "value": "Jianting main entrance"
     },
     {
       "name": "EntryAbility_label",
-      "value": "Jianting Reader"
+      "value": "Jianting"
     },
     {
       "name": "keep_background_running_reason",
@@ -2857,15 +2857,15 @@
     },
     {
       "name": "PlayerFormAbility_desc",
-      "value": "Provider of Jianting Reader Play Card"
+      "value": "Provider of Jianting Play Card"
     },
     {
       "name": "PlayerFormAbility_label",
-      "value": "Jianting Reader"
+      "value": "Jianting"
     },
     {
       "name": "player_card_label",
-      "value": "Jianting Reader"
+      "value": "Jianting"
     },
     {
       "name": "player_card_desc",
@@ -6006,10 +6006,6 @@
     {
       "name": "membership_period_title",
       "value": "Membership cycle"
-    },
-    {
-      "name": "membership_half_price_deadline",
-      "value": "Half-price membership promotion ends on December 25, 2026"
     },
     {
       "name": "membership_close",

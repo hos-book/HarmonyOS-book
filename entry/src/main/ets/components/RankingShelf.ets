@@ -27,6 +27,17 @@ const GATHER_BAR_GAP: number = 12;
 /** 聚拢时同步缩小 30%，后续抽牌直接复用这份几何。 */
 const GATHER_SHRINK_SCALE: number = 0.30;
 
+/** 货架在给定宽度下的固定高度，供榜单骨架占位与真实货架保持同高，加载完成不跳动。 */
+export function rankingShelfHeight(width: number): number {
+  const shelfWidth: number = width > 0 ? width : 360;
+  const cardW: number = Math.round(Math.max(CARD_BASE_W, Math.min(CARD_MAX_W,
+    CARD_BASE_W + Math.max(0, shelfWidth - 360) * 0.08)));
+  const cardH: number = cardW / RankingCardStyle.COVER_ASPECT;
+  const scale: number = shelfWidth >= SHELF_WIDE_WIDTH ? 1.16 : 1.12;
+  const lift: number = shelfWidth >= SHELF_WIDE_WIDTH ? 24 : 20;
+  return 4 + cardH * scale + lift + 20;
+}
+
 /** 查看榜单转场：首页牌堆一张卡的最终视觉状态（货架局部坐标）。 */
 export class RankingGatherCell {
   cx: number;

@@ -8,6 +8,7 @@ import { TextReadingProgressService } from '../service/text/TextReadingProgressS
 import { ChapterSheetActions } from '../components/ChapterSheetActions';
 import { ReaderSettingsPopup } from '../components/ReaderSettingsPopup';
 import { PlaybackWaveIcon } from '../components/PlaybackWaveIcon';
+import { ImmersiveCircleButton } from '../components/ImmersiveCircleButton';
 import { ReadingSessionService } from '../service/ReadingSessionService';
 import { ChapterSegmentGrid } from '../components/ChapterSegmentGrid';
 import { PlaybackLoadingIndicator } from '../components/PlaybackLoadingIndicator';
@@ -31,7 +32,7 @@ import { effectKit, text as graphicsText } from '@kit.ArkGraphics2D';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { vibrator } from '@kit.SensorServiceKit';
-import { AppColor, AppSpace, AppFont, AppMotion, AppRadius, AppMaterial, AppTheme } from '../theme/Theme';
+import { AppColor, AppSpace, AppFont, AppMotion, AppRadius, AppMaterial, AppTheme, AppTitleBar } from '../theme/Theme';
 import { ThemeBackdropComponent } from '../components/ThemeBackdropComponent';
 import { Book, Chapter } from '../model/Book';
 import { LocalRuleSource } from '../model/LocalRuleSource';
@@ -2153,70 +2154,99 @@ export struct PlayerPage {
 
   @Builder
   buildTopBar() {
-    Row() {
-      Stack({ alignContent: Alignment.Center }) {
-        SymbolGlyph($r('sys.symbol.chevron_down'))
-          .fontSize(24)
-          .fontColor(['#FFFFFF'])
-      }
-      .width(40)
-      .height(40)
-      .borderRadius(20)
-      .attributeModifier(AppMaterial.modifier(AppMaterial.FloatingControl, AppColor.GlassSheetFallback))
-      .onClick(() => {
-        if (this.dragState.active && !this.dragState.settling) return;
-        PlayerDragTransition.getInstance().finishMiniExpansion();
-        this.isLeaving = true;
-        this.navStack.pop();
+    Row({ space: AppTitleBar.ControlGap }) {
+      ImmersiveCircleButton({
+        icon: $r('sys.symbol.chevron_down'),
+        label: $r('app.string.common_back'),
+        diameter: AppTitleBar.ButtonSize,
+        iconSize: AppTitleBar.IconSize,
+        iconColor: '#FFFFFF',
+        ringOnly: true,
+        ringColor: '#66FFFFFF',
+        floatShadow: false,
+        onPress: (): void => {
+          if (this.dragState.active && !this.dragState.settling) return;
+          PlayerDragTransition.getInstance().finishMiniExpansion();
+          this.isLeaving = true;
+          this.navStack.pop();
+        }
       })
       Blank()
       if (PlatformCompat.supports(21)) {
-        Column({ space: 2 }) {
-          SymbolGlyph($r('sys.symbol.speaker_wave_2_fill')).fontSize(24)
-            .fontColor(['#FFFFFF'])
-          if (this.currentLoudnessGain() > 0) {
-            Text(`+${this.currentLoudnessGain()} dB`).fontSize(10).fontColor('#FFFFFF')
+        Stack() {
+          ImmersiveCircleButton({
+            useCustomIcon: true,
+            label: $r('app.string.player_volume_boost'),
+            diameter: AppTitleBar.ButtonSize,
+            ringOnly: true,
+            ringColor: '#66FFFFFF',
+            floatShadow: false,
+            onPress: (): void => {
+              this.volumeGainValue = this.currentLoudnessGain();
+              this.showVolumePopup = !this.showVolumePopup;
+            }
+          }) {
+            Column({ space: 0 }) {
+              SymbolGlyph($r('sys.symbol.speaker_wave_2_fill'))
+                .fontSize(AppTitleBar.IconSize)
+                .fontColor(['#FFFFFF'])
+              if (this.currentLoudnessGain() > 0) {
+                Text(`+${this.currentLoudnessGain()} dB`)
+                  .fontSize(8).lineHeight(9).fontColor('#FFFFFF').maxLines(1)
+              }
+            }.justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
           }
-        }.width(44).height(44).justifyContent(FlexAlign.Center)
-          .accessibilityText($r('app.string.player_volume_boost'))
-          .id('player-volume-boost')
-          .enabled(this.canChangeLoudnessGain())
-          .margin({ right: AppSpace.Xxs })
-          .onClick((): void => {
-            this.volumeGainValue = this.currentLoudnessGain();
-            this.showVolumePopup = !this.showVolumePopup;
-          })
-          .bindPopup(this.showVolumePopup, this.volumePopupOptions())
+        }
+        .width(AppTitleBar.ButtonSize).height(AppTitleBar.ButtonSize)
+        .enabled(this.canChangeLoudnessGain())
+        .id('player-volume-boost')
+        .bindPopup(this.showVolumePopup, this.volumePopupOptions())
       }
 
       if (this.isSpeechBook()) {
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.book')).fontSize(24).fontColor(['#FFFFFF'])
-        }.width(40).height(40).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.tts_enter_reader')).id('tts-enter-reader')
-          .margin({ right: AppSpace.Xxs })
-          .onClick((): void => { this.closeSpeechToReader(true); })
+        ImmersiveCircleButton({
+          icon: $r('sys.symbol.book'),
+          label: $r('app.string.tts_enter_reader'),
+          diameter: AppTitleBar.ButtonSize,
+          iconSize: AppTitleBar.IconSize,
+          iconColor: '#FFFFFF',
+          ringOnly: true,
+          ringColor: '#66FFFFFF',
+          floatShadow: false,
+          onPress: (): void => { this.closeSpeechToReader(true); }
+        }).id('tts-enter-reader')
       }
       if (this.isSpeechBook() || (this.sourceVoiceAvailable && !this.isLiveBook())) {
-        Button({ type: ButtonType.Circle }) {
-          PlaybackWaveIcon({ playing: this.playbackPlaying() && !this.playbackLoading() })
+        Stack() {
+          ImmersiveCircleButton({
+            useCustomIcon: true,
+            label: $r('app.string.player_source_voice_label'),
+            diameter: AppTitleBar.ButtonSize,
+            ringOnly: true,
+            ringColor: '#66FFFFFF',
+            floatShadow: false,
+            onPress: (): void => this.openVoiceOptions()
+          }) {
+            PlaybackWaveIcon({ playing: this.playbackPlaying() && !this.playbackLoading(), iconSize: AppTitleBar.IconSize })
+          }
         }
-          .width(40).height(40).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.player_source_voice_label'))
-          .margin({ right: AppSpace.Xxs })
-          .enabled(this.isSpeechBook() || (!this.reloadingChapter && !this.playerState.isLoading && !this.savingSourceVoice))
-          .onClick((): void => this.openVoiceOptions()).id('player-voice')
-          .bindPopup(this.showSourceVoice, this.sourceVoiceMenuOptions())
-
+        .width(AppTitleBar.ButtonSize).height(AppTitleBar.ButtonSize)
+        .enabled(this.isSpeechBook() || (!this.reloadingChapter && !this.playerState.isLoading && !this.savingSourceVoice))
+        .id('player-voice')
+        .bindPopup(this.showSourceVoice, this.sourceVoiceMenuOptions())
       }
       if (this.book !== null && !this.book.id.startsWith('import_') && !this.isSpeechBook()) {
-        Button({ type: ButtonType.Circle }) {
-          SymbolGlyph($r('sys.symbol.arrow_left_arrow_right')).fontSize(24).fontColor(['#FFFFFF'])
-        }
-          .width(40).height(40).backgroundColor(Color.Transparent)
-          .accessibilityText($r('app.string.source_switch_title'))
-          .onClick((): void => { this.showSourceSwitch = true; })
-          .margin({ right: AppSpace.Xxs })
+        ImmersiveCircleButton({
+          icon: $r('sys.symbol.arrow_left_arrow_right'),
+          label: $r('app.string.source_switch_title'),
+          diameter: AppTitleBar.ButtonSize,
+          iconSize: AppTitleBar.IconSize,
+          iconColor: '#FFFFFF',
+          ringOnly: true,
+          ringColor: '#66FFFFFF',
+          floatShadow: false,
+          onPress: (): void => { this.showSourceSwitch = true; }
+        })
           .enabled(!this.reloadingChapter && !this.playbackLoading())
           .bindSheet($$this.showSourceSwitch, this.buildSourceSwitchSheet(), {
             height: '82%', detents: ['82%', '45%', SheetSize.LARGE], dragBar: true, preferType: SheetType.BOTTOM, showClose: true,
@@ -2224,13 +2254,18 @@ export struct PlayerPage {
             blurStyle: AppMaterial.ReaderSheetBlur, systemMaterial: AppMaterial.ReaderSheetThick
           })
       }
-      Button({ type: ButtonType.Circle }) {
-        SymbolGlyph($r('sys.symbol.square_grid_2x2')).fontSize(24).fontColor(['#FFFFFF'])
-      }
-        .width(40).height(40).backgroundColor(Color.Transparent)
-        .accessibilityText($r('app.string.reader_more'))
+      ImmersiveCircleButton({
+        icon: $r('sys.symbol.square_grid_2x2'),
+        label: $r('app.string.reader_more'),
+        diameter: AppTitleBar.ButtonSize,
+        iconSize: AppTitleBar.IconSize,
+        iconColor: '#FFFFFF',
+        ringOnly: true,
+        ringColor: '#66FFFFFF',
+        floatShadow: false,
+        onPress: (): void => { this.showPlayerMenu = !this.showPlayerMenu; }
+      })
         .id('player-more-menu')
-        .onClick((): void => { this.showPlayerMenu = !this.showPlayerMenu; })
         .bindMenu(this.showPlayerMenu, this.buildPlayerMenu(), this.playerMenuOptions())
     }
     .width('100%')

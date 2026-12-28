@@ -648,24 +648,24 @@ export default class EntryAbility extends UIAbility {
       await windowStage.loadContent('pages/WearablePage');
       return;
     }
-    try {
-      await WindowUtils.setupImmersive(windowStage, this.context.config.colorMode);
-    } catch (err) {
-      hilog.error(DOMAIN, TAG, 'Immersive setup failed: %{public}s', JSON.stringify(err));
-    }
-
+    // 窗口沉浸式与本地偏好/主题预加载互不依赖，并行执行缩短首帧前的等待。
+    const immersive: Promise<void> = WindowUtils.setupImmersive(windowStage, this.context.config.colorMode)
+      .catch((err: Error): void => {
+        hilog.error(DOMAIN, TAG, 'Immersive setup failed: %{public}s', JSON.stringify(err));
+      });
     // 恢复本地主题和展示状态后再构建页面，避免首帧默认套装闪烁；不等待网络核验。
+    const preload: Promise<void> = Promise.all([
+      PreferenceService.init(this.context).catch((): void => {}),
+      BottomTabIconService.instance.init(this.context).catch((): void => {}),
+      AppBackgroundService.instance.init(this.context).catch((): void => {}),
+      MembershipService.instance.prepareAppearance(this.context)
+    ]).then((): void => {});
+    await Promise.all([immersive, preload]);
     try {
       HiCarService.instance.bindWindow(await windowStage.getMainWindow());
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'HiCar window unavailable: %{public}s', String(error));
     }
-    await Promise.all([
-      PreferenceService.init(this.context).catch((): void => {}),
-      BottomTabIconService.instance.init(this.context).catch((): void => {}),
-      AppBackgroundService.instance.init(this.context).catch((): void => {}),
-      MembershipService.instance.prepareAppearance(this.context)
-    ]);
     if (!GeneralSettings.current.followSystemRotation) {
       await WindowUtils.setFollowSystemRotation(false).catch((err: Error): void => {
         hilog.warn(DOMAIN, TAG, 'Portrait orientation: %{public}s', err.message);

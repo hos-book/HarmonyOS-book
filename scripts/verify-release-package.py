@@ -33,7 +33,15 @@ def verify_hap(data, name, args):
         summary['bundledModels'] = len(bundled_models)
         key_file = Path(__file__).resolve().parents[1] / 'signing/model-pack.key'
         release_key = key_file.read_bytes() if key_file.exists() else None
-        for abi in ['arm64-v8a', 'x86_64']:
+        native_abis = sorted({resource.split('/')[1] for resource in hap.namelist()
+                              if resource.startswith('libs/') and resource.count('/') == 2})
+        summary['nativeAbis'] = native_abis
+        if 'arm64-v8a' not in native_abis:
+            errors.append('Missing arm64-v8a native libraries')
+        extra_abis = [abi for abi in native_abis if abi != 'arm64-v8a']
+        if extra_abis:
+            errors.append('Release package must bundle only arm64-v8a libraries: ' + ', '.join(extra_abis))
+        for abi in ['arm64-v8a']:
             library = f'libs/{abi}/libmodel_pack_crypto.so'
             if library not in hap.namelist():
                 errors.append('Missing model-pack crypto bridge: ' + abi)

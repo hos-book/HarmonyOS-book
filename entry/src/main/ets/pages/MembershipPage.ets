@@ -225,7 +225,7 @@ export struct MembershipPage {
       }.width('100%').hitTestBehavior(HitTestMode.Transparent)
     }.width('100%').height('100%').backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground)).clip(true)
     .bindSheet($$this.showMembership, this.membershipSheet(), {
-      height: '90%', detents: ['90%', '45%', SheetSize.LARGE], preferType: SheetType.BOTTOM, showClose: false, dragBar: true, backgroundColor: MEMBERSHIP_BACKGROUND_TOP
+      height: SheetSize.LARGE, detents: [SheetSize.LARGE, '45%'], preferType: SheetType.BOTTOM, showClose: false, dragBar: true, backgroundColor: MEMBERSHIP_BACKGROUND_TOP
     })
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
   }

@@ -115,7 +115,7 @@ import { TextReadingProgressService } from '../service/text/TextReadingProgressS
 import { OnlineTextContentCache } from '../service/text/OnlineTextContentCache';
 import { ReaderCacheService } from '../service/ReaderCacheService';
 import { TextReadingSettingsService } from '../service/text/TextReadingSettingsService';
-import { AppColor, AppFont, AppSpace, AppRadius, AppMaterial } from '../theme/Theme';
+import { AppColor, AppFont, AppSpace, AppRadius, AppMaterial, AppTitleBar } from '../theme/Theme';
 import { ChapterDataSource } from '../utils/ChapterDataSource';
 import { SearchCache } from '../utils/SearchCache';
 import { ReaderFullTextSearchPanel, ReaderSearchSession } from '../components/ReaderFullTextSearchPanel';
@@ -136,6 +136,8 @@ const READER_CHAPTER_ROW_HEIGHT: number = 64;
 const READER_CHAPTER_JUMP_DISTANCE: number = 200;
 const READER_TEXT_HORIZONTAL_PADDING: number = 24;
 const READER_COLUMN_GAP: number = 48;
+// 单章正文同步排版的安全上限；整本合一的超长章节超过后在 UI 线程排版会触发 THREAD_BLOCK_6S。
+const READER_MAX_ONLINE_CHAPTER_CHARS: number = 200000;
 const READER_TEXT_HEADER_HEIGHT: number = 22;
 const READER_TEXT_FOOTER_HEIGHT: number = 24;
 const READER_TEXT_LAYOUT_GUARD: number = 4;
@@ -951,13 +953,19 @@ export struct ReaderPage {
 
   @Builder
   private buildSourceActions(): void {
-    Row({ space: 8 }) {
-      ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), floatShadow: false,
-        label: $r('app.string.comic_back'), onPress: (): void => { this.saveProgress(); this.navStack.pop(); } })
+    Row({ space: AppTitleBar.ControlGap }) {
+      ImmersiveCircleButton({
+        icon: $r('sys.symbol.chevron_left'),
+        diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+        ringOnly: true, floatShadow: false,
+        label: $r('app.string.comic_back'), onPress: (): void => { this.saveProgress(); this.navStack.pop(); }
+      })
       ReaderBookTitle({ title: this.book?.title ?? '' }).layoutWeight(1)
       if (this.book !== null && !this.book.id.startsWith('import_')) {
         ImmersiveCircleButton({
-          icon: $r('sys.symbol.arrow_left_arrow_right'), iconSize: 24, floatShadow: false,
+          icon: $r('sys.symbol.arrow_left_arrow_right'),
+          diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+          ringOnly: true, floatShadow: false,
           label: $r('app.string.source_switch_title'),
           onPress: (): void => { this.showSourceSwitch = true; }
         })
@@ -969,12 +977,16 @@ export struct ReaderPage {
           })
       }
       ImmersiveCircleButton({
-        icon: $r('sys.symbol.info_circle'), iconSize: 24, floatShadow: false,
+        icon: $r('sys.symbol.info_circle'),
+        diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+        ringOnly: true, floatShadow: false,
         label: $r('app.string.reader_details'),
         onPress: (): void => { this.openBookDetail(); }
       })
       ImmersiveCircleButton({
-        icon: $r('sys.symbol.square_grid_2x2'), iconSize: 24, floatShadow: false,
+        icon: $r('sys.symbol.square_grid_2x2'),
+        diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
+        ringOnly: true, floatShadow: false,
         label: $r('app.string.reader_more'),
         onPress: (): void => { this.showReaderMenu = !this.showReaderMenu; }
       })
@@ -1252,6 +1264,12 @@ export struct ReaderPage {
     })
   }
 
+  private static ensureReadableChapterLength(content: string): void {
+    if (content.length <= READER_MAX_ONLINE_CHAPTER_CHARS) return;
+    throw new Error(AppLocale.text($r('app.string.localized_reader_page_006'),
+      String(content.length), String(READER_MAX_ONLINE_CHAPTER_CHARS)));
+  }
+
   private async getOnlineTextChapterContent(book: Book, resourceIndex: number, forceReload: boolean = false): Promise<string> {
     const generation = this.textRulesGeneration;
     const raw = await this.getRawOnlineTextChapterContent(book, resourceIndex, forceReload);
@@ -1302,19 +1320,25 @@ export struct ReaderPage {
     }
     const cached = ReaderPage.onlineTextContentCache.get(cacheKey);
     if (!forceReload && cached !== undefined) {
-      ReaderPage.onlineTextContentCache.delete(cacheKey);
-      ReaderPage.onlineTextContentCache.set(cacheKey, cached);
-      hilog.info(READER_LOG_DOMAIN, READER_LOG_TAG, 'reuse cached text content: %{public}s chapter %{public}d',
-        book.title, resourceIndex);
-      this.chapterComments.set(resourceIndex, cached.comments);
-      if (started) DiagnosticLogService.info('reader.chapter', `chapter=${resourceIndex + 1} cache=memory ms=${Date.now() - started}`);
-      return cached.content;
+      if (cached.content.length > READER_MAX_ONLINE_CHAPTER_CHARS) {
+        // 旧缓存可能是整本合一的超大章节，丢弃后重新获取或给出明确上限提示。
+        ReaderPage.onlineTextContentCache.delete(cacheKey);
+      } else {
+        ReaderPage.onlineTextContentCache.delete(cacheKey);
+        ReaderPage.onlineTextContentCache.set(cacheKey, cached);
+        hilog.info(READER_LOG_DOMAIN, READER_LOG_TAG, 'reuse cached text content: %{public}s chapter %{public}d',
+          book.title, resourceIndex);
+        this.chapterComments.set(resourceIndex, cached.comments);
+        if (started) DiagnosticLogService.info('reader.chapter', `chapter=${resourceIndex + 1} cache=memory ms=${Date.now() - started}`);
+        return cached.content;
+      }
     }
     const pending = this.onlineTextContentRequests.get(resourceIndex);
     const request = pending ?? this.readOrFetchOnlineTextContent(book, resourceIndex, chapterUrl, cacheKey, forceReload);
     this.onlineTextContentRequests.set(resourceIndex, request);
     try {
       const content = await request;
+      ReaderPage.ensureReadableChapterLength(content.content);
       // LRU 淘汰：缓存超限时移除最早的
       if (ReaderPage.onlineTextContentCache.size >= ReaderPage.MAX_TEXT_CONTENT_CACHE_SIZE) {
         for (const firstKey of ReaderPage.onlineTextContentCache.keys()) {
@@ -1340,12 +1364,18 @@ export struct ReaderPage {
     const chapter = book.chapters[resourceIndex];
     const context = this.context;
     const cacheStart = DiagnosticLogService.isEnabled() && !forceReload && context !== null ? Date.now() : 0;
-    const saved = !forceReload && context !== null ? await OnlineTextContentCache.readChapter(context, cacheKey) : undefined;
+    let saved = !forceReload && context !== null ? await OnlineTextContentCache.readChapter(context, cacheKey) : undefined;
+    if (saved && saved.content.length > READER_MAX_ONLINE_CHAPTER_CHARS && context !== null) {
+      // 超过分页安全上限的旧缓存不能进入排版；清掉它，尝试重新获取较短章节。
+      await OnlineTextContentCache.removeChapter(context, cacheKey);
+      saved = undefined;
+    }
     if (cacheStart) DiagnosticLogService.info('reader.cache',
       `chapter=${resourceIndex + 1} diskHit=${saved !== undefined} ms=${Date.now() - cacheStart}`);
     if (saved && (saved.commentsLoaded || !book.sourceUrl)) return saved;
     try {
       const value = await BookSourceService.getTextChapterContent(book, chapterUrl, chapter.title, chapter.variables);
+      ReaderPage.ensureReadableChapterLength(value.content);
       const result = new ReaderCommentChapter();
       result.content = value.commentsLoaded ? value.content : OnlineTextPaginator.normalizeContent(value.content);
       result.comments = value.comments;
@@ -1355,7 +1385,7 @@ export struct ReaderPage {
     } catch (error) {
       // 旧缓存首次补齐段评失败时仍可离线阅读正文。
       if (saved) return saved;
-      throw new Error(String(error));
+      throw new Error(error instanceof Error ? error.message : String(error));
     }
   }
 

@@ -1,4 +1,5 @@
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
+import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HdsNavigation, HdsNavigationTitleMode, HideMode, TitleBarContentOptions, BottomBuilderParams, BuilderOptions } from '@kit.UIDesignKit';
 import { RankingBoard, RankingBook, RankingPlatform } from '../model/Ranking';
 import { ImmersiveTabComponent } from '../components/ImmersiveTabComponent';
@@ -31,7 +32,7 @@ import { BookSource } from '../model/BookSource';
 import { Book } from '../model/Book';
 import { ReadingSession, SessionLocation } from '../service/ReadingSessionService';
 import { BookPosterCarousel, BOOK_POSTER_HEIGHT, BOOK_POSTER_DECK_HEIGHT, BOOK_POSTER_COVER_WIDTH } from '../components/BookPosterCarousel';
-import { RankingShelf, RankingGatherCell, CardOrigin } from '../components/RankingShelf';
+import { RankingShelf, RankingGatherCell, CardOrigin, rankingShelfHeight } from '../components/RankingShelf';
 import { RankingCardActions, rankingCardStore } from '../utils/RankingCardStore';
 import { RankingCardStyle, RankingCardClip } from '../components/RankingCardStyle';
 
@@ -1652,6 +1653,11 @@ struct RankingSection {
   @Monitor('board.books')
   updateBoard(): void { this.syncBooks(); }
 
+  /** 槽位已按配置占好位置，数据未到时用与真实内容同高的骨架占位。 */
+  private isPending(): boolean {
+    return this.board.books.length === 0 && this.board.fetchedAt === 0;
+  }
+
   private syncBooks(): void {
     // 用整块榜单数据；货架只渲染窗口内的卡片，数量放开不会增加节点。
     const books = this.board.books;
@@ -1815,13 +1821,32 @@ struct RankingSection {
             .id('rankingSectionTitle-' + this.board.id)
           if (this.board.fetchedAt > 0) {
             Text(rankingUpdateTime(this.board.fetchedAt)).fontSize(11).fontColor(AppTheme.TextSecondary)
+          } else if (this.isPending()) {
+            Row().width(96).height(14).borderRadius(4).backgroundColor(AppColor.Divider)
           }
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Button($r('app.string.ranking_more'), { buttonStyle: ButtonStyleMode.TEXTUAL })
           .fontSize(12).fontColor(AppTheme.TextSecondary).height(44)
+          .enabled(this.board.books.length > 0)
           .onClick(() => this.onMore(this.board))
       }.width('100%').padding({ left: 24, right: 18 }).opacity(this.chromeOpacity)
-      if (this.board.books[0]?.contentType !== 'audio') {
+      if (this.isPending()) {
+        Column({ space: 4 }) {
+          Row({ space: 10 }) {
+            Row().width(32).height(26).borderRadius(6).backgroundColor(AppColor.Divider)
+            Column({ space: 6 }) {
+              Row().width('58%').height(13).borderRadius(4).backgroundColor(AppColor.Divider)
+              Row().width('34%').height(9).borderRadius(4).backgroundColor(AppColor.Divider)
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }.width('100%').height(38).padding({ left: 24, right: 8 }).alignItems(VerticalAlign.Center)
+          Row({ space: 14 }) {
+            Row().width(104).height(138).borderRadius(12).backgroundColor(AppColor.Divider).opacity(0.55)
+            Row().width(120).height(160).borderRadius(14).backgroundColor(AppColor.Divider)
+            Row().width(104).height(138).borderRadius(12).backgroundColor(AppColor.Divider).opacity(0.55)
+          }.width('100%').height(rankingShelfHeight(this.sectionWidth))
+            .justifyContent(FlexAlign.Center).alignItems(VerticalAlign.Center).clip(true)
+        }.width('100%')
+      } else if (this.board.books[0]?.contentType !== 'audio') {
         Column({ space: 4 }) {
           if (this.isTabletSection()) {
             this.tabletFocusHeader()
@@ -2155,10 +2180,23 @@ export struct RankingHomePage {
   private readonly rankingSettingsListener = (): void => {
     this.reloadCategories();
   };
-  private networkBoards: RankingBoard[] = [];
+  /** 网络榜单：按 id 复用的固定槽位对象，数据到达后就地写入 books/fetchedAt。 */
+  private networkPool: Map<string, RankingBoard> = new Map<string, RankingBoard>();
+  /** 整轮加载结束后仍无数据的榜单，下次完整刷新时重试。 */
+  private networkUnavailable: Set<string> = new Set<string>();
+  /** 首屏轮播等待用户排序第一的榜单就绪，或到兜底时间再展示，避免先显示别的榜再被替换。 */
+  private posterHold: boolean = false;
+  private posterGateUntil: number = 0;
+  private posterGateTimer: number = -1;
   private sourceBlocks: HomeBlockSection[] = [];
   private boardOrder: string[] = [];
   private defaultBoards: RankingBoard[] = [];
+
+  private releasePosterHold(): void {
+    if (this.posterGateTimer !== -1) clearTimeout(this.posterGateTimer);
+    this.posterGateTimer = -1;
+    this.posterHold = false;
+  }
 
   private async reloadCategories(): Promise<void> {
     const context = this.getUIContext().getHostContext();
@@ -2175,9 +2213,20 @@ export struct RankingHomePage {
   }
 
   private applyBoards(): void {
-    this.defaultBoards = !this.aggregate ?
-      NetworkRankingService.ordered(this.networkBoards, this.platforms.slice(1)) :
-      RankingService.boards(this.sourceBlocks, this.platforms.slice(1), this.defaultBoards);
+    if (!this.aggregate) {
+      const enabled = this.platforms.slice(1);
+      const slots: RankingBoard[] = [];
+      for (const rule of NetworkRankingService.catalog(enabled)) {
+        if (this.networkUnavailable.has(rule.id)) continue;
+        const existing: RankingBoard | undefined = this.networkPool.get(rule.id);
+        const slot: RankingBoard = existing ?? rule;
+        if (existing === undefined) this.networkPool.set(rule.id, slot);
+        slots.push(slot);
+      }
+      this.defaultBoards = slots;
+    } else {
+      this.defaultBoards = RankingService.boards(this.sourceBlocks, this.platforms.slice(1), this.defaultBoards);
+    }
     this.boards = RankingPreferences.orderBoards(this.defaultBoards, this.boardOrder);
     this.syncBoards();
   }
@@ -2233,6 +2282,7 @@ export struct RankingHomePage {
   }
 
   aboutToDisappear(): void {
+    this.releasePosterHold();
     RankingPreferences.unsubscribe(this.rankingSettingsListener);
     WindowUtils.removeReaderColorListener(this.statusBarColorListener);
     this.alive = false;
@@ -2287,21 +2337,29 @@ export struct RankingHomePage {
     if (!sameOrder) {
       this.boardData.setItems(visible);
     }
+    if (this.posterHold) {
+      const firstReady: boolean = visible.length > 0 && visible[0].books.length > 0;
+      if (firstReady || Date.now() >= this.posterGateUntil) this.releasePosterHold();
+    }
     const posters: RankingBook[] = [];
     const seen = new Set<string>();
     // 各分类轮流提供轮播内容，跨榜去重。
-    for (let index = 0; index < 6 && posters.length < 6; index++) {
-      for (const board of visible) {
-        const book = board.books[index];
-        if (book === undefined || posters.length >= 6) continue;
-        const key = JSON.stringify([book.contentType, book.title.trim(), book.author.trim()]);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        book.loadDetails?.();
-        posters.push(book);
+    if (!this.posterHold) {
+      for (let index = 0; index < 6 && posters.length < 6; index++) {
+        for (const board of visible) {
+          const book = board.books[index];
+          if (book === undefined || posters.length >= 6) continue;
+          const key = JSON.stringify([book.contentType, book.title.trim(), book.author.trim()]);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          book.loadDetails?.();
+          posters.push(book);
+        }
       }
     }
-    this.posterItems = posters;
+    const samePosters: boolean = posters.length === this.posterItems.length &&
+      posters.every((book: RankingBook, index: number): boolean => book.id === this.posterItems[index].id);
+    if (!samePosters) this.posterItems = posters;
     this.posterCount = posters.length;
     if (this.activeBoard !== undefined) {
       const id = this.activeBoard.id;
@@ -2318,6 +2376,20 @@ export struct RankingHomePage {
     const generation = ++this.generation;
     const current = (): boolean => this.alive && generation === this.generation;
     this.loading = true;
+    if (!this.aggregate && !nextBatch) {
+      this.networkUnavailable.clear();
+      if (this.posterCount === 0) {
+        this.releasePosterHold();
+        this.posterHold = true;
+        this.posterGateUntil = Date.now() + 1200;
+        this.posterGateTimer = setTimeout((): void => {
+          this.posterGateTimer = -1;
+          if (!this.alive || !this.posterHold) return;
+          this.posterHold = false;
+          this.syncBoards();
+        }, 1200);
+      }
+    }
     if (this.boardUpdateTimer !== -1) clearTimeout(this.boardUpdateTimer);
     this.boardUpdateTimer = -1;
     const board = nextBatch ? this.activeBoard : undefined;
@@ -2333,12 +2405,33 @@ export struct RankingHomePage {
       await this.reloadCategories();
       if (!current()) return;
       if (!this.aggregate) {
-        if (!nextBatch) this.networkBoards = [];
         await NetworkRankingService.load(channel, board?.id ?? '', current, (batch: RankingBoard[]): void => {
-          const ids = new Set(batch.map((item: RankingBoard): string => item.id));
-          this.networkBoards = this.networkBoards.filter((item: RankingBoard): boolean => !ids.has(item.id)).concat(batch);
-          if (this.active && !this.boardTransitioning && !this.boardFlowActive) this.applyBoards();
+          for (const incoming of batch) {
+            const slot: RankingBoard | undefined = this.networkPool.get(incoming.id);
+            if (slot === undefined) {
+              this.networkPool.set(incoming.id, incoming);
+            } else if (slot !== incoming) {
+              slot.books = incoming.books;
+              slot.fetchedAt = incoming.fetchedAt;
+            }
+          }
+          const activeBoard: RankingBoard | undefined = this.activeBoard;
+          if (activeBoard !== undefined &&
+            batch.some((item: RankingBoard): boolean => item.id === activeBoard.id)) {
+            this.setBoardContent(activeBoard);
+          }
+          if (this.active && !this.boardTransitioning && !this.boardFlowActive) this.syncBoards();
         });
+        if (current() && board === undefined) {
+          const failed: string[] = [];
+          this.networkPool.forEach((slot: RankingBoard, id: string): void => {
+            if (slot.books.length === 0 && slot.fetchedAt === 0) failed.push(id);
+          });
+          for (const id of failed) {
+            this.networkPool.delete(id);
+            this.networkUnavailable.add(id);
+          }
+        }
         return;
       }
       await this.sourceRankingLoader.load((batch: HomeBlockSection[]): void => {
@@ -2358,6 +2451,7 @@ export struct RankingHomePage {
         this.loading = false;
         this.refreshing = false;
         this.sourceBlocks = blocks;
+        this.releasePosterHold();
         this.applyBoards();
       }
     }
@@ -4266,7 +4360,7 @@ export struct RankingHomePage {
         onVerticalScroll: (offset: number): void => this.scrollFromPoster(offset),
         onVerticalFling: (velocity: number): void => this.flingFromPoster(velocity) })
       .onVisibleAreaChange([0, 0.5, 1], (visible: boolean, ratio: number): void => { this.posterVisible = visible && ratio >= 0.5; })
-    } else if (this.loading) {
+    } else if (this.loading || this.posterHold) {
       Row({ space: 16 }) {
         Column({ space: 14 }) {
           Row().height(22).width('80%').backgroundColor(AppColor.Divider).borderRadius(6)
@@ -4328,7 +4422,8 @@ export struct RankingHomePage {
           Column({ space: 12 }) {
             Text(platform.name).fontSize(19).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
             Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(10), cross: LengthMetrics.vp(10) } }) {
-              ForEach(this.boards.filter((board: RankingBoard): boolean => board.platformId === platform.id),
+              ForEach(this.boards.filter((board: RankingBoard): boolean => board.platformId === platform.id &&
+                (board.books.length > 0 || board.fetchedAt > 0)),
                 (board: RankingBoard) => {
                   Button(board.title, { buttonStyle: ButtonStyleMode.TEXTUAL }).fontColor(AppTheme.TextPrimary)
                     .height(44).backgroundColor(AppColor.Divider).onClick(() => this.openBoard(board))
@@ -4371,7 +4466,7 @@ export struct RankingHomePage {
 
 
   private posterHeight(): number {
-    return this.loading || this.posterCount > 0 ? RANKING_POSTER_HEIGHT : 0;
+    return this.loading || this.posterHold || this.posterCount > 0 ? RANKING_POSTER_HEIGHT : 0;
   }
 
   /** 首页 chrome（搜索/海报/分类）在收拢阶段淡出；榜单页盖住后不再参与。 */
