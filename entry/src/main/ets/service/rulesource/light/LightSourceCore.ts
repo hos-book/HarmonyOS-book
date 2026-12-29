@@ -41,6 +41,9 @@ import { LightSourceTiming } from './LightSourceTiming';
 import { LightSourceDefinition } from './LightSourceDefinition';
 import { LightSourceRequest, LightSourceRequestPolicy } from './LightSourceRequestPolicy';
 
+/** 校验只取首条有效结果，少解析其余候选避免在搜索字段规则上浪费时间。 */
+const HEALTH_SEARCH_CANDIDATES: number = 4;
+
 export class LightSourceCore {
   /** App prefetch reuses the upstream bounded image transport and source cookie scope. */
   static async cacheComicImages(localJson: string, urlsJson: string, request?: LightSourceRequest): Promise<string> {
@@ -489,6 +492,7 @@ export class LightSourceCore {
         const items = await coordinator.search(keyword, () => {}, {
           targetSources: [source],
           maxResultsPerSource: 50,
+          maxCandidatesPerSource: healthCheck ? HEALTH_SEARCH_CANDIDATES : undefined,
           healthCheck,
           onSourceComplete: healthCheck ? async (_source: BookSource, result: SearchSourceResult): Promise<void> => {
             sample = result.books;

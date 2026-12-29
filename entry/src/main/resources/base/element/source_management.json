@@ -182,7 +182,7 @@
     },
     {
       "name": "source_manage_import_result",
-      "value": "已导入或更新 %d 个书源，%d 个锁定书源未覆盖"
+      "value": "已导入或更新 %d 个书源，合并重复 %d 个，%d 个锁定书源未覆盖"
     },
     {
       "name": "source_manage_test_settings",
@@ -215,6 +215,50 @@
     {
       "name": "source_manage_test_selected",
       "value": "所选书源"
+    },
+    {
+      "name": "source_manage_test_pick",
+      "value": "多选书源"
+    },
+    {
+      "name": "source_manage_test_pick_search",
+      "value": "搜索书源名称或地址"
+    },
+    {
+      "name": "source_manage_test_pick_empty",
+      "value": "没有匹配的书源"
+    },
+    {
+      "name": "source_manage_test_pick_required",
+      "value": "请先选择要校验的书源"
+    },
+    {
+      "name": "source_manage_test_mode_required",
+      "value": "请至少选择一种校验方式"
+    },
+    {
+      "name": "source_manage_duplicates_title",
+      "value": "清理重复书源"
+    },
+    {
+      "name": "source_manage_duplicates_none",
+      "value": "没有发现可以清理的重复书源"
+    },
+    {
+      "name": "source_manage_duplicates_summary",
+      "value": "发现 %d 组重复书源，确认后将删除 %d 个重复项（锁定项保留）；点击条目可切换保留项"
+    },
+    {
+      "name": "source_manage_duplicates_keep",
+      "value": "保留"
+    },
+    {
+      "name": "source_manage_duplicates_confirm",
+      "value": "确认清理"
+    },
+    {
+      "name": "source_manage_duplicates_cleaned",
+      "value": "已清理 %d 个重复书源"
     },
     {
       "name": "source_manage_test_start",

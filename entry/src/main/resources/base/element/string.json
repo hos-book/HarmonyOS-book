@@ -4084,6 +4084,66 @@
       "value": "书源校验超时（总时限 %s 秒）"
     },
     {
+      "name": "rule_source_test_progress_running",
+      "value": "正在检测书源"
+    },
+    {
+      "name": "rule_source_test_progress_passed",
+      "value": "检测通过"
+    },
+    {
+      "name": "rule_source_test_progress_failed",
+      "value": "检测未通过"
+    },
+    {
+      "name": "rule_source_test_progress_hint",
+      "value": "正在按顺序检测，请稍候..."
+    },
+    {
+      "name": "rule_source_test_progress_preparing",
+      "value": "正在准备检测..."
+    },
+    {
+      "name": "rule_source_test_progress_elapsed",
+      "value": "检测耗时 %s 秒"
+    },
+    {
+      "name": "rule_source_test_step_search",
+      "value": "搜索书源"
+    },
+    {
+      "name": "rule_source_test_step_detail",
+      "value": "获取书籍详情"
+    },
+    {
+      "name": "rule_source_test_step_toc",
+      "value": "加载书籍目录"
+    },
+    {
+      "name": "rule_source_test_step_content",
+      "value": "读取正文内容"
+    },
+    {
+      "name": "rule_source_test_step_discover",
+      "value": "检查发现页"
+    },
+    {
+      "name": "rule_source_test_step_discover_detail",
+      "value": "获取发现书籍详情"
+    },
+    {
+      "name": "rule_source_test_step_discover_toc",
+      "value": "加载发现书籍目录"
+    },
+    {
+      "name": "rule_source_test_step_discover_content",
+      "value": "读取发现书籍内容"
+    },
+    {
+      "name": "rule_source_test_step_finish",
+      "value": "完成检测"
+    },
+    {
       "name": "rule_source_bulk_action",
       "value": "一键测试全部"
     },
@@ -4134,6 +4194,18 @@
     {
       "name": "rule_source_bulk_retained",
       "value": "已保留"
+    },
+    {
+      "name": "rule_source_bulk_live_title",
+      "value": "检测实况"
+    },
+    {
+      "name": "rule_source_bulk_live_count",
+      "value": "正在检测 %d 个书源"
+    },
+    {
+      "name": "rule_source_bulk_recent_title",
+      "value": "最近完成"
     },
     {
       "name": "rule_source_delete_title",
@@ -4902,6 +4974,10 @@
     {
       "name": "reader_turn_ripple",
       "value": "水波纹"
+    },
+    {
+      "name": "reader_turn_blur",
+      "value": "雾化"
     },
     {
       "name": "reader_turn_speed",

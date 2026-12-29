@@ -254,7 +254,7 @@ export class ReadingBackupService {
       (settings.paragraphSpacing === undefined || ReadingBackupService.inRange(settings.paragraphSpacing, 0, 2)) &&
       ReadingBackupService.inRange(settings.fontWeight, 100, 900) &&
       (settings.themeId === undefined || findThemePreset(settings.themeId) !== null) &&
-      ['cover', 'none', 'simulation', 'ripple', 'slide', 'vertical'].includes(settings.pageTurnMode) &&
+      ['cover', 'none', 'simulation', 'ripple', 'blur', 'slide', 'vertical'].includes(settings.pageTurnMode) &&
       (settings.pageTurnSpeed === undefined || ['slow', 'standard', 'fast'].includes(settings.pageTurnSpeed)) &&
       (settings.pageTurnSound === undefined || ['none', 'paper'].includes(settings.pageTurnSound)) &&
       (settings.volumeKeyPageTurn === undefined || typeof settings.volumeKeyPageTurn === 'boolean') &&

@@ -182,7 +182,7 @@
     },
     {
       "name": "source_manage_import_result",
-      "value": "%d book sources have been imported or updated, and %d locked book sources have not been covered."
+      "value": "%d book sources have been imported or updated, %d duplicates merged, and %d locked book sources have not been covered."
     },
     {
       "name": "source_manage_test_settings",
@@ -215,6 +215,50 @@
     {
       "name": "source_manage_test_selected",
       "value": "Selected book source"
+    },
+    {
+      "name": "source_manage_test_pick",
+      "value": "Select multiple sources"
+    },
+    {
+      "name": "source_manage_test_pick_search",
+      "value": "Search source name or URL"
+    },
+    {
+      "name": "source_manage_test_pick_empty",
+      "value": "No matching book sources"
+    },
+    {
+      "name": "source_manage_test_pick_required",
+      "value": "Select book sources to verify first"
+    },
+    {
+      "name": "source_manage_test_mode_required",
+      "value": "Select at least one verification mode"
+    },
+    {
+      "name": "source_manage_duplicates_title",
+      "value": "Clean up duplicate book sources"
+    },
+    {
+      "name": "source_manage_duplicates_none",
+      "value": "No duplicate book sources to clean up"
+    },
+    {
+      "name": "source_manage_duplicates_summary",
+      "value": "%d duplicate groups found; %d duplicate entries will be deleted after confirmation (locked entries are kept). Tap an entry to choose which one to keep."
+    },
+    {
+      "name": "source_manage_duplicates_keep",
+      "value": "Keep"
+    },
+    {
+      "name": "source_manage_duplicates_confirm",
+      "value": "Clean up"
+    },
+    {
+      "name": "source_manage_duplicates_cleaned",
+      "value": "Cleaned up %d duplicate book sources"
     },
     {
       "name": "source_manage_test_start",

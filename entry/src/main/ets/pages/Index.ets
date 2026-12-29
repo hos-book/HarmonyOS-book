@@ -136,6 +136,8 @@ struct Index {
   private hiCarBackHandler: (() => boolean) | undefined = undefined;
   private manualCarBackHandler: (() => boolean) | undefined = undefined;
   @Local showStartupSplash: boolean = !AppStorage.get<boolean>('gelStartupSplashShown');
+  @Local startupSplashStarted: boolean = false;
+  @Local startupContentOpacity: number = 1;
   @Local companionEnabled: boolean = GeneralSettings.current.jianjianCompanionEnabled;
   private readonly companionChangedListener: () => void = (): void => {
     this.getUIContext().runScopedTask((): void => {
@@ -229,6 +231,9 @@ struct Index {
     this.applyImageMemoryLimits();
     WindowUtils.addReaderColorListener(this.detailStatusBarColorListener);
     AppStorage.setOrCreate<boolean>('gelStartupSplashShown', true);
+    if (this.showStartupSplash && !this.hiCarState.carWindow) {
+      this.startupContentOpacity = 0;
+    }
     this.companionEnabled = GeneralSettings.current.jianjianCompanionEnabled;
     emitter.on(EVT_JIANJIAN_COMPANION_CHANGED, this.companionChangedListener);
     emitter.on(EVT_USAGE_STATS_UPDATED, this.checkReadingGoal);
@@ -292,6 +297,9 @@ struct Index {
 
   onPageShow(): void {
     this.applyImageMemoryLimits();
+    if (this.showStartupSplash && !this.hiCarState.carWindow && !this.startupSplashStarted) {
+      this.startupSplashStarted = true;
+    }
     this.companionActive = true;
     this.startNightCare();
     const pending = AppStorage.get<WidgetRoute>(KEY_WIDGET_ROUTE);
@@ -1328,6 +1336,12 @@ struct Index {
     this.playerPreview = bookId.length > 0 ? new PlayerPreviewController(this.navStack, bookId) : undefined;
   }
 
+  private revealStartupContent(): void {
+    this.getUIContext().animateTo({ duration: 420, curve: AppCurve.Emphasized }, (): void => {
+      this.startupContentOpacity = 1;
+    });
+  }
+
   private openMiniPlayer(bookId: string): void {
     const preview = this.playerPreview;
     const node = preview?.bookId === bookId ? preview.takePage() : undefined;
@@ -1385,6 +1399,7 @@ struct Index {
       }
     })
     .navDestination(this.routerMap)
+    .opacity(this.startupContentOpacity)
     .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
       operation: NavigationOperation): NavigationAnimatedTransition | undefined => {
       return this.oneShotNavigationTransition(from, to, operation);
@@ -1471,7 +1486,11 @@ struct Index {
       .transition(TransitionEffect.OPACITY.animation({ duration: 200, curve: Curve.EaseInOut }))
     }
     if (this.showStartupSplash && !this.hiCarState.carWindow) {
-      StartupSplash({ onFinished: (): void => { this.showStartupSplash = false; } })
+      StartupSplash({
+        startSignal: this.startupSplashStarted,
+        onReveal: (): void => this.revealStartupContent(),
+        onFinished: (): void => { this.showStartupSplash = false; }
+      })
     }
     }.width('100%').height('100%')
   }

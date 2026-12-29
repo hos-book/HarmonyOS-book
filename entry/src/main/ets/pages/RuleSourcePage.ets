@@ -7,7 +7,7 @@ import { fileIo, picker } from '@kit.CoreFileKit';
 import { RuleSourceImportQueue } from '../service/rulesource/RuleSourceImportQueue';
 import { RuleSourceNoticeService } from '../service/rulesource/RuleSourceNoticeService';
 import lazy { scanBarcode, scanCore } from '@kit.ScanKit';
-import { LocalRuleSource, LocalRuleSourceStatus, LocalRuleSourceType } from '../model/LocalRuleSource';
+import { LocalRuleSource, LocalRuleSourceHealth, LocalRuleSourceStatus, LocalRuleSourceType, LocalRuleHealthProgress } from '../model/LocalRuleSource';
 import { RuleSourceLoginRouteParams } from '../model/RuleSourceLogin';
 import { BookSourceService } from '../service/BookSourceService';
 import {
@@ -18,14 +18,17 @@ import { LocalRuleSourceImportService } from '../service/rulesource/LocalRuleSou
 import { LocalRuleSourceFileImporter, RuleSourceFileImportResult } from '../service/rulesource/LocalRuleSourceFileImporter';
 import {
   LocalRuleSourceBulkTester,
+  LocalRuleSourceBulkTestItem,
   LocalRuleSourceBulkTestProgress,
   LocalRuleSourceBulkTestReport
 } from '../service/rulesource/LocalRuleSourceBulkTester';
 import { LocalRuleSourceRepository, EVT_RULE_SOURCE_LOGIN_CHANGED } from '../service/rulesource/LocalRuleSourceRepository';
+import { LocalRuleSourceUrlIdentity } from '../service/rulesource/LocalRuleSourceUrlIdentity';
 import { LocalRuleSourceCodec } from '../service/rulesource/LocalRuleSourceCodec';
 import { LocalRuleTlsTrustStore } from '../service/rulesource/LocalRuleTlsTrustStore';
 import { LightSourceCookies as LocalRuleHttpClient } from '../service/rulesource/light/LightSourceCookies';
 import { SourceDataService, EVT_RULE_SOURCES_CHANGED } from '../service/SourceDataService';
+import { PreferenceService } from '../service/PreferenceService';
 import { AppTheme, AppColor, AppFont, AppMaterial, AppRadius, AppSpace } from '../theme/Theme';
 import { CharsetCodec } from '../utils/CharsetCodec';
 import { WindowUtils } from '../utils/WindowUtils';
@@ -64,6 +67,31 @@ class RuleSourceListItem {
     this.sourceUrl = source.bookSourceUrl;
     this.source = source;
     this.index = index;
+  }
+}
+
+@ObservedV2
+class RuleSourceDuplicateGroup {
+  readonly key: string;
+  readonly sources: LocalRuleSource[];
+  @Trace keeperUrl: string;
+
+  constructor(key: string, sources: LocalRuleSource[], keeperUrl: string) {
+    this.key = key;
+    this.sources = sources;
+    this.keeperUrl = keeperUrl;
+  }
+}
+
+class RuleSourceTestStep {
+  readonly key: string;
+  readonly state: string;
+  readonly detail: string;
+
+  constructor(key: string, state: string, detail: string = '') {
+    this.key = key;
+    this.state = state;
+    this.detail = detail;
   }
 }
 
@@ -134,6 +162,9 @@ export struct RuleSourcePage {
   @Local importMenuVisible: boolean = false;
   @Local importDialogKind: string = '';
   private importDialogId: number = -1;
+  private duplicateDialogId: number = -1;
+  @Local duplicateGroups: RuleSourceDuplicateGroup[] = [];
+  @Local duplicateCleanupBusy: boolean = false;
   @Local expandedSourceUrls: Set<string> = new Set();
   @Local talebookSourceUrl: string = '';
   @Local selectedSourceCount: number = 0;
@@ -143,9 +174,18 @@ export struct RuleSourcePage {
   @Local bulkTestPassed: number = 0;
   @Local bulkTestFailed: number = 0;
   @Local bulkTestRetained: number = 0;
+  @Local bulkTestItems: LocalRuleSourceBulkTestItem[] = [];
+  @Local bulkTestRecent: LocalRuleSourceBulkTestItem[] = [];
   @Local loadFailed: boolean = false;
   @Local sourceKeyUnavailable: boolean = false;
   @Local busySourceUrl: string = '';
+  private testProgressDialogId: number = -1;
+  @Local testProgressSourceName: string = '';
+  @Local testProgressSteps: RuleSourceTestStep[] = [];
+  @Local testProgressRunning: boolean = false;
+  @Local testProgressPassed: boolean = false;
+  @Local testProgressFinalMessage: string = '';
+  @Local testProgressElapsedText: string = '';
   @Local managementView: string = '';
   @Local sourceGroups: string[] = [];
   @Local selectedGroup: string = '';
@@ -164,6 +204,10 @@ export struct RuleSourcePage {
   @Local editingGroup: string = '';
   @Local testMode: string = 'search';
   @Local testScope: number = 0;
+  @Local testSelectedSourceCount: number = 0;
+  @Local testSelectionRevision: number = 0;
+  @Local testSourceKeyword: string = '';
+  @Local testSourceOptionCount: number = 0;
   @Local testKeyword: string = RULE_SOURCE_TEST_KEYWORD;
   @Local testFailures: LocalRuleSource[] = [];
   @Local testCancelled: boolean = false;
@@ -175,8 +219,10 @@ export struct RuleSourcePage {
   @Local safeBottom: number = WindowUtils.getBottomSafeVp();
   private orderDataSource: RuleSourceDataSource = new RuleSourceDataSource();
   private failureDataSource: RuleSourceDataSource = new RuleSourceDataSource();
+  private testPickerDataSource: RuleSourceDataSource = new RuleSourceDataSource();
   private orderedSources: LocalRuleSource[] = [];
   private activeTester: LocalRuleSourceBulkTester | undefined = undefined;
+  private testSelectedSources: Set<string> = new Set();
   private selectedSources: Set<string> = new Set();
   private changingSourceUrls: Set<string> = new Set();
   private dataSource: RuleSourceDataSource = new RuleSourceDataSource();
@@ -236,7 +282,26 @@ export struct RuleSourcePage {
     emitter.on(EVT_RULE_SOURCE_LOGIN_CHANGED, this.sourceChangedHandler);
     emitter.on('app.reader.background', this.backgroundHandler);
     emitter.on('app.reader.foreground', this.foregroundHandler);
+    this.restoreSortMode();
     this.loadSources();
+  }
+
+  private async restoreSortMode(): Promise<void> {
+    try {
+      const mode = await PreferenceService.getRuleSourceSortMode();
+      if (!this.pageAttached) return;
+      this.sortMode = mode;
+      this.applyFilters();
+    } catch (_error) {
+      // 读取排序偏好失败时保持默认自定义排序，不影响书源加载。
+    }
+  }
+
+  private selectSortMode(mode: number): void {
+    const normalized = mode >= 1 && mode <= 3 ? mode : 0;
+    this.sortMode = normalized;
+    this.applyFilters();
+    PreferenceService.setRuleSourceSortMode(normalized).catch((): void => {});
   }
 
   aboutToDisappear(): void {
@@ -245,6 +310,8 @@ export struct RuleSourcePage {
     this.noticeResolver = undefined;
     this.importMenuVisible = false;
     this.closeImportDialog();
+    this.closeDuplicateDialog();
+    this.closeTestProgressDialog();
     this.loadRevision++;
     WindowUtils.removeSafeAreaListener(this.safeAreaListener);
     this.stopRefreshCheck();
@@ -302,6 +369,8 @@ export struct RuleSourcePage {
       for (const source of sources) this.sourcesByUrl.set(source.bookSourceUrl, source);
       this.sourceGroups = groups;
       this.sourceCount = sources.length;
+      this.pruneTestSelection();
+      this.refreshTestPickerSources();
       this.applyFilters();
       if (this.managementView === 'order') this.refreshOrderSources();
       this.loadFailed = false;
@@ -436,7 +505,7 @@ export struct RuleSourcePage {
       (this.contentFilter === 3 && source.isComic())));
     filtered.sort((left: LocalRuleSource, right: LocalRuleSource): number => {
       if (left.isPinned !== right.isPinned) return left.isPinned ? -1 : 1;
-      if (this.sortMode === 1) return left.bookSourceName.localeCompare(right.bookSourceName);
+      if (this.sortMode === 1) return this.compareSourceNames(left.bookSourceName, right.bookSourceName);
       if (this.sortMode === 2) return right.lastUpdateTime - left.lastUpdateTime;
       if (this.sortMode === 3) return left.lastUpdateTime - right.lastUpdateTime;
       return left.customOrder - right.customOrder;
@@ -445,6 +514,105 @@ export struct RuleSourcePage {
     this.filteredSources = filtered;
     this.filteredSourceCount = filtered.length;
     this.dataSource.setSources(filtered);
+  }
+
+  private sortableSourceName(name: string): string {
+    const trimmed = name.trim();
+    let index = 0;
+    while (index < trimmed.length) {
+      const code = trimmed.charCodeAt(index);
+      let fullCode = code;
+      let step = 1;
+      if (code >= 0xD800 && code <= 0xDBFF && index + 1 < trimmed.length) {
+        const low = trimmed.charCodeAt(index + 1);
+        if (low >= 0xDC00 && low <= 0xDFFF) {
+          fullCode = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+          step = 2;
+        }
+      }
+      if (this.isSortWhitespace(code) || this.isDecorativeIcon(fullCode)) {
+        index += step;
+        continue;
+      }
+      break;
+    }
+    return trimmed.substring(index).trim();
+  }
+
+  private isSortWhitespace(code: number): boolean {
+    return code === 32 || code === 9 || code === 10 || code === 13 || code === 0xA0 || code === 0x3000;
+  }
+
+  private isDecorativeIcon(code: number): boolean {
+    return code === 0x200D || code === 0xFE0E || code === 0xFE0F || code === 0x20E3 ||
+      (code >= 0x1F000 && code <= 0x1FAFF) ||
+      (code >= 0x2300 && code <= 0x23FF) ||
+      (code >= 0x2600 && code <= 0x27BF) ||
+      (code >= 0x2B00 && code <= 0x2BFF) ||
+      (code >= 0xE0020 && code <= 0xE007F);
+  }
+
+  private isSortDigit(code: number): boolean {
+    return (code >= 48 && code <= 57) || (code >= 0xFF10 && code <= 0xFF19);
+  }
+
+  private sortDigitValue(code: number): number {
+    return code <= 57 ? code - 48 : code - 0xFF10;
+  }
+
+  private isSortLetter(code: number): boolean {
+    return (code >= 48 && code <= 57) ? false :
+      (code >= 0xFF10 && code <= 0xFF19) ? false :
+      (code >= 0x41 && code <= 0x5A) || (code >= 0x61 && code <= 0x7A) ||
+      (code >= 0xFF21 && code <= 0xFF3A) || (code >= 0xFF41 && code <= 0xFF5A) ||
+      (code >= 0xC0 && code <= 0x24F) ||
+      (code >= 0x370 && code <= 0x52F) ||
+      (code >= 0x3040 && code <= 0x30FF) ||
+      (code >= 0x3400 && code <= 0x9FFF) ||
+      (code >= 0xAC00 && code <= 0xD7AF) ||
+      (code >= 0xF900 && code <= 0xFAFF);
+  }
+
+  private sourceNameGroup(name: string): number {
+    if (name.length === 0) return 3;
+    const code = name.charCodeAt(0);
+    if (this.isSortDigit(code)) return 0;
+    if (this.isSortLetter(code)) return 1;
+    return 2;
+  }
+
+  private leadingNumberKey(name: string): string {
+    let index = 0;
+    let digits = '';
+    while (index < name.length) {
+      const code = name.charCodeAt(index);
+      if (!this.isSortDigit(code)) break;
+      digits += String(this.sortDigitValue(code));
+      index++;
+    }
+    let start = 0;
+    while (start < digits.length - 1 && digits.charCodeAt(start) === 48) start++;
+    return digits.substring(start);
+  }
+
+  /** 数字开头按数值排，接着按文字排，特殊符号最后；去掉前缀图标/空白后比较，同名紧邻。 */
+  private compareSourceNames(leftName: string, rightName: string): number {
+    const left = this.sortableSourceName(leftName);
+    const right = this.sortableSourceName(rightName);
+    const leftGroup = this.sourceNameGroup(left);
+    const rightGroup = this.sourceNameGroup(right);
+    if (leftGroup !== rightGroup) return leftGroup - rightGroup;
+    if (leftGroup === 0) {
+      const leftNumber = this.leadingNumberKey(left);
+      const rightNumber = this.leadingNumberKey(right);
+      if (leftNumber.length !== rightNumber.length) return leftNumber.length - rightNumber.length;
+      if (leftNumber !== rightNumber) return leftNumber < rightNumber ? -1 : 1;
+    }
+    const collated = left.localeCompare(right, 'zh-CN');
+    if (collated !== 0) return collated;
+    const raw = leftName.localeCompare(rightName, 'zh-CN');
+    if (raw !== 0) return raw;
+    return leftName.length - rightName.length;
   }
 
   private matchesStatus(source: LocalRuleSource): boolean {
@@ -473,8 +641,23 @@ export struct RuleSourcePage {
 
   private testScopeLabel(): ResourceStr {
     if (this.testScope === 1) return $r('app.string.source_manage_test_visible');
-    if (this.testScope === 2) return $r('app.string.source_manage_test_selected');
+    if (this.testScope === 2) return $r('app.string.source_manage_test_pick');
     return $r('app.string.source_manage_test_all');
+  }
+
+  private testModeHasSearch(): boolean {
+    return this.testMode === 'search' || this.testMode === 'both';
+  }
+
+  private testModeHasReading(): boolean {
+    return this.testMode === 'exploreReading' || this.testMode === 'both';
+  }
+
+  private setTestModeChecked(mode: string, checked: boolean): void {
+    if (this.isBulkTesting) return;
+    const search = mode === 'search' ? checked : this.testModeHasSearch();
+    const reading = mode === 'exploreReading' ? checked : this.testModeHasReading();
+    this.testMode = search && reading ? 'both' : search ? 'search' : reading ? 'exploreReading' : '';
   }
 
   private groupOptions(includeAll: boolean): SelectOption[] {
@@ -538,6 +721,7 @@ export struct RuleSourcePage {
       try { this.trustedHosts = await LocalRuleTlsTrustStore.listTrustedHosts(); }
       catch (_error) { this.showToast($r('app.string.rule_source_operation_failed')); return; }
     }
+    if (view === 'test') this.refreshTestPickerSources();
     this.managementView = view;
   }
 
@@ -554,7 +738,13 @@ export struct RuleSourcePage {
     if (this.selectedSourceCount === 0 || this.busySourceUrl.length > 0 || this.isBulkTesting) return;
     if (action === 'group') { this.groupDraft = ''; this.managementView = 'groupAssign'; return; }
     if (action === 'export') { await this.exportSelectedSources(); return; }
-    if (action === 'test') { this.testScope = 2; this.managementView = 'test'; return; }
+    if (action === 'test') {
+      this.seedTestSelectionFromEditSelection();
+      this.refreshTestPickerSources();
+      this.testScope = 2;
+      this.managementView = 'test';
+      return;
+    }
     this.busySourceUrl = 'batch';
     try {
       const urls = this.selectedSourceUrls();
@@ -680,7 +870,7 @@ export struct RuleSourcePage {
           .map((item: LocalRuleSource) => item.bookSourceUrl);
         urls.push(source.bookSourceUrl);
         await LocalRuleSourceRepository.saveOrder(urls);
-        this.sortMode = 0;
+        this.selectSortMode(0);
       }
       SourceDataService.invalidateLocalSources(source.bookSourceUrl);
       await this.loadSources(false);
@@ -700,7 +890,7 @@ export struct RuleSourcePage {
       await LocalRuleSourceRepository.saveOrder(next.map((source: LocalRuleSource) => source.bookSourceUrl));
       this.orderedSources = next;
       this.orderDataSource.setSources(next);
-      this.sortMode = 0;
+      this.selectSortMode(0);
       SourceDataService.invalidateLocalSources();
       await this.loadSources(false);
     } catch (_error) { this.showToast($r('app.string.rule_source_operation_failed')); }
@@ -826,6 +1016,83 @@ export struct RuleSourcePage {
     return urls;
   }
 
+  private testPickerSources(): LocalRuleSource[] {
+    const keyword = this.testSourceKeyword.trim().toLowerCase();
+    if (keyword.length === 0) return this.allSources;
+    return this.allSources.filter((source: LocalRuleSource): boolean =>
+      source.bookSourceName.toLowerCase().includes(keyword) ||
+      source.bookSourceUrl.toLowerCase().includes(keyword));
+  }
+
+  private refreshTestPickerSources(): void {
+    const sources = this.testPickerSources();
+    this.testSourceOptionCount = sources.length;
+    this.testPickerDataSource.setSources(sources);
+  }
+
+  private pruneTestSelection(): void {
+    if (this.testSelectedSources.size === 0) return;
+    const next = new Set<string>();
+    for (const source of this.allSources) {
+      if (this.testSelectedSources.has(source.bookSourceUrl)) next.add(source.bookSourceUrl);
+    }
+    if (next.size === this.testSelectedSources.size) return;
+    this.testSelectedSources = next;
+    this.testSelectedSourceCount = next.size;
+    this.testSelectionRevision++;
+  }
+
+  private seedTestSelectionFromEditSelection(): void {
+    const next = new Set<string>();
+    for (const source of this.filteredSources) {
+      if (this.isSourceSelected(source.bookSourceUrl, this.selectionRevision)) next.add(source.bookSourceUrl);
+    }
+    this.testSelectedSources = next;
+    this.testSelectedSourceCount = next.size;
+    this.testSelectionRevision++;
+  }
+
+  private isTestSourceSelected(sourceUrl: string, _selectionRevision: number): boolean {
+    return this.testSelectedSources.has(sourceUrl);
+  }
+
+  private toggleTestSource(sourceUrl: string): void {
+    if (this.isBulkTesting) return;
+    const next = new Set<string>(this.testSelectedSources);
+    if (next.has(sourceUrl)) next.delete(sourceUrl);
+    else next.add(sourceUrl);
+    this.testSelectedSources = next;
+    this.testSelectedSourceCount = next.size;
+    this.testSelectionRevision++;
+  }
+
+  private areAllTestPickerSourcesSelected(): boolean {
+    const visible = this.testPickerSources();
+    if (visible.length === 0) return false;
+    for (const source of visible) {
+      if (!this.testSelectedSources.has(source.bookSourceUrl)) return false;
+    }
+    return true;
+  }
+
+  private selectAllTestSources(): void {
+    if (this.isBulkTesting) return;
+    const visible = this.testPickerSources();
+    const next = new Set<string>(this.testSelectedSources);
+    const selectAll = !this.areAllTestPickerSourcesSelected();
+    for (const source of visible) {
+      if (selectAll) next.add(source.bookSourceUrl);
+      else next.delete(source.bookSourceUrl);
+    }
+    this.testSelectedSources = next;
+    let count = 0;
+    for (const source of this.allSources) {
+      if (next.has(source.bookSourceUrl)) count++;
+    }
+    this.testSelectedSourceCount = count;
+    this.testSelectionRevision++;
+  }
+
   private finishBatchEdit(): void {
     this.resetSelection();
     this.isEditMode = false;
@@ -941,7 +1208,6 @@ export struct RuleSourcePage {
       this.fileImportResult = result;
       this.hasFileImportResult = true;
       if (result.imported > 0) {
-        this.sortMode = 0;
         this.searchKeyword = '';
         this.selectedGroup = '';
         this.statusFilter = 0;
@@ -1063,16 +1329,20 @@ export struct RuleSourcePage {
       return false;
     }
     let importedCount = 0;
+    let duplicateCount = 0;
+    let skippedLockedCount = 0;
     try {
-      importedCount = await LocalRuleSourceImportService.importSources(report.sources);
+      const stats = await LocalRuleSourceImportService.importSourcesWithStats(report.sources);
+      importedCount = stats.writtenCount;
+      duplicateCount = stats.duplicateCount;
+      skippedLockedCount = stats.skippedLockedCount;
     } catch (error) {
       if (error instanceof Error) throw error;
       throw new Error(String(error));
     }
-    if (importedCount > 0) this.sortMode = 0;
     SourceDataService.invalidateLocalSources();
     await this.loadSources(false);
-    this.showToast($r('app.string.source_manage_import_result', importedCount, report.sources.length - importedCount));
+    this.showToast($r('app.string.source_manage_import_result', importedCount, duplicateCount, skippedLockedCount));
     return importedCount > 0;
   }
 
@@ -1140,6 +1410,120 @@ export struct RuleSourcePage {
     this.navStack.pushPathByName('RuleSourceDebugPage', params);
   }
 
+  private testStepLabel(key: string): ResourceStr {
+    switch (key) {
+      case 'search': return $r('app.string.rule_source_test_step_search');
+      case 'detail': return $r('app.string.rule_source_test_step_detail');
+      case 'toc': return $r('app.string.rule_source_test_step_toc');
+      case 'content': return $r('app.string.rule_source_test_step_content');
+      case 'discover': return $r('app.string.rule_source_test_step_discover');
+      case 'discover-detail': return $r('app.string.rule_source_test_step_discover_detail');
+      case 'discover-toc': return $r('app.string.rule_source_test_step_discover_toc');
+      case 'discover-content': return $r('app.string.rule_source_test_step_discover_content');
+      case 'finish': return $r('app.string.rule_source_test_step_finish');
+      default: return key;
+    }
+  }
+
+  private testProgressTitle(): ResourceStr {
+    if (this.testProgressRunning) return $r('app.string.rule_source_test_progress_running');
+    return this.testProgressPassed ? $r('app.string.rule_source_test_progress_passed') :
+      $r('app.string.rule_source_test_progress_failed');
+  }
+
+  private async openTestProgressDialog(source: LocalRuleSource): Promise<boolean> {
+    this.testProgressSourceName = source.bookSourceName;
+    this.testProgressSteps = [];
+    this.testProgressRunning = true;
+    this.testProgressPassed = false;
+    this.testProgressFinalMessage = '';
+    this.testProgressElapsedText = '';
+    const prompt = this.getUIContext().getPromptAction();
+    try {
+      const options: promptAction.CustomDialogOptions = {
+        builder: (): void => { this.buildTestProgressDialog(); },
+        alignment: DialogAlignment.Center,
+        width: Math.min(400, WindowUtils.getWindowWidthVp() - 32),
+        cornerRadius: AppRadius.Xl,
+        autoCancel: true,
+        onDidDisappear: (): void => {
+          this.testProgressDialogId = -1;
+        }
+      };
+      if (PlatformCompat.immersiveMaterial) {
+        options.systemMaterial = AppMaterial.DialogUltraThick;
+      } else {
+        options.backgroundBlurStyle = BlurStyle.COMPONENT_ULTRA_THICK;
+      }
+      const dialogId = await prompt.openCustomDialog(options);
+      if (!this.pageAttached) {
+        prompt.closeCustomDialog(dialogId);
+        return false;
+      }
+      this.testProgressDialogId = dialogId;
+      return true;
+    } catch (_error) {
+      this.testProgressDialogId = -1;
+      return false;
+    }
+  }
+
+  private updateTestProgress(progress: LocalRuleHealthProgress): void {
+    const next = this.testProgressSteps.slice();
+    let index = -1;
+    for (let i = 0; i < next.length; i++) {
+      if (next[i].key === progress.key) {
+        index = i;
+        break;
+      }
+    }
+    const step = new RuleSourceTestStep(progress.key, progress.state, progress.detail);
+    if (index >= 0) next[index] = step;
+    else next.push(step);
+    this.testProgressSteps = next;
+  }
+
+  private finishTestProgress(health: LocalRuleSourceHealth): void {
+    this.testProgressRunning = false;
+    this.testProgressPassed = health.status === LocalRuleSourceStatus.READY;
+    this.testProgressFinalMessage = health.message;
+    this.testProgressElapsedText = (Math.max(0, health.responseTimeMs) / 1000).toFixed(1);
+    const next: RuleSourceTestStep[] = [];
+    for (const step of this.testProgressSteps) {
+      if (step.state === 'running') {
+        next.push(new RuleSourceTestStep(step.key, this.testProgressPassed ? 'done' : 'failed', health.message));
+      } else {
+        next.push(step);
+      }
+    }
+    next.push(new RuleSourceTestStep('finish', this.testProgressPassed ? 'done' : 'failed'));
+    this.testProgressSteps = next;
+  }
+
+  private failTestProgress(message: string): void {
+    this.testProgressRunning = false;
+    this.testProgressPassed = false;
+    this.testProgressFinalMessage = message;
+    this.testProgressElapsedText = '';
+    const next: RuleSourceTestStep[] = [];
+    for (const step of this.testProgressSteps) {
+      next.push(step.state === 'running' ? new RuleSourceTestStep(step.key, 'failed', message) : step);
+    }
+    next.push(new RuleSourceTestStep('finish', 'failed'));
+    this.testProgressSteps = next;
+  }
+
+  private closeTestProgressDialog(): void {
+    const dialogId = this.testProgressDialogId;
+    this.testProgressDialogId = -1;
+    if (dialogId < 0) return;
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(dialogId);
+    } catch (_error) {
+      // 弹窗可能已随页面销毁关闭。
+    }
+  }
+
   private async testSource(cardSource: LocalRuleSource): Promise<void> {
     // 相同 URL 重导后 LazyForEach 可能保留旧卡片闭包，测试必须使用本次加载的定义。
     const source = this.allSources.find((item: LocalRuleSource) =>
@@ -1148,7 +1532,11 @@ export struct RuleSourcePage {
     if (this.busySourceUrl.length > 0 || this.isImporting || this.isBulkTesting || !source.canExecute()) return;
     this.busySourceUrl = source.bookSourceUrl;
     try {
-      const health = await BookSourceService.testLocalSource(source, RULE_SOURCE_TEST_KEYWORD);
+      const dialogOpened = await this.openTestProgressDialog(source);
+      const health = await BookSourceService.testLocalSource(source, RULE_SOURCE_TEST_KEYWORD,
+        (): boolean => false,
+        (progress: LocalRuleHealthProgress): void => this.updateTestProgress(progress));
+      this.finishTestProgress(health);
       source.validationStatus = health.status;
       source.validationMessage = health.message;
       cardSource.validationStatus = health.status;
@@ -1156,13 +1544,17 @@ export struct RuleSourcePage {
       await LocalRuleSourceRepository.updateValidationBatch([source]);
       SourceDataService.invalidateLocalSources(source.bookSourceUrl);
       await this.loadSources(false);
-      if (health.status === LocalRuleSourceStatus.READY) {
-        this.showToast($r('app.string.rule_source_test_success'));
-      } else {
-        this.showToast(health.message.length > 0 ? health.message : $r('app.string.rule_source_test_failed'));
+      if (!dialogOpened || this.testProgressDialogId < 0) {
+        if (health.status === LocalRuleSourceStatus.READY) {
+          this.showToast($r('app.string.rule_source_test_success'));
+        } else {
+          this.showToast(health.message.length > 0 ? health.message : $r('app.string.rule_source_test_failed'));
+        }
       }
     } catch (_error) {
-      this.showToast($r('app.string.rule_source_test_failed'));
+      const message = AppLocale.text($r('app.string.rule_source_test_failed'));
+      this.failTestProgress(message);
+      if (this.testProgressDialogId < 0) this.showToast($r('app.string.rule_source_test_failed'));
     } finally {
       this.busySourceUrl = '';
     }
@@ -1239,18 +1631,27 @@ export struct RuleSourcePage {
 
   private async confirmBulkTest(): Promise<void> {
     if (this.isBulkTesting || this.isImporting || this.busySourceUrl.length > 0 || this.sourceCount === 0) return;
+    if (this.selectedSourceCount > 0) this.seedTestSelectionFromEditSelection();
     this.testScope = this.selectedSourceCount > 0 ? 2 : 0;
+    this.refreshTestPickerSources();
     this.managementView = 'test';
   }
 
   private async runBulkTest(retrySources?: LocalRuleSource[]): Promise<void> {
     if (this.isBulkTesting || this.isImporting || this.busySourceUrl.length > 0) return;
-    if (this.testKeyword.trim().length === 0 && this.testMode === 'search') return;
-    const selectedUrls = this.selectedSourceUrls();
+    if (!this.testModeHasSearch() && !this.testModeHasReading()) {
+      this.showToast($r('app.string.source_manage_test_mode_required'));
+      return;
+    }
+    if (this.testModeHasSearch() && this.testKeyword.trim().length === 0) return;
     const sources = retrySources !== undefined ? retrySources : this.testScope === 1 ? this.filteredSources.slice() :
-      this.testScope === 2 ? this.allSources.filter((source: LocalRuleSource) => selectedUrls.includes(source.bookSourceUrl)) :
-        this.allSources.slice();
-    if (sources.length === 0) { this.showToast($r('app.string.source_manage_test_empty')); return; }
+      this.testScope === 2 ? this.allSources.filter((source: LocalRuleSource): boolean =>
+        this.testSelectedSources.has(source.bookSourceUrl)) : this.allSources.slice();
+    if (sources.length === 0) {
+      this.showToast(this.testScope === 2 ? $r('app.string.source_manage_test_pick_required') :
+        $r('app.string.source_manage_test_empty'));
+      return;
+    }
     SourceTestTaskService.start(sources, this.testKeyword.trim() || RULE_SOURCE_TEST_KEYWORD,
       this.testMode).catch((): void => {});
   }
@@ -1296,6 +1697,160 @@ export struct RuleSourcePage {
       this.showToast($r('app.string.source_manage_changed', changed));
     } catch (_error) { this.showToast($r('app.string.rule_source_operation_failed')); }
     finally { this.busySourceUrl = ''; }
+  }
+
+  private duplicateKeeperScore(source: LocalRuleSource): number {
+    let score = 0;
+    if (source.enabled && source.canExecute()) score += 100;
+    if (source.validationStatus === LocalRuleSourceStatus.READY) score += 20;
+    else if (source.validationStatus === LocalRuleSourceStatus.UNCHECKED) score += 5;
+    if (source.hasSearchCapability()) score += 10;
+    if (source.bookSourceName.trim().length > 0) score += 1;
+    return score;
+  }
+
+  private pickDefaultDuplicateKeeper(sources: LocalRuleSource[]): LocalRuleSource {
+    let candidates: LocalRuleSource[] = [];
+    for (const source of sources) {
+      if (source.isLocked) candidates.push(source);
+    }
+    if (candidates.length === 0) candidates = sources;
+    let best = candidates[0];
+    for (const source of candidates) {
+      if (this.duplicateKeeperScore(source) > this.duplicateKeeperScore(best)) best = source;
+    }
+    return best;
+  }
+
+  private duplicateGroupHasLocked(group: RuleSourceDuplicateGroup): boolean {
+    return group.sources.some((source: LocalRuleSource): boolean => source.isLocked);
+  }
+
+  private duplicateGroupDeleteCount(group: RuleSourceDuplicateGroup): number {
+    return group.sources.filter((source: LocalRuleSource): boolean =>
+      source.bookSourceUrl !== group.keeperUrl && !source.isLocked).length;
+  }
+
+  private duplicateDeleteTotal(): number {
+    let total = 0;
+    for (const group of this.duplicateGroups) total += this.duplicateGroupDeleteCount(group);
+    return total;
+  }
+
+  private duplicateDeleteUrls(): string[] {
+    const urls: string[] = [];
+    for (const group of this.duplicateGroups) {
+      for (const source of group.sources) {
+        if (source.bookSourceUrl !== group.keeperUrl && !source.isLocked) {
+          urls.push(source.bookSourceUrl);
+        }
+      }
+    }
+    return urls;
+  }
+
+  private setDuplicateKeeper(group: RuleSourceDuplicateGroup, sourceUrl: string): void {
+    if (this.duplicateCleanupBusy) return;
+    if (group.keeperUrl === sourceUrl) return;
+    // 锁定书源不能被清理；组内有锁定项时只允许在锁定项之间选保留项。
+    if (this.duplicateGroupHasLocked(group) &&
+      !group.sources.some((source: LocalRuleSource): boolean => source.isLocked && source.bookSourceUrl === sourceUrl)) {
+      return;
+    }
+    group.keeperUrl = sourceUrl;
+  }
+
+  private async openDuplicateCleanup(): Promise<void> {
+    if (this.isImporting || this.isBulkTesting || this.busySourceUrl.length > 0) return;
+    const byKey = new Map<string, LocalRuleSource[]>();
+    for (const source of this.allSources) {
+      const key = LocalRuleSourceUrlIdentity.key(source.bookSourceUrl);
+      if (key.length === 0) continue;
+      const list = byKey.get(key);
+      if (list === undefined) byKey.set(key, [source]);
+      else list.push(source);
+    }
+    const groups: RuleSourceDuplicateGroup[] = [];
+    byKey.forEach((list: LocalRuleSource[]): void => {
+      if (list.length < 2) return;
+      const keeper = this.pickDefaultDuplicateKeeper(list);
+      const group = new RuleSourceDuplicateGroup(LocalRuleSourceUrlIdentity.key(keeper.bookSourceUrl), list, keeper.bookSourceUrl);
+      if (this.duplicateGroupDeleteCount(group) > 0) groups.push(group);
+    });
+    if (groups.length === 0) {
+      this.showToast($r('app.string.source_manage_duplicates_none'));
+      return;
+    }
+    this.duplicateGroups = groups;
+    this.duplicateCleanupBusy = false;
+    const prompt = this.getUIContext().getPromptAction();
+    try {
+      const options: promptAction.CustomDialogOptions = {
+        builder: (): void => { this.buildDuplicateCleanupDialog(); },
+        alignment: DialogAlignment.Center,
+        width: Math.min(400, WindowUtils.getWindowWidthVp() - 32),
+        cornerRadius: AppRadius.Xl,
+        autoCancel: true,
+        onWillDismiss: (action: DismissDialogAction): void => {
+          if (!this.duplicateCleanupBusy) action.dismiss();
+        },
+        onDidDisappear: (): void => {
+          this.duplicateDialogId = -1;
+          this.duplicateGroups = [];
+          this.duplicateCleanupBusy = false;
+        }
+      };
+      if (PlatformCompat.immersiveMaterial) {
+        options.systemMaterial = AppMaterial.DialogUltraThick;
+      } else {
+        options.backgroundBlurStyle = BlurStyle.COMPONENT_ULTRA_THICK;
+      }
+      const dialogId = await prompt.openCustomDialog(options);
+      if (this.pageAttached && this.duplicateGroups.length > 0) {
+        this.duplicateDialogId = dialogId;
+      } else {
+        prompt.closeCustomDialog(dialogId);
+      }
+    } catch (_error) {
+      this.duplicateGroups = [];
+      this.showToast($r('app.string.rule_source_operation_failed'));
+    }
+  }
+
+  private closeDuplicateDialog(): void {
+    if (this.duplicateDialogId < 0) {
+      this.duplicateGroups = [];
+      return;
+    }
+    try {
+      this.getUIContext().getPromptAction().closeCustomDialog(this.duplicateDialogId);
+    } catch (_error) {
+      this.duplicateDialogId = -1;
+      this.duplicateGroups = [];
+    }
+  }
+
+  private async confirmDuplicateCleanup(): Promise<void> {
+    if (this.duplicateCleanupBusy) return;
+    const urls = this.duplicateDeleteUrls();
+    if (urls.length === 0) {
+      this.closeDuplicateDialog();
+      return;
+    }
+    this.duplicateCleanupBusy = true;
+    try {
+      const deleted = await LocalRuleSourceRepository.deleteBatch(urls);
+      LocalRuleHttpClient.clearCookieCacheBatch(urls);
+      await LocalRuleSourceImportService.invalidateCatalogs(new Set<string>(urls));
+      SourceDataService.invalidateLocalSources();
+      await this.loadSources(false);
+      this.duplicateCleanupBusy = false;
+      this.closeDuplicateDialog();
+      this.showToast($r('app.string.source_manage_duplicates_cleaned', deleted));
+    } catch (_error) {
+      this.duplicateCleanupBusy = false;
+      this.showToast($r('app.string.rule_source_operation_failed'));
+    }
   }
 
   private confirmDeleteFailed(): void {
@@ -1379,6 +1934,8 @@ export struct RuleSourcePage {
     this.bulkTestCompleted = progress.completed;
     this.bulkTestPassed = progress.passed;
     this.bulkTestFailed = progress.failed;
+    this.bulkTestItems = progress.items;
+    this.bulkTestRecent = progress.recentCompleted;
     for (const testedSource of progress.testedSources) {
       const source = this.sourcesByUrl.get(testedSource.bookSourceUrl);
       if (source === undefined) continue;
@@ -1962,6 +2519,158 @@ export struct RuleSourcePage {
   }
 
   @Builder
+  buildTestProgressStep(step: RuleSourceTestStep) {
+    Row({ space: AppSpace.Sm }) {
+      Column() {
+        if (step.state === 'running') {
+          LoadingProgress().width(20).height(20).color(AppColor.Brand)
+        } else if (step.state === 'done') {
+          Stack({ alignContent: Alignment.Center }) {
+            SymbolGlyph($r('sys.symbol.checkmark')).fontSize(13).fontColor([AppColor.Brand])
+          }
+          .width(22).height(22).borderRadius(AppRadius.Pill).backgroundColor(AppColor.BrandSoft)
+        } else {
+          SymbolGlyph($r('sys.symbol.xmark_circle')).fontSize(22).fontColor([RULE_SOURCE_DANGER])
+        }
+        Divider().vertical(true).height(AppSpace.Md).strokeWidth(1).color(AppTheme.Divider)
+      }.width(24).alignItems(HorizontalAlign.Center)
+
+      Column({ space: 2 }) {
+        Text(this.testStepLabel(step.key)).fontSize(AppFont.Body)
+          .fontColor(step.state === 'failed' ? RULE_SOURCE_DANGER :
+            step.state === 'running' ? AppColor.Brand : AppTheme.TextPrimary)
+          .fontWeight(step.state === 'running' ? FontWeight.Medium : FontWeight.Regular).width('100%')
+        if (step.detail.length > 0) {
+          Text(step.detail).fontSize(AppFont.Caption)
+            .fontColor(step.state === 'failed' ? RULE_SOURCE_DANGER : AppTheme.TextSecondary)
+            .lineHeight(18).width('100%')
+        }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start).padding({ bottom: AppSpace.Md })
+    }.width('100%').alignItems(VerticalAlign.Top)
+  }
+
+  @Builder
+  buildTestProgressDialog() {
+    Column({ space: AppSpace.Md }) {
+      Row({ space: AppSpace.Sm }) {
+        if (this.testProgressRunning) {
+          LoadingProgress().width(24).height(24).color(AppColor.Brand)
+        } else {
+          SymbolGlyph(this.testProgressPassed ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.xmark_circle'))
+            .fontSize(26).fontColor([this.testProgressPassed ? RULE_SOURCE_SUCCESS : RULE_SOURCE_DANGER])
+        }
+        Column({ space: 2 }) {
+          Text(this.testProgressTitle()).fontSize(AppFont.TitleL).fontWeight(FontWeight.Bold)
+            .fontColor(AppTheme.TextPrimary)
+          Text(this.testProgressSourceName).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      }.width('100%').alignItems(VerticalAlign.Center)
+
+      if (this.testProgressSteps.length === 0) {
+        Text($r('app.string.rule_source_test_progress_preparing')).fontSize(AppFont.Body)
+          .fontColor(AppTheme.TextSecondary).width('100%')
+      } else {
+        Scroll() {
+          Column() {
+            ForEach(this.testProgressSteps, (step: RuleSourceTestStep) => {
+              this.buildTestProgressStep(step)
+            }, (step: RuleSourceTestStep) => `${step.key}-${step.state}-${step.detail}`)
+          }.width('100%')
+        }.width('100%').constraintSize({ maxHeight: 360 }).scrollBar(BarState.Auto)
+      }
+
+      if (!this.testProgressRunning) {
+        if (this.testProgressFinalMessage.length > 0) {
+          Text(this.testProgressFinalMessage).fontSize(AppFont.Body)
+            .fontColor(this.testProgressPassed ? AppTheme.TextPrimary : RULE_SOURCE_DANGER)
+            .lineHeight(22).width('100%')
+        }
+        if (this.testProgressElapsedText.length > 0) {
+          Text($r('app.string.rule_source_test_progress_elapsed', this.testProgressElapsedText))
+            .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary).width('100%')
+        }
+        Button($r('app.string.common_done'), { type: ButtonType.Normal })
+          .height(44).width('100%').fontColor(AppColor.OnBrand).backgroundColor(AppColor.Brand)
+          .borderRadius(AppRadius.Sm).onClick(() => this.closeTestProgressDialog())
+      } else {
+        Text($r('app.string.rule_source_test_progress_hint')).fontSize(AppFont.Caption)
+          .fontColor(AppTheme.TextSecondary).width('100%').textAlign(TextAlign.Center)
+      }
+    }.width('100%').padding(AppSpace.Lg).alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  buildDuplicateCleanupDialog() {
+    Column({ space: AppSpace.Md }) {
+      Text($r('app.string.source_manage_duplicates_title'))
+        .fontSize(AppFont.TitleL).fontWeight(FontWeight.Bold).fontColor(AppTheme.TextPrimary)
+      Text($r('app.string.source_manage_duplicates_summary', this.duplicateGroups.length, this.duplicateDeleteTotal()))
+        .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary).lineHeight(20).width('100%')
+      Scroll() {
+        Column({ space: AppSpace.Sm }) {
+          ForEach(this.duplicateGroups, (group: RuleSourceDuplicateGroup) => {
+            Column({ space: AppSpace.Xs }) {
+              ForEach(group.sources, (source: LocalRuleSource) => {
+                Row({ space: AppSpace.Sm }) {
+                  Stack({ alignContent: Alignment.Center }) {
+                    if (group.keeperUrl === source.bookSourceUrl) {
+                      SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([AppColor.OnBrand])
+                    }
+                  }
+                  .width(22).height(22)
+                  .backgroundColor(group.keeperUrl === source.bookSourceUrl ? AppColor.Brand : Color.Transparent)
+                  .border({
+                    width: 1.5,
+                    color: group.keeperUrl === source.bookSourceUrl ? AppColor.Brand : AppTheme.TextTertiary
+                  })
+                  .borderRadius(AppRadius.Pill)
+
+                  Column({ space: 2 }) {
+                    Text(source.bookSourceName)
+                      .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary)
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+                    Text(source.bookSourceUrl)
+                      .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+                      .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+                  }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+
+                  if (source.isLocked) {
+                    SymbolGlyph($r('sys.symbol.lock')).fontSize(14).fontColor([AppTheme.TextSecondary])
+                      .accessibilityText($r('app.string.source_manage_locked'))
+                  }
+                  if (group.keeperUrl === source.bookSourceUrl) {
+                    Text($r('app.string.source_manage_duplicates_keep'))
+                      .fontSize(AppFont.Caption).fontColor(AppColor.Brand)
+                  }
+                }
+                .width('100%').padding(AppSpace.Xs).borderRadius(AppRadius.Sm)
+                .backgroundColor(group.keeperUrl === source.bookSourceUrl ? AppColor.BrandSoft : Color.Transparent)
+                .onClick(() => this.setDuplicateKeeper(group, source.bookSourceUrl))
+              }, (source: LocalRuleSource) => source.bookSourceUrl)
+            }
+            .width('100%').padding(AppSpace.Sm)
+            .backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Sm)
+          }, (group: RuleSourceDuplicateGroup) => group.key)
+        }.width('100%')
+      }.width('100%').layoutWeight(1).scrollBar(BarState.Auto)
+      Row({ space: AppSpace.Sm }) {
+        Button($r('app.string.common_cancel'), { type: ButtonType.Normal })
+          .layoutWeight(1).height(44).fontColor(AppColor.Brand).backgroundColor(AppColor.BrandSoft)
+          .borderRadius(AppRadius.Sm).enabled(!this.duplicateCleanupBusy)
+          .onClick(() => this.closeDuplicateDialog())
+        Button($r('app.string.source_manage_duplicates_confirm'), { type: ButtonType.Normal })
+          .layoutWeight(1).height(44).fontColor(AppColor.OnBrand).backgroundColor(AppColor.Brand)
+          .borderRadius(AppRadius.Sm)
+          .enabled(!this.duplicateCleanupBusy && this.duplicateDeleteTotal() > 0)
+          .onClick(() => { this.confirmDuplicateCleanup(); })
+      }.width('100%')
+    }.width('100%')
+      .height(Math.min(600, WindowUtils.getWindowHeightVp() - this.safeTop - this.safeBottom - 48))
+      .padding(AppSpace.Lg).alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
   buildToolsMenu() {
     Menu() {
       MenuItem({ content: $r('app.string.rule_source_notice_title') })
@@ -1969,15 +2678,18 @@ export struct RuleSourcePage {
       MenuItem({ content: $r('app.string.source_manage_groups') }).onClick(() => this.openManagement('groups'))
       MenuItem({ content: $r('app.string.source_manage_order') }).onClick(() => this.openManagement('order'))
       MenuItem({ content: $r('app.string.source_manage_tls') }).onClick(() => this.openManagement('tls'))
+      MenuItem({ content: $r('app.string.source_manage_duplicates_title') })
+        .enabled(!this.isImporting && !this.isBulkTesting && this.busySourceUrl.length === 0 && this.sourceCount > 0)
+        .onClick(() => { this.openDuplicateCleanup(); })
       MenuItemGroup({ header: $r('app.string.source_manage_filters') }) {
         MenuItem({ content: $r('app.string.source_manage_order_custom') })
-          .onClick(() => { this.sortMode = 0; this.applyFilters(); })
+          .onClick(() => { this.selectSortMode(0); })
         MenuItem({ content: $r('app.string.source_manage_order_name') })
-          .onClick(() => { this.sortMode = 1; this.applyFilters(); })
+          .onClick(() => { this.selectSortMode(1); })
         MenuItem({ content: $r('app.string.source_manage_order_newest') })
-          .onClick(() => { this.sortMode = 2; this.applyFilters(); })
+          .onClick(() => { this.selectSortMode(2); })
         MenuItem({ content: $r('app.string.source_manage_order_oldest') })
-          .onClick(() => { this.sortMode = 3; this.applyFilters(); })
+          .onClick(() => { this.selectSortMode(3); })
       }
     }
   }
@@ -2103,6 +2815,70 @@ export struct RuleSourcePage {
   }
 
   @Builder
+  buildTestSourcePicker() {
+    Column({ space: AppSpace.Xs }) {
+      Row({ space: AppSpace.Sm }) {
+        Text($r('app.string.rule_source_selected_count', this.testSelectedSourceCount))
+          .fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary).layoutWeight(1)
+        Text(this.areAllTestPickerSourcesSelected() ? $r('app.string.rule_source_deselect_all') :
+          $r('app.string.rule_source_select_all'))
+          .fontSize(AppFont.Caption).fontColor(this.isBulkTesting ? AppTheme.TextTertiary : AppColor.Brand)
+          .padding({ left: AppSpace.Sm, right: AppSpace.Sm, top: AppSpace.Xs, bottom: AppSpace.Xs })
+          .borderRadius(AppRadius.Sm).backgroundColor(AppColor.BrandSoft)
+          .onClick(() => this.selectAllTestSources())
+      }.width('100%').alignItems(VerticalAlign.Center)
+
+      TextInput({ text: $$this.testSourceKeyword, placeholder: $r('app.string.source_manage_test_pick_search') })
+        .height(40).width('100%').fontSize(AppFont.Caption).caretColor(AppColor.Brand)
+        .fontColor(AppTheme.TextPrimary).placeholderColor(AppTheme.TextTertiary)
+        .backgroundColor(SecondaryPageTheme.surface()).enabled(!this.isBulkTesting)
+        .onChange((value: string) => { this.testSourceKeyword = value; this.refreshTestPickerSources(); })
+
+      if (this.testSourceOptionCount === 0) {
+        Text($r('app.string.source_manage_test_pick_empty'))
+          .fontSize(AppFont.Caption).fontColor(AppTheme.TextTertiary)
+          .width('100%').textAlign(TextAlign.Center).padding(AppSpace.Md)
+      } else {
+        List() {
+          LazyForEach(this.testPickerDataSource, (item: RuleSourceListItem) => {
+            ListItem() {
+              Row({ space: AppSpace.Sm }) {
+                Stack({ alignContent: Alignment.Center }) {
+                  if (this.isTestSourceSelected(item.sourceUrl, this.testSelectionRevision)) {
+                    SymbolGlyph($r('sys.symbol.checkmark')).fontSize(14).fontColor([AppColor.OnBrand])
+                  }
+                }
+                .width(22).height(22)
+                .backgroundColor(this.isTestSourceSelected(item.sourceUrl, this.testSelectionRevision) ?
+                  AppColor.Brand : Color.Transparent)
+                .border({
+                  width: 1.5,
+                  color: this.isTestSourceSelected(item.sourceUrl, this.testSelectionRevision) ?
+                    AppColor.Brand : AppTheme.TextTertiary
+                })
+                .borderRadius(AppRadius.Pill)
+
+                Text(item.source.bookSourceName)
+                  .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary).layoutWeight(1)
+                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+                if (item.source.isLocked) {
+                  SymbolGlyph($r('sys.symbol.lock')).fontSize(14).fontColor([AppTheme.TextSecondary])
+                    .accessibilityText($r('app.string.source_manage_locked'))
+                }
+              }
+              .width('100%').constraintSize({ minHeight: 44 }).padding({ left: AppSpace.Xs, right: AppSpace.Xs })
+              .onClick(() => this.toggleTestSource(item.sourceUrl))
+            }
+          }, (item: RuleSourceListItem) => item.sourceUrl)
+        }
+        .width('100%').height(220)
+        .divider({ strokeWidth: 0.5, color: AppTheme.Divider })
+        .backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Sm)
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
   buildOrderPreview() {
     Text(this.dragSourceName).fontSize(AppFont.Body).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       .fontColor(AppTheme.TextPrimary).padding(AppSpace.Md).width(240)
@@ -2150,25 +2926,28 @@ export struct RuleSourcePage {
       ListItem() {
         Column({ space: AppSpace.Sm }) {
           Row({ space: AppSpace.Sm }) {
-            Radio({ value: 'search', group: 'sourceTestMode' }).checked(this.testMode === 'search')
-              .radioStyle({ checkedBackgroundColor: AppColor.Brand }).enabled(!this.isBulkTesting)
-              .onChange((checked: boolean) => { if (checked) this.testMode = 'search'; })
+            Checkbox({ name: 'sourceTestModeSearch' }).select(this.testModeHasSearch())
+              .selectedColor(AppColor.Brand).enabled(!this.isBulkTesting)
+              .onChange((checked: boolean) => this.setTestModeChecked('search', checked))
             Text($r('app.string.source_manage_test_search')).fontSize(AppFont.Body).layoutWeight(1)
-            Radio({ value: 'exploreReading', group: 'sourceTestMode' }).checked(this.testMode === 'exploreReading')
-              .radioStyle({ checkedBackgroundColor: AppColor.Brand }).enabled(!this.isBulkTesting)
-              .onChange((checked: boolean) => { if (checked) this.testMode = 'exploreReading'; })
+            Checkbox({ name: 'sourceTestModeReading' }).select(this.testModeHasReading())
+              .selectedColor(AppColor.Brand).enabled(!this.isBulkTesting)
+              .onChange((checked: boolean) => this.setTestModeChecked('exploreReading', checked))
             Text($r('app.string.source_manage_test_reading')).fontSize(AppFont.Body).layoutWeight(1)
           }.width('100%')
           Select([
             { value: $r('app.string.source_manage_test_all') },
             { value: $r('app.string.source_manage_test_visible') },
-            { value: $r('app.string.source_manage_test_selected') }
+            { value: $r('app.string.source_manage_test_pick') }
           ]).selected(this.testScope).value(this.testScopeLabel()).width('100%')
             .font({ size: AppFont.Body }).enabled(!this.isBulkTesting)
             .fontColor(AppTheme.TextPrimary).backgroundColor(SecondaryPageTheme.surface())
             .optionFontColor(AppTheme.TextPrimary).menuBackgroundColor(AppTheme.Surface)
             .onSelect((index: number) => { this.testScope = index; })
-          if (this.testMode === 'search') {
+          if (this.testScope === 2) {
+            this.buildTestSourcePicker()
+          }
+          if (this.testModeHasSearch()) {
             TextInput({ text: $$this.testKeyword, placeholder: $r('app.string.source_manage_test_keyword') })
               .height(44).width('100%').fontSize(AppFont.Body).caretColor(AppColor.Brand)
           .fontColor(AppTheme.TextPrimary).placeholderColor(AppTheme.TextTertiary).backgroundColor(SecondaryPageTheme.surface()).enabled(!this.isBulkTesting)
@@ -2182,6 +2961,9 @@ export struct RuleSourcePage {
       }
       if (this.bulkTestTotal > 0) {
         ListItem() { this.buildBulkTestSection() }
+      }
+      if (this.bulkTestTotal > 0 && (this.bulkTestActiveItems().length > 0 || this.bulkTestRecentItems().length > 0)) {
+        ListItem() { this.buildBulkTestActivity() }
       }
       if (!this.isBulkTesting && this.testFailures.length > 0) {
         ListItem() {
@@ -2372,6 +3154,103 @@ export struct RuleSourcePage {
       }
     }.width('100%').alignItems(HorizontalAlign.Start).padding(AppSpace.Md)
       .backgroundColor(SecondaryPageTheme.surface()).borderRadius(AppRadius.Sm)
+  }
+
+  private bulkTestActiveItems(): LocalRuleSourceBulkTestItem[] {
+    return this.bulkTestItems.filter((item: LocalRuleSourceBulkTestItem): boolean => item.state === 'running');
+  }
+
+  private bulkTestRecentItems(): LocalRuleSourceBulkTestItem[] {
+    return this.bulkTestRecent.slice().reverse();
+  }
+
+  @Builder
+  buildBulkTestActiveItem(item: LocalRuleSourceBulkTestItem) {
+    Row({ space: AppSpace.Sm }) {
+      LoadingProgress().width(20).height(20).color(AppColor.Brand)
+      Column({ space: 2 }) {
+        Row({ space: AppSpace.Xs }) {
+          Text(item.sourceName.length > 0 ? item.sourceName : item.sourceUrl)
+            .fontSize(AppFont.Body).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextPrimary)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          Text(item.stageKey.length > 0 ? this.testStepLabel(item.stageKey) :
+            $r('app.string.rule_source_test_progress_preparing'))
+            .fontSize(AppFont.Caption)
+            .fontColor(item.stageState === 'failed' ? RULE_SOURCE_DANGER : AppColor.Brand)
+        }.width('100%').alignItems(VerticalAlign.Center)
+        if (item.detail.length > 0) {
+          Text(item.detail).fontSize(AppFont.Caption)
+            .fontColor(item.stageState === 'failed' ? RULE_SOURCE_DANGER : AppTheme.TextSecondary)
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .padding({ left: AppSpace.Sm, right: AppSpace.Sm, top: AppSpace.Xs, bottom: AppSpace.Xs })
+    .backgroundColor(SecondaryPageTheme.surface())
+    .borderRadius(AppRadius.Sm)
+  }
+
+  @Builder
+  buildBulkTestRecentItem(item: LocalRuleSourceBulkTestItem) {
+    Row({ space: AppSpace.Sm }) {
+      SymbolGlyph(item.state === 'ready' ? $r('sys.symbol.checkmark_circle') : $r('sys.symbol.xmark_circle'))
+        .fontSize(20)
+        .fontColor([item.state === 'ready' ? RULE_SOURCE_SUCCESS :
+          item.state === 'cancelled' ? AppTheme.TextTertiary : RULE_SOURCE_DANGER])
+      Column({ space: 2 }) {
+        Row({ space: AppSpace.Xs }) {
+          Text(item.sourceName.length > 0 ? item.sourceName : item.sourceUrl)
+            .fontSize(AppFont.Body).fontColor(AppTheme.TextPrimary)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
+          Text(item.state === 'ready' ? $r('app.string.rule_source_bulk_passed') :
+            item.state === 'cancelled' ? $r('app.string.source_manage_test_cancelled') :
+              $r('app.string.rule_source_status_failed'))
+            .fontSize(AppFont.Caption)
+            .fontColor(item.state === 'ready' ? RULE_SOURCE_SUCCESS :
+              item.state === 'cancelled' ? AppTheme.TextTertiary : RULE_SOURCE_DANGER)
+        }.width('100%').alignItems(VerticalAlign.Center)
+        if (item.message.length > 0) {
+          Text(item.message).fontSize(AppFont.Caption).fontColor(AppTheme.TextSecondary)
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+    }
+    .width('100%')
+    .padding({ left: AppSpace.Sm, right: AppSpace.Sm, top: AppSpace.Xs, bottom: AppSpace.Xs })
+  }
+
+  @Builder
+  buildBulkTestActivity() {
+    Column({ space: AppSpace.Sm }) {
+      if (this.bulkTestActiveItems().length > 0) {
+        Row({ space: AppSpace.Xs }) {
+          Text($r('app.string.rule_source_bulk_live_title'))
+            .fontSize(AppFont.Caption).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextSecondary)
+          Text($r('app.string.rule_source_bulk_live_count', this.bulkTestActiveItems().length))
+            .fontSize(AppFont.Caption).fontColor(AppColor.Brand)
+        }.width('100%').alignItems(VerticalAlign.Center)
+        ForEach(this.bulkTestActiveItems(), (item: LocalRuleSourceBulkTestItem) => {
+          this.buildBulkTestActiveItem(item)
+        }, (item: LocalRuleSourceBulkTestItem) =>
+          `${item.sourceUrl}|${item.stageKey}|${item.stageState}|${item.detail}`)
+      }
+      if (this.bulkTestRecentItems().length > 0) {
+        Text($r('app.string.rule_source_bulk_recent_title'))
+          .fontSize(AppFont.Caption).fontWeight(FontWeight.Medium).fontColor(AppTheme.TextSecondary)
+          .width('100%')
+        Column() {
+          ForEach(this.bulkTestRecentItems(), (item: LocalRuleSourceBulkTestItem) => {
+            this.buildBulkTestRecentItem(item)
+          }, (item: LocalRuleSourceBulkTestItem) =>
+            `${item.sourceUrl}|${item.state}|${item.message}`)
+        }.width('100%')
+      }
+    }
+    .width('100%')
+    .padding(AppSpace.Sm)
+    .backgroundColor(SecondaryPageTheme.surface())
+    .borderRadius(AppRadius.Md)
   }
 
   @Builder

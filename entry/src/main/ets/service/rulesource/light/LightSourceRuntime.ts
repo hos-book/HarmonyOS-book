@@ -9,6 +9,8 @@ import { LightSourceRequestPolicy, LightSourceRateWaiter } from './LightSourceRe
 import { SourceEngineHost, SourceEngineHostAdapter, SourceRateWaiter } from './upstream/core/host/SourceEngineHost';
 import { LightNativeScripts } from './LightNativeScripts';
 import { NativeSourceInteraction } from './upstream/core/nativesource/NativeSourceInteraction';
+import { AnalyzeRule } from './upstream/core/rule/AnalyzeRule';
+import { sourceDocumentIndex, sourceTagPairs } from 'libhsda_core.so';
 
 class LightExecutionState {
   local: LocalRuleSource;
@@ -521,6 +523,11 @@ const engineHost: SourceEngineHostAdapter = {
   }
 };
 SourceEngineHost.install(engineHost);
+// 主线程解析同样使用 Rust 标签扫描器，避免旧式书源校验/详情解析反复用 JS 扫整页 HTML。
+AnalyzeRule.elementTagScanner = (html: string, tag: string): number[] =>
+  Array.from(new Int32Array(sourceTagPairs(html, tag)));
+AnalyzeRule.elementDocumentScanner = (html: string): number[] =>
+  Array.from(new Int32Array(sourceDocumentIndex(html)));
 NativeSourceInteraction.setHandler({
   toast: (_name, message) => {
     if (!LightSourceRuntime.host.toast) throw new Error('当前环境不支持提示');

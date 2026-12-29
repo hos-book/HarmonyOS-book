@@ -2,7 +2,8 @@ import { AppLocale } from '../../utils/AppLocale';
 import {
   LocalRuleSource,
   LocalRuleSourceHealth,
-  LocalRuleSourceStatus
+  LocalRuleSourceStatus,
+  LocalRuleHealthProgress
 } from '../../model/LocalRuleSource';
 import { BookSourceService } from '../BookSourceService';
 import { LocalRuleSourceRepository } from './LocalRuleSourceRepository';
@@ -10,6 +11,29 @@ import { LocalRuleBrowserLoginCoordinator } from './LocalRuleBrowserLoginCoordin
 import { LightSourceRequestPolicy } from './light/LightSourceRequestPolicy';
 
 const BULK_TEST_BATCH_SIZE: number = 6;
+const BULK_RECENT_LIMIT: number = 6;
+
+export class LocalRuleSourceBulkTestItem {
+  sourceUrl: string = '';
+  sourceName: string = '';
+  state: string = 'pending';
+  stageKey: string = '';
+  stageState: string = '';
+  detail: string = '';
+  message: string = '';
+
+  static copyOf(item: LocalRuleSourceBulkTestItem): LocalRuleSourceBulkTestItem {
+    const copy = new LocalRuleSourceBulkTestItem();
+    copy.sourceUrl = item.sourceUrl;
+    copy.sourceName = item.sourceName;
+    copy.state = item.state;
+    copy.stageKey = item.stageKey;
+    copy.stageState = item.stageState;
+    copy.detail = item.detail;
+    copy.message = item.message;
+    return copy;
+  }
+}
 
 export class LocalRuleSourceBulkTestProgress {
   total: number = 0;
@@ -18,6 +42,8 @@ export class LocalRuleSourceBulkTestProgress {
   failed: number = 0;
   testedSource: LocalRuleSource | undefined = undefined;
   testedSources: LocalRuleSource[] = [];
+  items: LocalRuleSourceBulkTestItem[] = [];
+  recentCompleted: LocalRuleSourceBulkTestItem[] = [];
 
   static copy(report: LocalRuleSourceBulkTestReport,
     testedSource?: LocalRuleSource): LocalRuleSourceBulkTestProgress {
@@ -27,6 +53,10 @@ export class LocalRuleSourceBulkTestProgress {
     progress.passed = report.passed;
     progress.failed = report.failed;
     progress.testedSource = testedSource;
+    progress.items = report.items.map((item: LocalRuleSourceBulkTestItem): LocalRuleSourceBulkTestItem =>
+      LocalRuleSourceBulkTestItem.copyOf(item));
+    progress.recentCompleted = report.recentCompleted.map((item: LocalRuleSourceBulkTestItem): LocalRuleSourceBulkTestItem =>
+      LocalRuleSourceBulkTestItem.copyOf(item));
     return progress;
   }
 }
@@ -40,8 +70,10 @@ export class LocalRuleSourceBulkTestReport extends LocalRuleSourceBulkTestProgre
 export type LocalRuleSourceBulkTestProgressHandler =
   (progress: LocalRuleSourceBulkTestProgress) => void;
 
+export type LocalRuleSourceBulkStageHandler = (progress: LocalRuleHealthProgress) => void;
+
 export interface LocalRuleSourceBulkTestExecutor {
-  test(source: LocalRuleSource, keyword: string): Promise<LocalRuleSourceHealth>;
+  test(source: LocalRuleSource, keyword: string, onProgress?: LocalRuleSourceBulkStageHandler): Promise<LocalRuleSourceHealth>;
 }
 
 export interface LocalRuleSourceBulkTestStore {
@@ -57,14 +89,33 @@ class DefaultLocalRuleSourceBulkTestExecutor implements LocalRuleSourceBulkTestE
     this.isCancelled = isCancelled;
   }
 
-  async test(source: LocalRuleSource, keyword: string): Promise<LocalRuleSourceHealth> {
+  async test(source: LocalRuleSource, keyword: string,
+    onProgress?: LocalRuleSourceBulkStageHandler): Promise<LocalRuleSourceHealth> {
+    if (this.mode === 'both') {
+      return this.testSearchAndExploreReading(source, keyword, onProgress);
+    }
     if (this.mode === 'exploreReading') {
-      return BookSourceService.testLocalSourceExploreReading(source, this.isCancelled);
+      return BookSourceService.testLocalSourceExploreReading(source, this.isCancelled, onProgress);
     }
     if (this.mode === 'singleSearch') {
-      return BookSourceService.testLocalSource(source, keyword, this.isCancelled);
+      return BookSourceService.testLocalSource(source, keyword, this.isCancelled, onProgress);
     }
-    return BookSourceService.testLocalSourceAvailability(source, keyword, this.isCancelled);
+    return BookSourceService.testLocalSourceAvailability(source, keyword, this.isCancelled, onProgress);
+  }
+
+  private async testSearchAndExploreReading(source: LocalRuleSource, keyword: string,
+    onProgress?: LocalRuleSourceBulkStageHandler): Promise<LocalRuleSourceHealth> {
+    const search = await BookSourceService.testLocalSourceSearchOnly(source, keyword, this.isCancelled, onProgress);
+    if (this.isCancelled() || search.status !== LocalRuleSourceStatus.READY) return search;
+    const reading = await BookSourceService.testLocalSourceExploreReading(source, this.isCancelled, onProgress);
+    if (this.isCancelled() || reading.status !== LocalRuleSourceStatus.READY) return reading;
+    const health = new LocalRuleSourceHealth();
+    health.sourceUrl = source.bookSourceUrl;
+    health.checkedAt = search.checkedAt;
+    health.responseTimeMs = search.responseTimeMs + reading.responseTimeMs;
+    health.status = LocalRuleSourceStatus.READY;
+    health.message = `${search.message}；${reading.message}`;
+    return health;
   }
 }
 
@@ -95,7 +146,7 @@ export class LocalRuleSourceBulkTester {
   }
 
   static createDefault(mode: string = 'search'): LocalRuleSourceBulkTester {
-    if (mode !== 'search' && mode !== 'singleSearch' && mode !== 'exploreReading') throw new Error(AppLocale.text($r('app.string.localized_local_rule_source_bulk_tester_001')));
+    if (mode !== 'search' && mode !== 'singleSearch' && mode !== 'exploreReading' && mode !== 'both') throw new Error(AppLocale.text($r('app.string.localized_local_rule_source_bulk_tester_001')));
     const tester = new LocalRuleSourceBulkTester(
       new DefaultLocalRuleSourceBulkTestExecutor(mode, (): boolean => false),
       new DefaultLocalRuleSourceBulkTestStore());
@@ -122,6 +173,13 @@ export class LocalRuleSourceBulkTester {
 
     const report = new LocalRuleSourceBulkTestReport();
     report.total = sources.length;
+    for (const source of sources) {
+      const item = new LocalRuleSourceBulkTestItem();
+      item.sourceUrl = source.bookSourceUrl;
+      item.sourceName = source.bookSourceName;
+      item.state = 'pending';
+      report.items.push(item);
+    }
     const activeTasks: Promise<LocalRuleSourceBulkTestOutcome>[] = [];
     const activeIndexes: number[] = [];
     const pendingSave: LocalRuleSource[] = [];
@@ -130,7 +188,7 @@ export class LocalRuleSourceBulkTester {
       LocalRuleSourceBulkTester.notifyProgress(report, onProgress);
 
       while (!this.cancelled && nextIndex < sources.length && activeTasks.length < BULK_TEST_BATCH_SIZE) {
-        activeTasks.push(this.testOne(sources[nextIndex], cleanKeyword, nextIndex));
+        activeTasks.push(this.startTrackedTest(sources[nextIndex], cleanKeyword, nextIndex, report, onProgress));
         activeIndexes.push(nextIndex);
         nextIndex++;
       }
@@ -152,10 +210,11 @@ export class LocalRuleSourceBulkTester {
           report.failed++;
           report.failedSources.push(outcome.source);
         }
+        LocalRuleSourceBulkTester.markFinished(report, outcome.source, outcome.ready);
         LocalRuleSourceBulkTester.notifyProgress(report, onProgress, outcome.source);
 
         if (!this.cancelled && nextIndex < sources.length) {
-          activeTasks.push(this.testOne(sources[nextIndex], cleanKeyword, nextIndex));
+          activeTasks.push(this.startTrackedTest(sources[nextIndex], cleanKeyword, nextIndex, report, onProgress));
           activeIndexes.push(nextIndex);
           nextIndex++;
         }
@@ -173,12 +232,69 @@ export class LocalRuleSourceBulkTester {
     } finally {
       this.cancel();
       await Promise.all<LocalRuleSourceBulkTestOutcome>(activeTasks);
+      for (const item of report.items) {
+        if (item.state === 'running') {
+          item.state = 'cancelled';
+          item.message = AppLocale.text($r('app.string.source_manage_test_cancelled'));
+        }
+      }
       this.running = false;
     }
   }
 
+  private startTrackedTest(source: LocalRuleSource, keyword: string, sourceIndex: number,
+    report: LocalRuleSourceBulkTestReport,
+    onProgress?: LocalRuleSourceBulkTestProgressHandler): Promise<LocalRuleSourceBulkTestOutcome> {
+    LocalRuleSourceBulkTester.markRunning(report, source);
+    LocalRuleSourceBulkTester.notifyProgress(report, onProgress);
+    return this.testOne(source, keyword, sourceIndex, (stage: LocalRuleHealthProgress): void => {
+      LocalRuleSourceBulkTester.applyStage(report, source, stage);
+      LocalRuleSourceBulkTester.notifyProgress(report, onProgress);
+    });
+  }
+
+  private static findItem(report: LocalRuleSourceBulkTestReport,
+    sourceUrl: string): LocalRuleSourceBulkTestItem | undefined {
+    for (const item of report.items) {
+      if (item.sourceUrl === sourceUrl) return item;
+    }
+    return undefined;
+  }
+
+  private static markRunning(report: LocalRuleSourceBulkTestReport, source: LocalRuleSource): void {
+    const item = LocalRuleSourceBulkTester.findItem(report, source.bookSourceUrl);
+    if (item === undefined) return;
+    item.state = 'running';
+    item.stageKey = '';
+    item.stageState = '';
+    item.detail = '';
+    item.message = '';
+  }
+
+  private static applyStage(report: LocalRuleSourceBulkTestReport, source: LocalRuleSource,
+    progress: LocalRuleHealthProgress): void {
+    const item = LocalRuleSourceBulkTester.findItem(report, source.bookSourceUrl);
+    if (item === undefined) return;
+    item.state = 'running';
+    item.stageKey = progress.key;
+    item.stageState = progress.state;
+    item.detail = progress.detail;
+  }
+
+  private static markFinished(report: LocalRuleSourceBulkTestReport,
+    source: LocalRuleSource, ready: boolean): void {
+    const item = LocalRuleSourceBulkTester.findItem(report, source.bookSourceUrl);
+    if (item === undefined) return;
+    item.state = ready ? 'ready' : 'failed';
+    item.message = source.validationMessage;
+    if (item.stageState.length === 0) item.stageState = ready ? 'done' : 'failed';
+    report.recentCompleted.push(LocalRuleSourceBulkTestItem.copyOf(item));
+    while (report.recentCompleted.length > BULK_RECENT_LIMIT) report.recentCompleted.shift();
+  }
+
   private async testOne(source: LocalRuleSource,
-    keyword: string, sourceIndex: number): Promise<LocalRuleSourceBulkTestOutcome> {
+    keyword: string, sourceIndex: number,
+    onProgress?: LocalRuleSourceBulkStageHandler): Promise<LocalRuleSourceBulkTestOutcome> {
     const outcome = new LocalRuleSourceBulkTestOutcome();
     outcome.source = source;
     outcome.sourceIndex = sourceIndex;
@@ -194,7 +310,7 @@ export class LocalRuleSourceBulkTester {
     try {
       browserScope = LocalRuleBrowserLoginCoordinator.openScope(source.bookSourceUrl);
       this.activeBrowserScopes.set(sourceIndex, browserScope);
-      const health = await this.executor.test(source, keyword);
+      const health = await this.executor.test(source, keyword, onProgress);
       if (this.cancelled) {
         outcome.cancelled = true;
         return outcome;

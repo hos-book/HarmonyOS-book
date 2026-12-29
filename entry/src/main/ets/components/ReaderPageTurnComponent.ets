@@ -219,7 +219,8 @@ export struct ReaderPageTurnComponent {
   }
 
   private holdsCanvasPaper(): boolean {
-    return this.mode === PageTurnMode.Simulation || this.mode === PageTurnMode.Ripple;
+    return this.mode === PageTurnMode.Simulation || this.mode === PageTurnMode.Ripple ||
+      this.mode === PageTurnMode.Blur;
   }
 
   private canWarmSnapshot(): boolean {
@@ -503,7 +504,8 @@ export struct ReaderPageTurnComponent {
       }
       const nativePaper = this.nativePagePreview && this.usesPaperImage();
       const ripple = this.mode === PageTurnMode.Ripple;
-      const warm = nativePaper || ripple ? this.takeWarmSnapshot() : null;
+      const softBlur = this.mode === PageTurnMode.Blur;
+      const warm = nativePaper || ripple || softBlur ? this.takeWarmSnapshot() : null;
       const bitmap = warm ?? await this.acquireSnapshot();
       if (ticket !== this.serial) {
         bitmap.release().catch((): void => {});
@@ -538,9 +540,9 @@ export struct ReaderPageTurnComponent {
       }
       if (!nativePaper) await this.pageFrame(32, textSimulation);
       if (ticket !== this.serial) return;
-      if (ripple || comicReturn || (this.stableTurn && (this.spread || !this.liveImagePreview))) {
-        // 稳定表面（EPUB 精排等）需校验目标页是否已刷新，避免水波纹把旧帧当目标页。
-        const target = this.liveImagePreview || (ripple && !this.stableSurface) ?
+      if (ripple || softBlur || comicReturn || (this.stableTurn && (this.spread || !this.liveImagePreview))) {
+        // 稳定表面（EPUB 精排等）需校验目标页是否已刷新，避免水波纹/雾化把旧帧当目标页。
+        const target = this.liveImagePreview || ((ripple || softBlur) && !this.stableSurface) ?
           await this.capturePage() : await this.captureFreshPage(bitmap, ticket);
         if (ticket !== this.serial) { target.release().catch((): void => {}); return; }
         this.targetSnapshot = target;
@@ -555,7 +557,7 @@ export struct ReaderPageTurnComponent {
       this.phase = 'dragging';
       // 覆盖快划从最新手势位置接续，仿真从已显示的卷页位置接续。
       if (this.released) {
-        if ((nativePaper || ripple) && !tap) this.drawFrame(this.progress);
+        if ((nativePaper || ripple || softBlur) && !tap) this.drawFrame(this.progress);
         this.settle(this.commitOnRelease);
       } else this.drawFrame(this.progress);
     } catch (e) {
@@ -721,9 +723,10 @@ export struct ReaderPageTurnComponent {
     if (this.ignoreChildGestures && this.mode !== PageTurnMode.Vertical &&
       Math.abs(event.offsetY) > Math.abs(event.offsetX)) return;
     const ripple = this.mode === PageTurnMode.Ripple;
+    const anchored = ripple || this.mode === PageTurnMode.Blur;
     if (!this.requestTurn((this.mode === PageTurnMode.Vertical ? event.offsetY : event.offsetX) < 0,
-      false, this.liveImagePreview || ripple ? this.touchStartY : event.localY - event.offsetY,
-      ripple ? this.touchStartX : event.localX - event.offsetX)) return;
+      false, this.liveImagePreview || anchored ? this.touchStartY : event.localY - event.offsetY,
+      anchored ? this.touchStartX : event.localX - event.offsetX)) return;
     this.updatePagePan(event);
   }
 
@@ -843,8 +846,8 @@ export struct ReaderPageTurnComponent {
       y - this.safeTop, this.pageWidth - this.safeLeft - this.safeRight,
       this.pageHeight - this.safeTop - this.safeBottom, this.tapLeftPercent, this.tapRightPercent, this.tapTopPercent, this.tapBottomPercent);
     if (action === 0 || action === 2) {
-      const ripple = this.mode === PageTurnMode.Ripple;
-      this.requestTurn(action === 2, true, ripple ? this.touchStartY : y, ripple ? this.touchStartX : x);
+      const anchored = this.mode === PageTurnMode.Ripple || this.mode === PageTurnMode.Blur;
+      this.requestTurn(action === 2, true, anchored ? this.touchStartY : y, anchored ? this.touchStartX : x);
     }
     else if (action === 1 && this.phase === 'idle') this.onCenterTap();
   }
@@ -888,13 +891,15 @@ export struct ReaderPageTurnComponent {
       this.mode === PageTurnMode.Cover ?
         (accelerated ? 80 : Math.max(90, Math.round(280 * distance))) :
       this.mode === PageTurnMode.Ripple ? Math.max(150, Math.round((commit ? 460 : 270) * Math.sqrt(distance))) :
+      this.mode === PageTurnMode.Blur ?
+        (accelerated ? 160 : Math.max(220, Math.round((commit ? 780 : 440) * Math.sqrt(distance)))) :
         Math.max(140, Math.round(380 * distance));
     const duration = Math.max(40, Math.round(baseDuration *
       (Number.isFinite(this.turnDurationScale) && this.turnDurationScale > 0 ? this.turnDurationScale : 1)));
     if (this.settleTimer >= 0) clearTimeout(this.settleTimer);
     const animation = this.getUIContext().createAnimator({
       duration: duration,
-      easing: 'ease-out',
+      easing: this.mode === PageTurnMode.Blur ? 'linear' : 'ease-out',
       delay: 0, fill: 'forwards', direction: 'normal',
       iterations: 1, begin: this.progress, end: end
     });
@@ -962,10 +967,15 @@ export struct ReaderPageTurnComponent {
       this.coverOffset = (this.forward ? -1 : 1) * w * p;
       return;
     }
+    ctx.filter = 'none';
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, w, h);
     if (this.mode === PageTurnMode.Ripple) {
       this.drawRipple(p);
+      return;
+    }
+    if (this.mode === PageTurnMode.Blur) {
+      this.drawBlur(p);
       return;
     }
     if (this.isSinglePageReturn()) {
@@ -1068,6 +1078,65 @@ export struct ReaderPageTurnComponent {
       this.canvas.restore();
     }
     this.drawBookSpine(this.pageWidth / 2);
+  }
+
+  /** 雾化翻页：旧页整体虚化，新页以触点为中心从柔和虚化的圆形雾气中扩散露出并保持清晰。 */
+  private drawBlur(progress: number): void {
+    const current = this.snapshotImage;
+    if (current === null) return;
+    const ctx = this.canvas;
+    const w = this.pageWidth;
+    const h = this.pageHeight;
+    const next = this.targetImage;
+    if (next === null || progress <= 0.0001) {
+      ctx.filter = 'none';
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = this.paperColor;
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(current, 0, 0, w, h);
+      return;
+    }
+    if (progress >= 0.9999) {
+      ctx.filter = 'none';
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(next, 0, 0, w, h);
+      return;
+    }
+    const p = Math.max(0, Math.min(1, progress));
+    const cx = Math.max(0, Math.min(w, this.rippleX));
+    const cy = Math.max(0, Math.min(h, this.anchor * h));
+    const far = Math.max(Math.hypot(cx, cy), Math.hypot(w - cx, cy),
+      Math.hypot(cx, h - cy), Math.hypot(w - cx, h - cy));
+    const maxBlur = Math.max(8, Math.min(15, w * 0.032));
+    const band = Math.max(46, Math.min(w * 0.22, 92));
+    const radius = p * (far + band);
+    const inner = Math.max(0, radius - band);
+    // 新页先铺满画布，再用径向透明渐变只保留以触点为中心的圆形区域，边缘形成柔和的雾气过渡。
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(next, 0, 0, w, h);
+    ctx.globalCompositeOperation = 'destination-in';
+    const mask = ctx.createRadialGradient(cx, cy, inner, cx, cy, radius);
+    mask.addColorStop(0, 'rgba(0,0,0,1)');
+    mask.addColorStop(0.4, 'rgba(0,0,0,0.88)');
+    mask.addColorStop(0.75, 'rgba(0,0,0,0.42)');
+    mask.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = mask;
+    ctx.fillRect(0, 0, w, h);
+    // 旧页置于新页下层并随进度整体虚化，透过雾气边缘与新页过渡。
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.filter = `blur(${(maxBlur * Math.pow(p, 0.8)).toFixed(2)}vp)`;
+    ctx.drawImage(current, 0, 0, w, h);
+    ctx.filter = 'none';
+    ctx.fillStyle = this.paperColor;
+    ctx.fillRect(0, 0, w, h);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
   }
 
   private drawRippleBand(bitmap: ImageBitmap, x: number, y: number, inner: number, outer: number,

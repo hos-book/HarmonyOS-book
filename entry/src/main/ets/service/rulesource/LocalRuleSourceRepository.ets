@@ -8,11 +8,13 @@ import {
   LocalSourceSummary,
   LocalRuleSourceCookie,
   LocalRuleSourceImportReport,
+  LocalRuleSourceImportStats,
   LocalRuleSourceSession,
   LocalRuleSourceStatus
 } from '../../model/LocalRuleSource';
 import { LocalRuleSourceImportParser } from './LocalRuleSourceImportParser';
 import { LocalRuleSourceCodec } from './LocalRuleSourceCodec';
+import { LocalRuleSourceUrlIdentity } from './LocalRuleSourceUrlIdentity';
 
 const DATABASE_NAME = 'rule_sources.db';
 export const EVT_RULE_SOURCE_LOGIN_CHANGED = 'app.ruleSources.login.changed';
@@ -443,7 +445,12 @@ export class LocalRuleSourceRepository {
 
   /** 导入排在未置顶分区前面；重导保留置顶顺序和本机管理状态，跳过锁定书源。 */
   static async upsertImportedBatch(sources: LocalRuleSource[]): Promise<number> {
-    return LocalRuleSourceRepository.writeBatch(sources, true);
+    return (await LocalRuleSourceRepository.importBatch(sources)).writtenCount;
+  }
+
+  /** 导入批次去重结果：同批重复合并，规范化 URL 相同的已有书源按原存储 URL 更新。 */
+  static async importBatch(sources: LocalRuleSource[]): Promise<LocalRuleSourceImportStats> {
+    return LocalRuleSourceRepository.writeBatchStats(sources, true);
   }
 
   static preserveEnabledStates(incoming: LocalRuleSource[], existing: LocalRuleSource[]): void {
@@ -471,11 +478,12 @@ export class LocalRuleSourceRepository {
 
   /** 全批次预校验后再写入，任意一条失败都会回滚整个批次。 */
   static async upsertBatch(sources: LocalRuleSource[]): Promise<number> {
-    return LocalRuleSourceRepository.writeBatch(sources, false);
+    return (await LocalRuleSourceRepository.writeBatchStats(sources, false)).writtenCount;
   }
 
-  private static async writeBatch(sources: LocalRuleSource[], importing: boolean): Promise<number> {
-    if (sources.length === 0) return 0;
+  private static async writeBatchStats(sources: LocalRuleSource[], importing: boolean): Promise<LocalRuleSourceImportStats> {
+    const stats = new LocalRuleSourceImportStats();
+    if (sources.length === 0) return stats;
 
     const prepared: PreparedRuleSource[] = [];
     let sliceStarted = Date.now();
@@ -486,20 +494,33 @@ export class LocalRuleSourceRepository {
         sliceStarted = Date.now();
       }
     }
+    const batch = importing ? LocalRuleSourceRepository.collapseImportDuplicates(prepared, stats) : prepared;
 
     const store = await LocalRuleSourceRepository.ensureStore();
     const transaction = await store.createTransaction();
     const now = Date.now();
-    let writtenCount = 0;
     try {
-      const existing = await LocalRuleSourceRepository.readWriteStates(transaction, sources);
+      const existing = importing ?
+        await LocalRuleSourceRepository.readAllWriteStates(transaction) :
+        await LocalRuleSourceRepository.readWriteStates(transaction, sources);
+      const existingByKey: Map<string, StoredRuleSourceState> = new Map();
+      if (importing) {
+        existing.forEach((state: StoredRuleSourceState, url: string): void => {
+          const key = LocalRuleSourceUrlIdentity.key(url);
+          if (key.length === 0) return;
+          const current = existingByKey.get(key);
+          if (current === undefined || (current.source.isLocked && !state.source.isLocked)) {
+            existingByKey.set(key, state);
+          }
+        });
+      }
       const orderRows = await transaction.querySql(`SELECT MAX(custom_order), MIN(custom_order) FROM ${TABLE_NAME}`);
       let nextOrder = 0;
-      let importOrder = -prepared.length;
+      let importOrder = -batch.length;
       try {
         if (orderRows.goToFirstRow()) {
           nextOrder = orderRows.getLong(0) + 1;
-          importOrder = orderRows.getLong(1) - prepared.length;
+          importOrder = orderRows.getLong(1) - batch.length;
         }
       } finally {
         orderRows.close();
@@ -507,15 +528,32 @@ export class LocalRuleSourceRepository {
       let pending: relationalStore.ValuesBucket[] = [];
       let pendingBytes = 0;
       sliceStarted = Date.now();
-      for (let index = 0; index < prepared.length; index++) {
-        let item = prepared[index];
-        const url = item.source.bookSourceUrl.trim();
-        const stored = existing.get(url);
+      for (let index = 0; index < batch.length; index++) {
+        let item = batch[index];
+        const incomingUrl = item.source.bookSourceUrl.trim();
+        let matchedUrl = incomingUrl;
+        let stored: StoredRuleSourceState | undefined = undefined;
+        if (importing) {
+          const exact = existing.get(incomingUrl);
+          stored = exact !== undefined ? exact : existingByKey.get(LocalRuleSourceUrlIdentity.key(incomingUrl));
+          if (stored !== undefined) {
+            matchedUrl = stored.source.bookSourceUrl;
+            if (matchedUrl !== incomingUrl) {
+              item.source.bookSourceUrl = matchedUrl;
+              item = LocalRuleSourceRepository.prepare(item.source, false);
+            }
+          }
+        } else {
+          stored = existing.get(incomingUrl);
+        }
         const previous = stored?.source;
         const createdAt = stored !== undefined ? stored.createdAt : now;
         if (previous !== undefined) {
           if (previous.isLocked) {
-            if (importing) continue;
+            if (importing) {
+              stats.skippedLockedCount++;
+              continue;
+            }
             throw new Error(AppLocale.text($r('app.string.localized_local_rule_source_repository_004'), String(previous.bookSourceName)));
           }
           if (importing) LocalRuleSourceRepository.preserveEnabledStates([item.source], [previous]);
@@ -531,10 +569,11 @@ export class LocalRuleSourceRepository {
         }
         // 规则已在事务前校验；这里只合并管理字段，避免再次完整解析校验。
         item = LocalRuleSourceRepository.prepare(item.source, false);
+        const canonicalUrl = item.source.bookSourceUrl.trim();
         const values = LocalRuleSourceRepository.toValues(item, now - index, now, createdAt);
         const bytes = buffer.byteLength(item.sourceJson, 'utf-8');
         if (pending.length > 0 && pendingBytes + bytes > SOURCE_WRITE_BATCH_BYTES) {
-          writtenCount += await LocalRuleSourceRepository.flushWriteBatch(transaction, pending);
+          await LocalRuleSourceRepository.flushWriteBatch(transaction, pending);
           pending = [];
           pendingBytes = 0;
         }
@@ -543,9 +582,14 @@ export class LocalRuleSourceRepository {
         const current = new StoredRuleSourceState();
         current.source = item.source;
         current.createdAt = createdAt;
-        existing.set(url, current);
+        existing.set(canonicalUrl, current);
+        if (importing) existingByKey.set(LocalRuleSourceUrlIdentity.key(canonicalUrl), current);
+        if (previous !== undefined) stats.updatedCount++;
+        else stats.insertedCount++;
+        stats.writtenCount++;
+        stats.affectedUrls.push(canonicalUrl);
         if (pending.length >= SOURCE_WRITE_BATCH_ROWS || pendingBytes >= SOURCE_WRITE_BATCH_BYTES) {
-          writtenCount += await LocalRuleSourceRepository.flushWriteBatch(transaction, pending);
+          await LocalRuleSourceRepository.flushWriteBatch(transaction, pending);
           pending = [];
           pendingBytes = 0;
         }
@@ -554,10 +598,10 @@ export class LocalRuleSourceRepository {
           sliceStarted = Date.now();
         }
       }
-      writtenCount += await LocalRuleSourceRepository.flushWriteBatch(transaction, pending);
+      await LocalRuleSourceRepository.flushWriteBatch(transaction, pending);
       await transaction.commit();
-      if (writtenCount > 0) LocalRuleSourceRepository.definitionRevision++;
-      return writtenCount;
+      if (stats.writtenCount > 0) LocalRuleSourceRepository.definitionRevision++;
+      return stats;
     } catch (error) {
       try {
         await transaction.rollback();
@@ -567,6 +611,81 @@ export class LocalRuleSourceRepository {
       if (error instanceof Error) throw error;
       throw new Error(String(error));
     }
+  }
+
+  private static collapseImportDuplicates(prepared: PreparedRuleSource[],
+    stats: LocalRuleSourceImportStats): PreparedRuleSource[] {
+    const result: PreparedRuleSource[] = [];
+    const indexByKey: Map<string, number> = new Map();
+    for (const item of prepared) {
+      const key = LocalRuleSourceUrlIdentity.key(item.source.bookSourceUrl);
+      const existingIndex = indexByKey.get(key);
+      if (existingIndex === undefined) {
+        indexByKey.set(key, result.length);
+        result.push(item);
+      } else {
+        stats.duplicateCount++;
+        if (LocalRuleSourceRepository.preferImportCandidate(result[existingIndex], item)) {
+          result[existingIndex] = item;
+        }
+      }
+    }
+    return result;
+  }
+
+  /** 同一规范化 URL 的重复条目：优先更新时间较新、规则更完整的定义。 */
+  private static preferImportCandidate(current: PreparedRuleSource, candidate: PreparedRuleSource): boolean {
+    const currentSource = current.source;
+    const candidateSource = candidate.source;
+    if (candidateSource.lastUpdateTime !== currentSource.lastUpdateTime) {
+      return candidateSource.lastUpdateTime > currentSource.lastUpdateTime;
+    }
+    const currentScore = LocalRuleSourceRepository.ruleCompleteness(currentSource);
+    const candidateScore = LocalRuleSourceRepository.ruleCompleteness(candidateSource);
+    if (currentScore !== candidateScore) return candidateScore > currentScore;
+    return true;
+  }
+
+  private static ruleCompleteness(source: LocalRuleSource): number {
+    let score = 0;
+    if (source.searchUrl.trim().length > 0) score += 2;
+    if (source.exploreUrl.trim().length > 0) score += 2;
+    if (source.ruleSearch.bookList.trim().length > 0) score += 1;
+    if (source.ruleToc.chapterList.trim().length > 0) score += 1;
+    if (source.ruleContent.content.trim().length > 0) score += 1;
+    if (source.jsLib.trim().length > 0) score += 1;
+    if (source.nativeRulesJson.trim().length > 0) score += 2;
+    if (source.loginUrl.trim().length > 0) score += 1;
+    return score;
+  }
+
+  private static readStateRow(rows: relationalStore.ResultSet): StoredRuleSourceState {
+    const state = new StoredRuleSourceState();
+    state.source.bookSourceUrl = rows.getString(0);
+    state.source.bookSourceName = rows.getString(1);
+    state.source.bookSourceGroup = rows.getString(2);
+    state.source.enabled = rows.getLong(3) !== 0;
+    state.source.enabledExplore = rows.getLong(4) !== 0;
+    state.source.isLocked = rows.getLong(5) !== 0;
+    state.source.isPinned = rows.getLong(6) !== 0;
+    state.source.customOrder = rows.getLong(7);
+    state.createdAt = rows.getLong(8);
+    return state;
+  }
+
+  private static async readAllWriteStates(transaction: relationalStore.Transaction):
+    Promise<Map<string, StoredRuleSourceState>> {
+    const result = new Map<string, StoredRuleSourceState>();
+    const rows = await transaction.querySql(
+      `SELECT source_url, source_name, source_group, enabled, enabled_explore, is_locked, ` +
+      `is_pinned, custom_order, created_at FROM ${TABLE_NAME} ORDER BY created_at ASC, source_url ASC`);
+    try {
+      while (rows.goToNextRow()) {
+        const state = LocalRuleSourceRepository.readStateRow(rows);
+        result.set(state.source.bookSourceUrl, state);
+      }
+    } finally { rows.close(); }
+    return result;
   }
 
   private static async readWriteStates(transaction: relationalStore.Transaction, sources: LocalRuleSource[]):
@@ -581,16 +700,7 @@ export class LocalRuleSourceRepository {
         `is_pinned, custom_order, created_at FROM ${TABLE_NAME} WHERE source_url IN (${marks})`, chunk);
       try {
         while (rows.goToNextRow()) {
-          const state = new StoredRuleSourceState();
-          state.source.bookSourceUrl = rows.getString(0);
-          state.source.bookSourceName = rows.getString(1);
-          state.source.bookSourceGroup = rows.getString(2);
-          state.source.enabled = rows.getLong(3) !== 0;
-          state.source.enabledExplore = rows.getLong(4) !== 0;
-          state.source.isLocked = rows.getLong(5) !== 0;
-          state.source.isPinned = rows.getLong(6) !== 0;
-          state.source.customOrder = rows.getLong(7);
-          state.createdAt = rows.getLong(8);
+          const state = LocalRuleSourceRepository.readStateRow(rows);
           result.set(state.source.bookSourceUrl, state);
         }
       } finally { rows.close(); }

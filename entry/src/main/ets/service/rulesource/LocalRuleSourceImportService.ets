@@ -1,4 +1,4 @@
-import { LocalRuleSource } from '../../model/LocalRuleSource';
+import { LocalRuleSource, LocalRuleSourceImportStats } from '../../model/LocalRuleSource';
 import { Chapter } from '../../model/Book';
 import { SearchCache } from '../../utils/SearchCache';
 import { DataService } from '../DataService';
@@ -11,14 +11,17 @@ import { LocalRuleSourceRepository } from './LocalRuleSourceRepository';
 /** 书源变更后统一更新目录和章节请求。 */
 export class LocalRuleSourceImportService {
   static async importSources(sources: LocalRuleSource[]): Promise<number> {
-    if (sources.length === 0) return 0;
-    const count = await LocalRuleSourceRepository.upsertImportedBatch(sources);
+    return (await LocalRuleSourceImportService.importSourcesWithStats(sources)).writtenCount;
+  }
+
+  static async importSourcesWithStats(sources: LocalRuleSource[]): Promise<LocalRuleSourceImportStats> {
+    if (sources.length === 0) return new LocalRuleSourceImportStats();
+    const stats = await LocalRuleSourceRepository.importBatch(sources);
     SourceDataService.invalidateLocalSources();
-    // 写入后查询，覆盖先删源再导入的同地址书籍。
-    const imported = await LocalRuleSourceRepository.getUnlockedSourceUrls(
-      sources.map((source: LocalRuleSource): string => source.bookSourceUrl));
+    // 写入后查询，覆盖先删源再导入的同地址书籍；规范化命中已有书源时使用原存储 URL。
+    const imported = await LocalRuleSourceRepository.getUnlockedSourceUrls(stats.affectedUrls);
     await LocalRuleSourceImportService.invalidateCatalogs(imported);
-    return count;
+    return stats;
   }
 
   static async invalidateCatalogs(urls: Set<string>): Promise<void> {

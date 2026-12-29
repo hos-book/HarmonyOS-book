@@ -696,9 +696,12 @@ export struct ComicReaderPage {
 
   private usesJoinedPages(): boolean { return this.mode === 1 && this.pageLayout === 2; }
   private usesContinuousPages(): boolean { return this.mode === 0 || this.usesJoinedPages(); }
-  /** 仿真（4）与水波纹（5）共用 ReaderPageTurnComponent 的翻页链路与跨页预取。 */
-  private usesTurnPages(): boolean { return this.mode === 4 || this.mode === 5; }
-  private turnMode(): string { return this.mode === 5 ? PageTurnMode.Ripple : PageTurnMode.Simulation; }
+  /** 仿真（4）、水波纹（5）与雾化（6）共用 ReaderPageTurnComponent 的翻页链路与跨页预取。 */
+  private usesTurnPages(): boolean { return this.mode === 4 || this.mode === 5 || this.mode === 6; }
+  private turnMode(): string {
+    if (this.mode === 6) return PageTurnMode.Blur;
+    return this.mode === 5 ? PageTurnMode.Ripple : PageTurnMode.Simulation;
+  }
 
   private turnDuration(base: number): number {
     const scale = TextReadingSettings.pageTurnDurationScale(this.pageTurnSpeed);
@@ -719,6 +722,7 @@ export struct ComicReaderPage {
   }
 
   private positionMode(): string {
+    if (this.mode === 6) return 'comic:blur';
     if (this.mode === 5) return 'comic:ripple';
     if (this.mode === 4) return 'comic:simulation';
     if (this.mode === 0) return 'comic:scroll';
@@ -2325,7 +2329,7 @@ export struct ComicReaderPage {
       ReaderSettingCard({ compact: true, title: $r('app.string.reader_turn_title'), inline: true }) {
         ImmersiveOptionTabs({ labels: [$r('app.string.comic_scroll'), $r('app.string.comic_paged'),
           $r('app.string.comic_rtl'), $r('app.string.comic_dissolve'), $r('app.string.reader_turn_simulation'),
-          $r('app.string.reader_turn_ripple')],
+          $r('app.string.reader_turn_ripple'), $r('app.string.reader_turn_blur')],
           selected: this.mode,
           onSelect: (index: number): void => { this.changeMode(index); } }).enabled(!this.settingsSaving)
       }

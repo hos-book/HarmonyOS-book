@@ -207,12 +207,38 @@ export class LocalRuleSourceImportReport {
   message: string = '';
 }
 
+export class LocalRuleSourceImportStats {
+  /** 实际写入（新增或更新）的唯一书源数。 */
+  writtenCount: number = 0;
+  insertedCount: number = 0;
+  updatedCount: number = 0;
+  /** 同批次重复 URL 合并掉的数量。 */
+  duplicateCount: number = 0;
+  /** 命中已锁定书源而未覆盖的数量。 */
+  skippedLockedCount: number = 0;
+  /** 实际写入书源使用的存储 URL，用于失效目录缓存。 */
+  affectedUrls: string[] = [];
+}
+
 export class LocalRuleSourceHealth {
   sourceUrl: string = '';
   status: number = LocalRuleSourceStatus.UNCHECKED;
   message: string = '';
   responseTimeMs: number = 0;
   checkedAt: number = 0;
+}
+
+/** 单源校验阶段进度：state 为 running / done / failed。 */
+export class LocalRuleHealthProgress {
+  key: string = '';
+  state: string = '';
+  detail: string = '';
+
+  constructor(key: string, state: string, detail: string = '') {
+    this.key = key;
+    this.state = state;
+    this.detail = detail;
+  }
 }
 
 export class LocalRuleField {

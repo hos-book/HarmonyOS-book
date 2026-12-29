@@ -4,6 +4,21 @@ import { CoverImage } from './CoverImage';
 import { BookRatingBadge } from './BookRatingBadge';
 import { AppColor, AppRadius, AppTheme, AppCurve, AppMotion } from '../theme/Theme';
 import { OneShotCoverState, OneShotTransitionCoordinator, OneShotTransitionIds } from '../utils/OneShotTransition';
+
+export const HOME_STARTUP_COVER_ID: string = 'home-startup-hero-cover';
+
+/** 首页轮播当前主封面的真实节点 id（不向卡片布局插入任何测量节点，只记录已有封面节点）。 */
+export class HomeStartupCoverAnchor {
+  private static nodeId: string = '';
+
+  static set(nodeId: string): void {
+    HomeStartupCoverAnchor.nodeId = nodeId;
+  }
+
+  static current(): string {
+    return HomeStartupCoverAnchor.nodeId;
+  }
+}
 type PosterBook = BookPosterItem | RankingBook;
 
 function posterAuthor(book: PosterBook): string {
@@ -55,6 +70,7 @@ export struct BookPosterSkeleton {
         Stack() {
           Row().width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_COVER_WIDTH / PHYSICAL_BOOK_COVER_RATIO)
             .borderRadius(PHYSICAL_BOOK_COVER_RADIUS).backgroundColor(AppColor.Divider)
+            .id(HOME_STARTUP_COVER_ID)
         }.width(BOOK_POSTER_COVER_WIDTH).height(BOOK_POSTER_DECK_HEIGHT)
       }.width('100%').layoutWeight(1).padding({ left: 24, right: 42, top: 8 })
       Row().height(16)
@@ -87,6 +103,7 @@ export struct BookPosterCarousel {
   @Param autoPlay: boolean = false;
   @Param openCover: boolean = false;
   @Param physicalCover: boolean = false;
+  @Param startupCoverId: string = '';
   @Param hiddenId: string = '';
   @Local coverState: OneShotCoverState = OneShotTransitionCoordinator.getInstance().coverState;
   private nodePrefix: string = OneShotTransitionIds.nextSourceId('poster');
@@ -133,6 +150,15 @@ export struct BookPosterCarousel {
   @Monitor('currentCover')
   syncCover(): void { this.onCoverChange(this.currentCover); }
 
+  @Monitor('current')
+  syncStartupAnchorOnTurn(): void { this.syncStartupAnchor(); }
+
+  private syncStartupAnchor(): void {
+    if (this.startupCoverId.length === 0) return;
+    const item: PosterBook | undefined = this.items[this.current];
+    if (item !== undefined) HomeStartupCoverAnchor.set(this.coverNodeId(item) + '-surface');
+  }
+
   @Monitor('deckKey')
   resetDeck(): void {
     this.revision++;
@@ -152,6 +178,7 @@ export struct BookPosterCarousel {
     this.dragging = false;
     this.touching = false;
     this.onCoverChange(this.items[this.current]?.coverUrl ?? '');
+    this.syncStartupAnchor();
     this.schedule();
   }
 

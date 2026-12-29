@@ -593,13 +593,14 @@ export struct ReaderSettingsSheet {
   }
 
   private pageTurnModes(): PageTurnMode[] {
-    return [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical, PageTurnMode.Ripple];
+    return [PageTurnMode.None, PageTurnMode.Cover, PageTurnMode.Simulation, PageTurnMode.Vertical,
+      PageTurnMode.Ripple, PageTurnMode.Blur];
   }
 
   private pageTurnLabels(): ResourceStr[] {
     return [$r('app.string.reader_turn_none'), $r('app.string.reader_turn_cover'),
       $r('app.string.reader_turn_simulation'), $r('app.string.reader_vertical_turn'),
-      $r('app.string.reader_turn_ripple')];
+      $r('app.string.reader_turn_ripple'), $r('app.string.reader_turn_blur')];
   }
 
   @Builder

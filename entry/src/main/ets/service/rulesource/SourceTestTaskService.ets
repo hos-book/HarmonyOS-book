@@ -88,6 +88,9 @@ export class SourceTestTaskService {
     finally {
       state.running = false;
       SourceTestTaskService.tester = null;
+      if (state.report !== null) {
+        state.progress = LocalRuleSourceBulkTestProgress.copy(state.report);
+      }
       SourceDataService.invalidateLocalSources();
       BackgroundTaskService.unsubscribeInterruption(SourceTestTaskService.onBackgroundInterrupted);
       await BackgroundTaskService.stopDataTransfer(context, 'source-test');

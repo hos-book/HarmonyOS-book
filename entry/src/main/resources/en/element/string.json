@@ -4080,6 +4080,66 @@
       "value": "Book source check timed out (total limit: %s seconds)"
     },
     {
+      "name": "rule_source_test_progress_running",
+      "value": "Checking book source"
+    },
+    {
+      "name": "rule_source_test_progress_passed",
+      "value": "Check passed"
+    },
+    {
+      "name": "rule_source_test_progress_failed",
+      "value": "Check failed"
+    },
+    {
+      "name": "rule_source_test_progress_hint",
+      "value": "Checking step by step. Please wait..."
+    },
+    {
+      "name": "rule_source_test_progress_preparing",
+      "value": "Preparing check..."
+    },
+    {
+      "name": "rule_source_test_progress_elapsed",
+      "value": "Elapsed %s s"
+    },
+    {
+      "name": "rule_source_test_step_search",
+      "value": "Search book source"
+    },
+    {
+      "name": "rule_source_test_step_detail",
+      "value": "Fetch book details"
+    },
+    {
+      "name": "rule_source_test_step_toc",
+      "value": "Load book catalog"
+    },
+    {
+      "name": "rule_source_test_step_content",
+      "value": "Read content"
+    },
+    {
+      "name": "rule_source_test_step_discover",
+      "value": "Check discovery page"
+    },
+    {
+      "name": "rule_source_test_step_discover_detail",
+      "value": "Fetch discovered book details"
+    },
+    {
+      "name": "rule_source_test_step_discover_toc",
+      "value": "Load discovered book catalog"
+    },
+    {
+      "name": "rule_source_test_step_discover_content",
+      "value": "Read discovered book content"
+    },
+    {
+      "name": "rule_source_test_step_finish",
+      "value": "Finish check"
+    },
+    {
       "name": "rule_source_bulk_action",
       "value": "Test them all with one click"
     },
@@ -4130,6 +4190,18 @@
     {
       "name": "rule_source_bulk_retained",
       "value": "Reserved"
+    },
+    {
+      "name": "rule_source_bulk_live_title",
+      "value": "Live check"
+    },
+    {
+      "name": "rule_source_bulk_live_count",
+      "value": "Checking %d book source(s)"
+    },
+    {
+      "name": "rule_source_bulk_recent_title",
+      "value": "Recently completed"
     },
     {
       "name": "rule_source_delete_title",
@@ -4898,6 +4970,10 @@
     {
       "name": "reader_turn_ripple",
       "value": "Ripple"
+    },
+    {
+      "name": "reader_turn_blur",
+      "value": "Mist fade"
     },
     {
       "name": "reader_turn_speed",

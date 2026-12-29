@@ -115,7 +115,7 @@ import { TextReadingProgressService } from '../service/text/TextReadingProgressS
 import { OnlineTextContentCache } from '../service/text/OnlineTextContentCache';
 import { ReaderCacheService } from '../service/ReaderCacheService';
 import { TextReadingSettingsService } from '../service/text/TextReadingSettingsService';
-import { AppColor, AppFont, AppSpace, AppRadius, AppMaterial, AppTitleBar } from '../theme/Theme';
+import { AppColor, AppFont, AppSpace, AppRadius, AppMaterial } from '../theme/Theme';
 import { ChapterDataSource } from '../utils/ChapterDataSource';
 import { SearchCache } from '../utils/SearchCache';
 import { ReaderFullTextSearchPanel, ReaderSearchSession } from '../components/ReaderFullTextSearchPanel';
@@ -953,19 +953,13 @@ export struct ReaderPage {
 
   @Builder
   private buildSourceActions(): void {
-    Row({ space: AppTitleBar.ControlGap }) {
-      ImmersiveCircleButton({
-        icon: $r('sys.symbol.chevron_left'),
-        diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
-        ringOnly: true, floatShadow: false,
-        label: $r('app.string.comic_back'), onPress: (): void => { this.saveProgress(); this.navStack.pop(); }
-      })
+    Row({ space: 8 }) {
+      ImmersiveCircleButton({ icon: $r('sys.symbol.chevron_left'), floatShadow: false,
+        label: $r('app.string.comic_back'), onPress: (): void => { this.saveProgress(); this.navStack.pop(); } })
       ReaderBookTitle({ title: this.book?.title ?? '' }).layoutWeight(1)
       if (this.book !== null && !this.book.id.startsWith('import_')) {
         ImmersiveCircleButton({
-          icon: $r('sys.symbol.arrow_left_arrow_right'),
-          diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
-          ringOnly: true, floatShadow: false,
+          icon: $r('sys.symbol.arrow_left_arrow_right'), iconSize: 24, floatShadow: false,
           label: $r('app.string.source_switch_title'),
           onPress: (): void => { this.showSourceSwitch = true; }
         })
@@ -977,16 +971,12 @@ export struct ReaderPage {
           })
       }
       ImmersiveCircleButton({
-        icon: $r('sys.symbol.info_circle'),
-        diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
-        ringOnly: true, floatShadow: false,
+        icon: $r('sys.symbol.info_circle'), iconSize: 24, floatShadow: false,
         label: $r('app.string.reader_details'),
         onPress: (): void => { this.openBookDetail(); }
       })
       ImmersiveCircleButton({
-        icon: $r('sys.symbol.square_grid_2x2'),
-        diameter: AppTitleBar.ButtonSize, iconSize: AppTitleBar.IconSize,
-        ringOnly: true, floatShadow: false,
+        icon: $r('sys.symbol.square_grid_2x2'), iconSize: 24, floatShadow: false,
         label: $r('app.string.reader_more'),
         onPress: (): void => { this.showReaderMenu = !this.showReaderMenu; }
       })

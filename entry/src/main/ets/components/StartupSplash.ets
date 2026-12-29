@@ -1,42 +1,74 @@
-import { AppColor } from '../theme/Theme';
-import { OneShotLayoutCallback } from '../utils/OneShotTransition';
+import { curves } from '@kit.ArkUI';
+import { OneShotLayoutCallback, OneShotRect } from '../utils/OneShotTransition';
+import { WindowUtils } from '../utils/WindowUtils';
+import { PhysicalBookCover } from './PhysicalBookCover';
+import { HOME_STARTUP_COVER_ID, HomeStartupCoverAnchor } from './BookPosterCarousel';
 
-const STARTUP_HEARTBEAT_PATH: string =
-  'M2 14L24 14L29 10L34 14L42 14L47 20L54 3L61 25L67 14L74 14L80 10L86 14L118 14';
+/** 系统启动窗口图标尺寸（vp）：与启动窗口 1024 前景图渲染槽位一致。 */
+const STARTUP_WINDOW_LOGO_SIZE: number = 288;
+/** 大封面展开时的中心高度比例。 */
+const STARTUP_BOOK_CENTER_RATIO: number = 0.38;
 
-@Extend(Path)
-function startupHeartbeatStroke() {
-  .commands(STARTUP_HEARTBEAT_PATH)
-  .width('120px').height('28px')
-  .fill(Color.Transparent)
-  .stroke(AppColor.Brand)
-  .strokeWidth('2.5px')
-  .strokeLineCap(LineCapStyle.Round)
-  .strokeLineJoin(LineJoinStyle.Round)
-}
+/**
+ * 封面设计稿尺寸 126×180（比例 0.7，与 PhysicalBookCover 一致）。
+ * 展开阶段 bookScale 为 STARTUP_BOOK_EXPANDED_SCALE，屏幕上封面宽约 202vp（明显大于轮播主封面 120vp），
+ * 起飞后缩小到 target.width / 126（约 0.95），实现“大封面缩小落进顶部轮播”。
+ */
+const STARTUP_BOOK_WIDTH: number = 126;
+const STARTUP_BOOK_HEIGHT: number = 180;
+const STARTUP_BOOK_EDGE_WIDTH: number = 2;
+const STARTUP_BOOK_FACE_WIDTH: number = STARTUP_BOOK_WIDTH - STARTUP_BOOK_EDGE_WIDTH;
+const STARTUP_BOOK_EXPANDED_SCALE: number = 202 / STARTUP_BOOK_WIDTH;
+const STARTUP_LOGO_IN_BOOK: number = 118;
+/** 图标在封面设计稿上的中心锚点（水平对齐封面正面中心 62，略偏上给底部字样留白）。 */
+const STARTUP_LOGO_ANCHOR_X: number = STARTUP_BOOK_FACE_WIDTH / 2;
+const STARTUP_LOGO_ANCHOR_Y: number = 88;
+const STARTUP_GLOW_SIZE: number = 440;
+const STARTUP_SPLASH_ROOT_ID: string = 'startup-splash-root';
 
-@AnimatableExtend(Path)
-function startupHeartbeatDashOffset(offset: number) {
-  .strokeDashOffset(`${offset}px`)
+class StartupCoverTarget {
+  centerX: number;
+  centerY: number;
+  width: number;
+
+  constructor(centerX: number, centerY: number, width: number) {
+    this.centerX = centerX;
+    this.centerY = centerY;
+    this.width = width;
+  }
 }
 
 /** 原生单次开屏；首页初始化与网络任务独立进行。 */
 @ComponentV2
 export struct StartupSplash {
+  @Param startSignal: boolean = false;
   @Event onFinished: () => void = (): void => {};
-  @Local glowVisible: boolean = false;
-  @Local detailVisible: boolean = false;
-  @Local titleVisible: boolean = false;
-  @Local taglineVisible: boolean = false;
-  @Local heartbeatTravel: number = 0;
-  @Local splashOpacity: number = 1;
-  @Local logoScale: number = 1;
-  @Local logoShiftY: number = 0;
-  @Local viewportHeight: number = 667;
-  @Local artworkScale: number = 1;
+  @Event onReveal: () => void = (): void => {};
+  @Local backdropOpacity: number = 1;
+  @Local glowOpacity: number = 0;
+  @Local glowScale: number = 0.78;
+  @Local bookScale: number = 1;
+  @Local bookX: number = 0;
+  @Local bookY: number = 0;
+  @Local bookOpacity: number = 1;
+  @Local cardOpacity: number = 0;
+  @Local cardScale: number = 0.62;
+  @Local taglineOpacity: number = 0;
+  @Local taglineOffsetY: number = 10;
+  @Local taglineTopY: number = 460;
+  @Local viewportWidth: number = 360;
+  @Local viewportHeight: number = 640;
   private timers: number[] = [];
   private disposed: boolean = false;
   private started: boolean = false;
+  private revealed: boolean = false;
+
+  aboutToAppear(): void {
+    this.viewportWidth = WindowUtils.getWindowWidthVp();
+    this.viewportHeight = WindowUtils.getWindowHeightVp();
+    this.placeLogoImmediately(STARTUP_WINDOW_LOGO_SIZE, this.viewportWidth / 2, this.viewportHeight / 2);
+    this.updateTaglineTop();
+  }
 
   aboutToDisappear(): void {
     this.disposed = true;
@@ -50,121 +82,265 @@ export struct StartupSplash {
     }, delay));
   }
 
+  /** 按“图标中心 + 图标画布尺寸”摆放外层容器（首帧承接与图标收拢阶段使用）。 */
+  private placeLogoImmediately(logoBoxSize: number, centerX: number, centerY: number): void {
+    const scale: number = logoBoxSize / STARTUP_LOGO_IN_BOOK;
+    this.bookScale = scale;
+    this.bookX = centerX - STARTUP_LOGO_ANCHOR_X * scale;
+    this.bookY = centerY - STARTUP_LOGO_ANCHOR_Y * scale;
+  }
+
+  /** 按“封面外框中心 + 封面缩放”摆放外层容器（大封面展开与轮播落位使用，保证外框严丝合缝）。 */
+  private bookPositionForBoxCenter(boxCenterX: number, boxCenterY: number, scale: number): number[] {
+    return [
+      boxCenterX - (STARTUP_BOOK_WIDTH / 2) * scale,
+      boxCenterY - (STARTUP_BOOK_HEIGHT / 2) * scale
+    ];
+  }
+
+  private updateTaglineTop(): void {
+    this.taglineTopY = this.viewportHeight * STARTUP_BOOK_CENTER_RATIO +
+      (STARTUP_BOOK_HEIGHT * STARTUP_BOOK_EXPANDED_SCALE) / 2 + 20;
+  }
+
+  private notifyReveal(): void {
+    if (this.revealed) return;
+    this.revealed = true;
+    this.onReveal();
+  }
+
+  /** 测量首页轮播当前主封面（或同位置骨架封面）的真实屏幕位置，换算到开屏根节点局部 vp 坐标。 */
+  private measureHomeCoverTarget(): StartupCoverTarget | undefined {
+    try {
+      const ui = this.getUIContext();
+      const anchorId: string = HomeStartupCoverAnchor.current();
+      let rect: OneShotRect | undefined = anchorId.length > 0 ? OneShotRect.measure(ui, anchorId) : undefined;
+      if (rect === undefined) rect = OneShotRect.measure(ui, HOME_STARTUP_COVER_ID);
+      if (rect === undefined) return undefined;
+      const rootRect = OneShotRect.measure(ui, STARTUP_SPLASH_ROOT_ID);
+      const originX: number = rootRect !== undefined ? rootRect.leftPx : 0;
+      const originY: number = rootRect !== undefined ? rootRect.topPx : 0;
+      const leftVp: number = ui.px2vp(rect.leftPx - originX);
+      const topVp: number = ui.px2vp(rect.topPx - originY);
+      const widthVp: number = ui.px2vp(rect.widthPx);
+      const heightVp: number = ui.px2vp(rect.heightPx);
+      if (widthVp < 24 || heightVp < 24) return undefined;
+      if (leftVp < -20 || leftVp + widthVp > this.viewportWidth + 20) return undefined;
+      if (topVp < 36 || topVp > this.viewportHeight * 0.78) return undefined;
+      return new StartupCoverTarget(leftVp + widthVp / 2, topVp + heightVp / 2, widthVp);
+    } catch (_error) {
+      return undefined;
+    }
+  }
+
   private start(): void {
     if (this.started) return;
     this.started = true;
-    // 首帧提交后再启动，避免初始透明态被合并进动画终态。
     this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
       if (this.disposed) return;
-      // 系统启动窗口把 1024 前景图按 288vp 居中展示；首帧用同一张图、同尺寸同位置承接，
-      // 等系统窗口交叉淡入结束后再把图标平滑收拢到开屏主视觉位置。
-      this.later(80, (): void => {
+      // 启动图标不折返：从 288vp 启动图一次性连续收紧成封面徽标，同时书封在它身后展开成大封面。
+      this.later(170, (): void => {
         if (this.disposed) return;
-        const logoBaseSize: number = 288;
-        // 尺寸回调可能晚于首帧回调，进入动画时再按实际视口计算最终位置与大小。
-        const targetScale: number = (130 * this.artworkScale) / logoBaseSize;
-        const targetShiftY: number = -this.viewportHeight * 0.07 - 2 * this.artworkScale;
-        this.getUIContext().animateTo({ duration: 340, curve: Curve.EaseInOut }, (): void => {
-          this.logoScale = targetScale;
-          this.logoShiftY = targetShiftY;
-          this.glowVisible = true;
+        const bookCenterX: number = this.viewportWidth / 2;
+        const bookCenterY: number = this.viewportHeight * STARTUP_BOOK_CENTER_RATIO;
+        const expandedScale: number = STARTUP_BOOK_EXPANDED_SCALE;
+        const boxPos = this.bookPositionForBoxCenter(bookCenterX, bookCenterY, expandedScale);
+        this.getUIContext().animateTo({
+          duration: 720,
+          curve: curves.springCurve(0, 1, 150, 16)
+        }, (): void => {
+          this.bookScale = expandedScale;
+          this.bookX = boxPos[0];
+          this.bookY = boxPos[1];
+          this.cardScale = 1;
+          this.glowScale = 1;
+        });
+        this.getUIContext().animateTo({ duration: 320, curve: Curve.EaseOut }, (): void => {
+          this.cardOpacity = 1;
+          this.glowOpacity = 0.16;
         });
       });
-      // 图标落位后再让文案与心跳线依次入场。
-      this.later(420, (): void => {
+      // 封面下方只出现一次「听见每一页」，起飞前收掉。
+      this.later(560, (): void => {
         if (this.disposed) return;
-        this.getUIContext().animateTo({ duration: 200, curve: Curve.EaseOut }, (): void => {
-          this.detailVisible = true;
-        });
-        // 亮线沿心电图向右流动，短尾迹随开屏节奏完成。
-        this.getUIContext().animateTo({ duration: 640, curve: Curve.Linear }, (): void => {
-          this.heartbeatTravel = 192;
+        this.getUIContext().animateTo({ duration: 320, curve: Curve.EaseOut }, (): void => {
+          this.taglineOpacity = 1;
+          this.taglineOffsetY = 0;
         });
       });
-      this.later(450, (): void => {
-        this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut }, (): void => {
-          this.titleVisible = true;
+      this.later(1210, (): void => {
+        if (this.disposed) return;
+        this.getUIContext().animateTo({ duration: 170, curve: Curve.EaseIn }, (): void => {
+          this.taglineOpacity = 0;
+          this.taglineOffsetY = -8;
         });
       });
-      this.later(530, (): void => {
-        this.getUIContext().animateTo({ duration: 160, curve: Curve.EaseOut }, (): void => {
-          this.taglineVisible = true;
-        });
-      });
-      this.later(1060, (): void => {
-        this.getUIContext().animateTo({ duration: 170, curve: Curve.EaseOut }, (): void => {
-          this.splashOpacity = 0;
-        });
-      });
-      this.later(1230, (): void => this.onFinished());
+      // 大封面稍作停留后，斜向缩小飞入顶部轮播主封面。
+      this.later(1300, (): void => this.tryFlyToHome(0));
     }));
-    // 即使首帧回调异常也释放遮罩。
-    this.later(1700, (): void => this.onFinished());
+    // 兜底释放：即使回调异常也恢复首页可见并移除遮罩。
+    this.later(3000, (): void => {
+      this.notifyReveal();
+      this.backdropOpacity = 0;
+      this.bookOpacity = 0;
+      this.glowOpacity = 0;
+      this.onFinished();
+    });
+  }
+
+  private tryFlyToHome(attempt: number): void {
+    if (this.disposed) return;
+    const target = this.measureHomeCoverTarget();
+    if (target === undefined && attempt < 5) {
+      this.later(90, (): void => this.tryFlyToHome(attempt + 1));
+      return;
+    }
+    this.notifyReveal();
+    this.getUIContext().animateTo({ duration: 360, curve: Curve.EaseOut }, (): void => {
+      this.backdropOpacity = 0;
+    });
+    this.getUIContext().animateTo({ duration: 240, curve: Curve.EaseOut }, (): void => {
+      this.glowOpacity = 0;
+    });
+    if (target !== undefined) {
+      const targetScale: number = target.width / STARTUP_BOOK_WIDTH;
+      const endPos = this.bookPositionForBoxCenter(target.centerX, target.centerY, targetScale);
+      // 沿直线斜向缩小飞入主封面，全程保持与项目实体书封同款外观。
+      this.getUIContext().animateTo({
+        duration: 500,
+        curve: curves.cubicBezierCurve(0.28, 0.78, 0.2, 1)
+      }, (): void => {
+        this.bookScale = targetScale;
+        this.bookX = endPos[0];
+        this.bookY = endPos[1];
+      });
+      // 飞抵后与下方已就位的真实封面原位叠化，变成真实书籍。
+      this.later(370, (): void => {
+        if (this.disposed) return;
+        this.getUIContext().animateTo({ duration: 180, curve: Curve.EaseOut }, (): void => {
+          this.bookOpacity = 0;
+        });
+      });
+      this.later(580, (): void => this.onFinished());
+    } else {
+      const fallbackScale: number = this.bookScale * 0.82;
+      const fallbackX: number = this.bookX + (STARTUP_BOOK_WIDTH / 2) * (this.bookScale - fallbackScale) + 18;
+      const fallbackY: number = this.bookY + (STARTUP_BOOK_HEIGHT / 2) * (this.bookScale - fallbackScale) - 36;
+      this.getUIContext().animateTo({ duration: 420, curve: Curve.EaseInOut }, (): void => {
+        this.bookScale = fallbackScale;
+        this.bookX = fallbackX;
+        this.bookY = fallbackY;
+        this.bookOpacity = 0;
+      });
+      this.later(460, (): void => this.onFinished());
+    }
+  }
+
+  @Monitor('startSignal')
+  onStartSignal(): void {
+    if (this.startSignal) this.start();
+  }
+
+  /** 封面画芯：柔和珠光渐变 + 品牌名，书脊、包边、书页厚度与投影由 PhysicalBookCover 统一承担。 */
+  @Builder
+  private brandCoverFace() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Row()
+        .width('100%').height('100%')
+        .linearGradient({
+          angle: 135,
+          colors: [['#FCFAFF', 0], ['#F2EBFF', 0.34], ['#FFEFE7', 0.68], ['#FFF8E4', 1]]
+        })
+      Text($r('app.string.splash_brand_name'))
+        .width('100%')
+        .fontSize(12).fontWeight(FontWeight.Medium).letterSpacing(3)
+        .fontColor($r('app.color.splash_brand_text'))
+        .textAlign(TextAlign.Center)
+        .position({ x: 0, y: 134 })
+    }
+    .width('100%').height('100%')
   }
 
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
+      // 白色幕布层：与启动窗口同色，揭幕时先淡出，露出下方首页。
+      Row()
+        .width('100%').height('100%')
+        .backgroundColor($r('app.color.start_window_background'))
+        .opacity(this.backdropOpacity)
+
+      // 柔和品牌光晕：跟随图标/封面徽标中心，低透明度不染紫屏。
       Image($r('app.media.splash_gel_glow'))
-        // 画布比光晕主体多出三倍模糊半径，边缘完全透明，避免顶部矩形断层。
-        .width(720 * this.artworkScale).height(720 * this.artworkScale)
+        .width(STARTUP_GLOW_SIZE).height(STARTUP_GLOW_SIZE)
         .objectFit(ImageFit.Contain)
-        .position({ x: '50%', y: '43%' })
-        .translate({ x: -360 * this.artworkScale, y: -360 * this.artworkScale })
-        .scale({ x: this.glowVisible ? 1.05 : 0.72, y: this.glowVisible ? 1.05 : 0.72 })
-        .opacity(this.glowVisible ? 0.45 : 0)
-      Image($r('app.media.app_icon_gel_foreground'))
-        .width(288).height(288)
-        .objectFit(ImageFit.Contain)
-        .position({ x: '50%', y: '50%' })
-        .translate({ x: -144, y: -144 + this.logoShiftY })
-        .scale({ x: this.logoScale, y: this.logoScale })
-      Column({ space: 12 }) {
-        Text($r('app.string.splash_brand_name'))
-          .fontSize(26).fontWeight(FontWeight.Medium).letterSpacing(3)
-          .fontColor($r('app.color.splash_brand_text'))
-          .textAlign(TextAlign.Center).width('100%')
-          .translate({ y: this.titleVisible ? 0 : 14 }).opacity(this.titleVisible ? 1 : 0)
-        Text($r('app.string.splash_brand_tagline'))
-          .fontSize(14).letterSpacing(3)
-          .fontColor($r('app.color.splash_brand_caption'))
-          .textAlign(TextAlign.Center).width('100%')
-          .translate({ y: this.taglineVisible ? 0 : 14 }).opacity(this.taglineVisible ? 1 : 0)
+        .position({
+          x: this.bookX + STARTUP_LOGO_ANCHOR_X * this.bookScale - STARTUP_GLOW_SIZE / 2,
+          y: this.bookY + STARTUP_LOGO_ANCHOR_Y * this.bookScale - STARTUP_GLOW_SIZE / 2
+        })
+        .scale({ x: this.glowScale, y: this.glowScale })
+        .opacity(this.glowOpacity)
+        .hitTestBehavior(HitTestMode.None)
+
+      // 大封面下方的一次性品牌文案（封面内已有「简听」，这里不再重复大标题）。
+      Text($r('app.string.splash_brand_tagline'))
+        .fontSize(13).letterSpacing(4)
+        .fontColor($r('app.color.splash_brand_caption'))
+        .textAlign(TextAlign.Center)
+        .width('100%')
+        .position({ x: 0, y: this.taglineTopY })
+        .translate({ y: this.taglineOffsetY })
+        .opacity(this.taglineOpacity)
+        .hitTestBehavior(HitTestMode.None)
+
+      // 唯一贯穿全程的飞行主体：外层只负责平移缩放，书封直接复用项目实体书封组件。
+      Stack({ alignContent: Alignment.TopStart }) {
+        Row() {
+          // 与首页轮播、书架完全同款：PhysicalBookCover 负责 0.7 比例、书脊、包边、右侧 2vp 书页厚度与投影。
+          PhysicalBookCover({
+            imgWidth: STARTUP_BOOK_WIDTH,
+            imgHeight: STARTUP_BOOK_HEIGHT,
+            useFixedHeight: true,
+            coverContent: this.brandCoverFace
+          })
+        }
+        .width(STARTUP_BOOK_WIDTH).height(STARTUP_BOOK_HEIGHT)
+        .scale({ x: this.cardScale, y: this.cardScale })
+        .opacity(this.cardOpacity)
+        .hitTestBehavior(HitTestMode.None)
+
+        // 图标独立置于封面之上：首帧与启动窗口同图同尺寸，全程同一张图连续缩放。
+        Image($r('app.media.app_icon_gel_foreground'))
+          .width(STARTUP_LOGO_IN_BOOK).height(STARTUP_LOGO_IN_BOOK)
+          .objectFit(ImageFit.Contain)
+          .position({
+            x: STARTUP_LOGO_ANCHOR_X - STARTUP_LOGO_IN_BOOK / 2,
+            y: STARTUP_LOGO_ANCHOR_Y - STARTUP_LOGO_IN_BOOK / 2
+          })
       }
-      .width('100%')
-      .position({ x: 0, y: this.viewportHeight * 0.43 + 101 * this.artworkScale })
-      Shape() {
-        Path()
-          .startupHeartbeatStroke()
-          .opacity(0.14)
-        Path()
-          .startupHeartbeatStroke()
-          .strokeDashArray(['32px', '200px'])
-          .startupHeartbeatDashOffset(32 - this.heartbeatTravel)
-          .opacity(0.24)
-        Path()
-          .startupHeartbeatStroke()
-          .strokeDashArray(['18px', '200px'])
-          .startupHeartbeatDashOffset(18 - this.heartbeatTravel)
-          .opacity(0.5)
-        Path()
-          .startupHeartbeatStroke()
-          .strokeDashArray(['6px', '200px'])
-          .startupHeartbeatDashOffset(6 - this.heartbeatTravel)
-      }
-      .viewPort({ x: '0px', y: '0px', width: '120px', height: '28px' })
-      .width(120).height(28)
-      .position({ x: '50%', y: '84%' }).translate({ x: -60, y: -14 })
-      .opacity(this.detailVisible ? 1 : 0)
+      .width(STARTUP_BOOK_WIDTH).height(STARTUP_BOOK_HEIGHT)
+      .position({ x: 0, y: 0 })
+      .scale({ x: this.bookScale, y: this.bookScale, centerX: '0%', centerY: '0%' })
+      .translate({ x: this.bookX, y: this.bookY })
+      .opacity(this.bookOpacity)
+      .hitTestBehavior(HitTestMode.None)
     }
     .width('100%').height('100%')
-    .backgroundColor($r('app.color.start_window_background'))
-    .opacity(this.splashOpacity).clip(true)
+    .id(STARTUP_SPLASH_ROOT_ID)
+    .clip(true)
     .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM])
     .onSizeChange((_previous: SizeOptions, current: SizeOptions): void => {
-      this.viewportHeight = Number(current.height);
-      this.artworkScale = Math.min(1.25, Number(current.width) / 300, this.viewportHeight / 667);
+      const width: number = Number(current.width);
+      const height: number = Number(current.height);
+      if (width > 0) this.viewportWidth = width;
+      if (height > 0) this.viewportHeight = height;
+      if (!this.started) {
+        this.placeLogoImmediately(STARTUP_WINDOW_LOGO_SIZE, this.viewportWidth / 2, this.viewportHeight / 2);
+        this.updateTaglineTop();
+      }
     })
-    .onAppear((): void => this.start())
+    .onAppear((): void => {
+      if (this.startSignal) this.start();
+    })
     .hitTestBehavior(HitTestMode.Block)
   }
 }

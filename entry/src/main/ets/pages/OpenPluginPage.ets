@@ -57,9 +57,9 @@ export struct OpenPluginPage {
     const definition = await OpenPluginService.instance.sourceDefinition(this.route.id);
     const report = LocalRuleSourceImportParser.parse(definition);
     if (!report.sources.length) throw new Error('plugin_source');
-    const count = await LocalRuleSourceImportService.importSources(report.sources);
+    const stats = await LocalRuleSourceImportService.importSourcesWithStats(report.sources);
     this.getUIContext().getPromptAction().showToast({
-      message: $r('app.string.source_manage_import_result', count, report.sources.length - count)
+      message: $r('app.string.source_manage_import_result', stats.writtenCount, stats.duplicateCount, stats.skippedLockedCount)
     });
     this.navStack.pushPathByName('ruleSources', null);
   }

@@ -32,6 +32,7 @@ const STORE_NAME = 'listenbook_prefs';
 const KEY_FAVORITES = 'favorite_book_ids';
 const KEY_PINNED_FAVORITES = 'pinned_favorite_book_ids';
 const KEY_SHELF_STATUS_FILTER = 'shelf_status_filter';
+const KEY_RULE_SOURCE_SORT_MODE = 'rule_source_sort_mode';
 const KEY_RECORD_HEATMAP_EXPANDED = 'record_heatmap_expanded';
 const KEY_HISTORY = 'play_history';
 const KEY_LAST_PLAYED = 'last_played';
@@ -498,7 +499,7 @@ export class PreferenceService {
     if (!bookId) return 0;
     const store = await PreferenceService.ensureStore();
     const value = store.getSync('comic_reading_mode_book_' + bookId, 0);
-    return value === 1 || value === 2 || value === 3 || value === 4 || value === 5 ? value : 0;
+    return value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 ? value : 0;
   }
 
   static async getComicImagePreloadCount(): Promise<number> {
@@ -607,7 +608,7 @@ export class PreferenceService {
   static async setComicReadingMode(mode: number, bookId: string): Promise<void> {
     if (!bookId) throw new Error('Comic book id is required');
     await PreferenceService.saveComicPreference('comic_reading_mode_book_' + bookId,
-      mode === 1 || mode === 2 || mode === 3 || mode === 4 || mode === 5 ? mode : 0, 0);
+      mode === 1 || mode === 2 || mode === 3 || mode === 4 || mode === 5 || mode === 6 ? mode : 0, 0);
   }
 
   static async getComicChapterBar(fallback: boolean = true): Promise<boolean> {
@@ -1723,6 +1724,18 @@ export class PreferenceService {
   static async setShelfStatusFilter(value: number): Promise<void> {
     const store = await PreferenceService.ensureStore();
     await store.put(KEY_SHELF_STATUS_FILTER, value === 1 || value === 2 ? value : 0);
+    await store.flush();
+  }
+
+  static async getRuleSourceSortMode(): Promise<number> {
+    const store = await PreferenceService.ensureStore();
+    const value = await store.get(KEY_RULE_SOURCE_SORT_MODE, 0);
+    return value === 1 || value === 2 || value === 3 ? value : 0;
+  }
+
+  static async setRuleSourceSortMode(value: number): Promise<void> {
+    const store = await PreferenceService.ensureStore();
+    await store.put(KEY_RULE_SOURCE_SORT_MODE, value === 1 || value === 2 || value === 3 ? value : 0);
     await store.flush();
   }
 
