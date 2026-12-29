@@ -1886,11 +1886,10 @@ export class PreferenceService {
   }
 
   static async getCoverSuperResolution(): Promise<boolean> {
-    return await PreferenceService.getStoredCoverSuperResolution() &&
-      await MembershipService.instance.hasCurrentEntitlement();
+    return await PreferenceService.getStoredCoverSuperResolution();
   }
 
-  /** 原始偏好仅供内部读取；设置页和执行入口均使用 getCoverSuperResolution。 */
+  /** 原始偏好读取；封面超分对所有用户开放，不再校验会员权益。 */
   static async getStoredCoverSuperResolution(): Promise<boolean> {
     const store = await PreferenceService.ensureStore();
     return (await store.get(KEY_COVER_SUPER_RESOLUTION, false)) === true;
@@ -1918,9 +1917,6 @@ export class PreferenceService {
   }
 
   static async setCoverSuperResolution(enabled: boolean): Promise<void> {
-    if (enabled && !await MembershipService.instance.hasCurrentEntitlement()) {
-      throw new Error('MEMBERSHIP_REQUIRED');
-    }
     const store = await PreferenceService.ensureStore();
     const previous = await store.get(KEY_COVER_SUPER_RESOLUTION, false);
     try {

@@ -766,7 +766,6 @@ export class MembershipService {
     // 不等待备份任务：该任务可能正在等待本次会员查询，避免互相等待。
     AutoBackupService.instance.resetMembershipDefaults(context).catch((): void => {});
     if (MembershipState.current.confirmedInactive) {
-      try { await PreferenceService.setCoverSuperResolution(false); } catch (_error) {}
       try { await PreferenceService.setAudioSubtitlesEnabled(false); } catch (_error) {}
     }
     if (!MembershipState.current.confirmedInactive || !AppIconService.instance.supported ||

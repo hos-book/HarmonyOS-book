@@ -5821,7 +5821,7 @@
     },
     {
       "name": "settings_cover_super_resolution_desc",
-      "value": "Exclusive for members: Enhanced play page network cover, larger but blurry pictures can also be processed; the first processing will take a while, and the original image will be displayed if it is unavailable"
+      "value": "Enhances network covers on the play page, including larger but blurry images; the first processing may take a while, and the original image is displayed when unavailable"
     },
     {
       "name": "settings_cover_super_resolution_unavailable",
