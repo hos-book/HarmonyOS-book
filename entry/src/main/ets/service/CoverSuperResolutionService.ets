@@ -7,6 +7,7 @@ import lazy { ReaderComicSuperResolution } from '@legado/aiengine';
 import { PlatformCompat } from '../utils/PlatformCompat';
 import { PreferenceService } from './PreferenceService';
 import { CoverPrefetcher } from './CoverPrefetcher';
+import { MembershipState } from '../model/MembershipState';
 import { ComicAiHost } from './ComicAiHost';
 import { ReaderCacheService } from './ReaderCacheService';
 
@@ -24,7 +25,8 @@ export class CoverSuperResolutionService {
     const job = CoverSuperResolutionService.queue.then(async (): Promise<string> => {
       try {
         if (!active() || !await PreferenceService.getCoverSuperResolution()) return '';
-        const allowed = (): boolean => active();
+        const allowed = (): boolean => active() && MembershipState.current.hasAccess;
+        if (!allowed()) return '';
         const result = await CoverSuperResolutionService.process(context, url, allowed);
         return allowed() ? result : '';
       } catch (error) {

@@ -39,8 +39,7 @@ export class ComicAiHost implements AiHost {
   }
 
   isAllowed(feature: string): boolean {
-    // 封面超分向所有用户开放；漫画超分仍在 ComicSuperResolutionService 内校验会员权益。
-    return feature === 'super-resolution' || (feature === 'colorization' && MembershipState.current.hasAccess);
+    return (feature === 'colorization' || feature === 'super-resolution') && MembershipState.current.hasAccess;
   }
 
   cacheDir(): string { return this.context.cacheDir; }

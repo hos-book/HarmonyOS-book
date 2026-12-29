@@ -233,7 +233,7 @@ export struct SettingsPage {
       this.selectedThemeIndex = Math.max(0, THEME_OPTIONS.findIndex((opt: ThemeOption) => opt.mode === mode));
       this.defaultTab = defaultTab;
       this.autoPlayOnLaunch = autoPlay;
-      this.coverSuperResolution = coverResolution;
+      this.coverSuperResolution = coverResolution && this.membership.hasAccess;
       this.defaultPlaybackSpeed = defaultPlaybackSpeed;
       this.defaultPlaybackSpeedDraft = defaultPlaybackSpeed;
       this.audioPlaybackMode = audioPlaybackMode;
@@ -286,6 +286,11 @@ export struct SettingsPage {
     this.isSavingCoverSuperResolution = true;
     this.coverSuperResolution = enabled;
     try {
+      if (enabled && !await this.membershipService.hasCurrentEntitlement()) {
+        this.coverSuperResolution = previous;
+        if (this.alive) this.getUIContext().getPromptAction().showToast({ message: this.membershipService.message });
+        return;
+      }
       if (!this.alive) return;
       await PreferenceService.setCoverSuperResolution(enabled);
     } catch (_error) {
@@ -384,6 +389,13 @@ export struct SettingsPage {
       this.getUIContext().getPromptAction().showToast({ message: $r('app.string.settings_save_failed') });
     } finally {
       this.isSavingPreload = false;
+    }
+  }
+
+  @Monitor('membership.confirmedInactive')
+  private onMembershipChanged(): void {
+    if (this.membership.confirmedInactive && !this.membership.hasAccess) {
+      this.coverSuperResolution = false;
     }
   }
 
@@ -766,10 +778,11 @@ export struct SettingsPage {
           $r('app.string.settings_cover_super_resolution'),
           CoverSuperResolutionService.supported() ? $r('app.string.settings_cover_super_resolution_desc')
             : $r('app.string.settings_cover_super_resolution_unavailable'),
-          UIUtils.makeBinding<boolean>(() => this.coverSuperResolution),
+          UIUtils.makeBinding<boolean>(() => this.coverSuperResolution && this.membership.hasAccess),
           (enabled: boolean): void => { this.setCoverSuperResolution(enabled); },
           UIUtils.makeBinding<boolean>(() =>
-            this.isLoaded && !this.isSavingCoverSuperResolution && CoverSuperResolutionService.supported())
+            this.isLoaded && !this.isSavingCoverSuperResolution && CoverSuperResolutionService.supported()),
+          true
         )
       }
       .width('100%')
