@@ -1,3 +1,5 @@
+import { QyPanel } from '../service/QyPluginService';
+import { QyPanelRoute } from './QyPanelPage';
 import { OpenPack, OpenPluginService, PluginInput, PluginRoute, capabilityTitle } from '../service/OpenPluginService';
 import { ReadingLoginCard } from '../components/ReadingLoginCard';
 import { FrostedPageHeader } from '../components/FrostedPageHeader';
@@ -35,13 +37,16 @@ export struct OpenPluginDetailPage {
   }
 
   @Builder
-  private link(label: Resource, capability: string, action: string): void {
+  private link(label: ResourceStr, capability: string, action: string, panel?: QyPanel): void {
     Row() {
       Text(label).fontSize(AppFont.BodyL).fontColor(AppTheme.TextPrimary).layoutWeight(1)
       SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([AppTheme.TextTertiary]).width(28)
     }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
       .enabled(this.pack?.active === true).opacity(this.pack?.active ? 1 : 0.4)
-      .onClick((): void => this.open(capability, action))
+      .onClick((): void => {
+        if (panel) this.navStack.pushPathByName('qyPanel', new QyPanelRoute(this.pluginId, panel));
+        else this.open(capability, action);
+      })
   }
 
   build() {
@@ -54,20 +59,42 @@ export struct OpenPluginDetailPage {
                 ReadingLoginCard()
               }
             }
-            ModelGroup({ title: $r('app.string.jtp_features') }) {
-              if (this.pluginId === 'io.yg.weread') {
-                this.link($r('app.string.jt_discover'), 'chapterComment', 'discover')
-              ForEach(this.pack.capabilities, (key: string) => {
-                if (key === 'bookshelf' || (this.pack?.annotations && key.endsWith('Comment'))) {
-                  Text(key === 'bookshelf' ? $r('app.string.jtp_shelf_hint') : $r('app.string.jtp_comment_hint'))
-                    .fontColor(AppTheme.TextSecondary).width('100%')
-                } else {
-                  this.link(capabilityTitle(key), key, 'home')
-                }
-              }, (key: string): string => key)
-              if (this.pack.commentHosts?.length && this.pack.capabilities.includes('chapterComment')) {
-                this.link($r('app.string.jt_settings'), 'chapterComment', 'settings')
+            if (this.pack?.account) {
+              ModelGroup({ title: $r('app.string.jtp_account') }) {
+                Row({ space: AppSpace.Sm }) {
+                  Text((this.pack?.accountCookie ?? '').length > 0 ? $r('app.string.jtp_account_logged_in') :
+                    $r('app.string.jtp_account_logged_out')).fontSize(AppFont.BodyL)
+                    .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+                  SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(20).fontColor([AppTheme.TextTertiary])
+                }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: AppSpace.Md, right: AppSpace.Xs })
+                  .onClick((): void => { this.navStack.pushPathByName('openPluginAccount', this.pluginId); })
               }
+            }
+            ModelGroup({ title: $r('app.string.jtp_features') }) {
+              if (this.pack.qy) {
+                ForEach(this.pack.qy.panels, (panel: QyPanel) => {
+                  this.link(panel.title, '', '', panel)
+                }, (panel: QyPanel): string => panel.action)
+                if (this.pack.qy.panels.length === 0) {
+                  Text(this.pack.capabilities.join(' · ')).fontColor(AppTheme.TextSecondary).width('100%')
+                }
+              } else {
+                if (this.pluginId === 'io.yg.weread') {
+                  this.link($r('app.string.jt_discover'), 'chapterComment', 'discover')
+                }
+                ForEach(this.pack.capabilities, (key: string) => {
+                  if (key === 'rankingStyle') {
+                    Text($r('app.string.jtp_ranking_hint')).fontColor(AppTheme.TextSecondary).width('100%')
+                  } else if (key === 'bookshelf' || (this.pack?.annotations && key.endsWith('Comment'))) {
+                    Text(key === 'bookshelf' ? $r('app.string.jtp_shelf_hint') : $r('app.string.jtp_comment_hint'))
+                      .fontColor(AppTheme.TextSecondary).width('100%')
+                  } else {
+                    this.link(capabilityTitle(key), key, 'home')
+                  }
+                }, (key: string): string => key)
+                if (this.pack.capabilities.includes('chapterComment') && this.pack.script.length > 0) {
+                  this.link($r('app.string.jt_settings'), 'chapterComment', 'settings')
+                }
               }
             }
             Button($r('app.string.jtp_remove'), { type: ButtonType.Normal })

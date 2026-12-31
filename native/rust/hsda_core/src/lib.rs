@@ -76,7 +76,7 @@ pub unsafe extern "C" fn hsda_text(input: *const u16, len: usize, operation: u32
         },
         5 => hsda_text_core::reader::normalize(input),
         6 => hsda_text_core::speech::spoken(input, true),
-        7..=9 | 11..=14 => match hsda_plugin_core::transform(input, operation) {
+        7..=9 | 11..=18 => match hsda_plugin_core::transform(input, operation) {
             Some(text) => text, None => return Buffer::error(4),
         },
         _ => return Buffer::error(4),

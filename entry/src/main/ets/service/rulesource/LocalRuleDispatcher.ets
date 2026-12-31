@@ -10,12 +10,16 @@ import { LocalRuleExploreResult } from '../../model/LocalRulePanel';
 import { LightSourceBridge } from './light/LightSourceBridge';
 import { LightSourceRequest } from './light/LightSourceRequestPolicy';
 import { DiagnosticLogService } from '../DiagnosticLogService';
+import { QySourceBridge } from './QySourceBridge';
 
 export class LocalRuleDispatcher {
   static async readerAction(source: LocalRuleSource, address: string, variables: Record<string, string>,
     request?: LightSourceRequest, chapterUrl: string = ''): Promise<LocalRuleReaderActionResult> {
     LocalRuleDispatcher.requireSource(source);
     if (request?.isCancelled()) throw new Error(AppLocale.text($r('app.string.localized_local_rule_dispatcher_001')));
+    if (source.engine === 'qyplugin') {
+      return JSON.parse(await QySourceBridge.run(source.bookSourceUrl, 'readerAction', address, 1, variables, request));
+    }
     return LightSourceBridge.readerAction(source, address, variables, request, chapterUrl);
   }
 
@@ -30,6 +34,12 @@ export class LocalRuleDispatcher {
     request?: LightSourceRequest): Promise<LocalRuleExploreResult> {
     LocalRuleDispatcher.requireSource(source);
     if (!source.enabledExplore) throw new Error(AppLocale.text($r('app.string.localized_local_rule_dispatcher_002')));
+    if (source.engine === 'qyplugin') {
+      const result = new LocalRuleExploreResult();
+      result.books = JSON.parse(await QySourceBridge.run(source.bookSourceUrl, 'explore', address, page, variables, request));
+      result.books = result.books.slice(0, resultLimit);
+      return result;
+    }
     return LightSourceBridge.explore(source, address, page, resultLimit, request);
   }
 
@@ -52,6 +62,7 @@ export class LocalRuleDispatcher {
     page: number = 1, variables: Record<string, string> = {}, request?: LightSourceRequest,
     validationOnly: boolean = false): Promise<SearchResult[]> {
     LocalRuleDispatcher.requireSource(source);
+    if (source.engine === 'qyplugin') return LocalRuleDispatcher.searchStrict(source, keyword, page, variables, request);
     return LightSourceBridge.search(source, keyword, page, request, false, validationOnly);
   }
 
@@ -87,6 +98,7 @@ export class LocalRuleDispatcher {
     variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<BookInfo | null> {
     if (request?.isCancelled()) return null;
     LocalRuleDispatcher.requireSource(source);
+    if (source.engine === 'qyplugin') return JSON.parse(await QySourceBridge.run(source.bookSourceUrl, 'detail', bookUrl, 1, variables, request));
     return LightSourceBridge.detail(source, bookUrl, variables, request);
   }
 
@@ -94,6 +106,7 @@ export class LocalRuleDispatcher {
     variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<TocItem[]> {
     if (request?.isCancelled()) return [];
     LocalRuleDispatcher.requireSource(source);
+    if (source.engine === 'qyplugin') return JSON.parse(await QySourceBridge.run(source.bookSourceUrl, 'toc', tocUrl, 1, variables, request));
     return LightSourceBridge.toc(source, tocUrl, variables, request);
   }
 
@@ -101,6 +114,7 @@ export class LocalRuleDispatcher {
     variables: Record<string, string> = {}, request?: LightSourceRequest,
     deferReaderImages: boolean = false): Promise<LocalRuleContentResult> {
     LocalRuleDispatcher.requireSource(source);
+    if (source.engine === 'qyplugin') return JSON.parse(await QySourceBridge.run(source.bookSourceUrl, 'content', chapterUrl, 1, variables, request));
     return LightSourceBridge.content(source, chapterUrl, variables, request, deferReaderImages);
   }
 
@@ -120,6 +134,7 @@ export class LocalRuleDispatcher {
     page: number, variables: Record<string, string> = {}, request?: LightSourceRequest,
     searchSimplifiedTraditional: boolean = false): Promise<SearchResult[]> {
     LocalRuleDispatcher.requireSource(source);
+    if (source.engine === 'qyplugin') return JSON.parse(await QySourceBridge.run(source.bookSourceUrl, 'search', keyword, page, variables, request));
     return LightSourceBridge.search(source, keyword, page, request, searchSimplifiedTraditional);
   }
 

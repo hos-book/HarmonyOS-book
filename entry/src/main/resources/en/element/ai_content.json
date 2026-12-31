@@ -10,6 +10,7 @@
     { "name": "plugin_import_download", "value": "Download and import" },
     { "name": "plugin_import_invalid_link", "value": "Enter a valid HTTP or HTTPS download link" },
     { "name": "plugin_downloading", "value": "Downloading plugin package" },
+    { "name": "plugin_downloading_target", "value": "Downloading: %s" },
     { "name": "plugin_download_bytes", "value": "Downloaded %s" },
     { "name": "plugin_download_progress", "value": "Downloaded %1$s / %2$s" },
     { "name": "plugin_download_failed", "value": "Plugin package download failed" },

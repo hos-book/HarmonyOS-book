@@ -1,3 +1,6 @@
+import { util } from '@kit.ArkTS';
+import { SourceDataService } from './SourceDataService';
+import { EVT_HOME_SOURCE_CHANGED } from './PreferenceService';
 import { fileIo } from '@kit.CoreFileKit';
 import { emitter } from '@kit.BasicServicesKit';
 import { common } from '@kit.AbilityKit';
@@ -8,9 +11,9 @@ import { CharsetCodec } from '../utils/CharsetCodec';
 import { ReaderCommentMessages, ReaderParagraphComment } from '../model/ReaderComment';
 import { LightReaderCommentDocument } from './rulesource/light/LightReaderCommentDocument';
 import { CaptionCue, MediaVersion } from '../model/PluginMedia';
-import { http } from '@kit.NetworkKit';
 import { transformText } from 'libhsda_core.so';
 import { LocalRuleQuickJsRequest, LocalRuleQuickJsRuntime } from './rulesource/LocalRuleQuickJsRuntime';
+import { QyPluginService, QyManifest } from './QyPluginService';
 
 export const EVT_OPEN_PLUGINS_CHANGED: string = 'app.open.plugins.changed';
 
@@ -38,9 +41,45 @@ export class ShelfStyle {
   spring: boolean = true;
 }
 
+export class RankingStyleSection {
+  type: string = '';
+  style: string = '';
+  layout: string = '';
+  count: number = 0;
+  columns: number = 1;
+  card: string = '';
+  showUpdatedAt: boolean = false;
+  showCount: boolean = false;
+  actions: string[] = [];
+}
+
+export class RankingStyleCard {
+  cover: string = 'coverUrl';
+  title: string = 'title';
+  author: string = 'author';
+  rank: string = 'rank';
+  rating: string = 'rating';
+  radius: number = 12;
+  surface: string = '@theme.surface';
+}
+
+export class RankingStyle {
+  background: string = '@theme.background';
+  sections: RankingStyleSection[] = [];
+  card: RankingStyleCard = new RankingStyleCard();
+}
+
+export class OpenPluginAccount {
+  loginUrl: string = '';
+  cookieUrl: string = '';
+  cookieNames: string[] = [];
+}
+
 export class OpenPack {
+  qy?: QyManifest;
   bookshelf?: ShelfStyle;
   ranking?: PluginLayout;
+  rankingStyle?: RankingStyle;
   annotations?: Object[];
   id: string = '';
   name: string = '';
@@ -52,6 +91,31 @@ export class OpenPack {
   commentHosts?: string[];
   storage: boolean = false;
   data: string = '';
+  account?: OpenPluginAccount;
+  accountCookie: string = '';
+}
+
+class SourceImportOutput {
+  text: string = '';
+}
+
+class PluginRegistration {
+  id: string;
+  active: boolean;
+  capabilities: string[];
+  qingye: boolean;
+  manageSources: boolean;
+  reader: boolean;
+  order: number;
+  constructor(pack: OpenPack) {
+    this.id = pack.id;
+    this.active = pack.active;
+    this.capabilities = pack.capabilities;
+    this.qingye = !!pack.qy;
+    this.manageSources = !!pack.qy?.permissions?.includes('source.manage');
+    this.reader = !!pack.qy?.permissions?.includes('reader.content');
+    this.order = pack.qy?.order ?? 0;
+  }
 }
 
 export class PluginInput {
@@ -189,6 +253,7 @@ class PagePayload {
 export function capabilityTitle(key: string): Resource {
   switch (key) {
     case 'ranking': return $r('app.string.jtp_ranking');
+    case 'rankingStyle': return $r('app.string.jtp_ranking');
     case 'bookshelf': return $r('app.string.jtp_bookshelf');
     case 'hotComment': return $r('app.string.jtp_hot');
     case 'paragraphComment': return $r('app.string.jtp_paragraph');
@@ -204,50 +269,172 @@ export class OpenPluginService {
   static readonly instance: OpenPluginService = new OpenPluginService();
   @Trace packs: OpenPack[] = [];
   private path: string = '';
+  @Trace private registered: Map<string, OpenPack[]> = new Map();
+  private writes: Promise<void> = Promise.resolve();
   private loading: Promise<void> | null = null;
 
   initialize(context: common.Context): Promise<void> {
     if (this.loading === null) {
       this.path = context.filesDir + '/open-plugins.json';
-      this.loading = this.load();
+      QyPluginService.instance.directory = context.filesDir;
+      this.loading = this.load().catch((error: Error): void => {
+        this.loading = null;
+        throw error;
+      });
     }
     return this.loading;
   }
 
   private async load(): Promise<void> {
-    if (!fileIo.accessSync(this.path)) return;
-    const installed: OpenPack[] = JSON.parse(await fileIo.readText(this.path));
-    this.packs = installed.filter((pack: OpenPack): boolean =>
-      !!pack.script || !!pack.bookshelf || !!pack.ranking || !!pack.annotations);
+    const installed: OpenPack[] = fileIo.accessSync(this.path) ? JSON.parse(await fileIo.readText(this.path)) : [];
+    const items = installed.filter((pack: OpenPack): boolean =>
+      !!pack.qy || !!pack.script || !!pack.bookshelf || !!pack.ranking || !!pack.rankingStyle || !!pack.annotations);
+    await QyPluginService.instance.recover(items);
+    for (const pack of items) {
+      pack.script = pack.script ?? '';
+      pack.capabilities = pack.capabilities ?? [];
+      pack.accountCookie = '';
+      if (pack.account) {
+        pack.account.cookieNames = pack.account.cookieNames ?? [];
+        try { pack.accountCookie = await ReadingAccount.cookie(this.accountAlias(pack)); }
+        catch (_error) { /* A locked asset must not prevent other plugins from loading. */ }
+      }
+    }
+    this.publish(items);
   }
 
-  private async write(path: string, content: string): Promise<void> {
-    const file = await fileIo.open(path,
-      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
-    try { await fileIo.write(file.fd, content); }
-    finally { await fileIo.close(file); }
+  private registry(items: OpenPack[]): Map<string, OpenPack[]> {
+    const byId = new Map<string, OpenPack>();
+    const registrations = items.map((item: OpenPack): PluginRegistration => {
+      byId.set(item.id, item);
+      return new PluginRegistration(item);
+    });
+    const ids: Record<string, string[]> = JSON.parse(transformText(JSON.stringify(registrations), 16));
+    const result = new Map<string, OpenPack[]>();
+    for (const key of Object.keys(ids)) {
+      result.set(key, ids[key].map((id: string): OpenPack => byId.get(id)!));
+    }
+    return result;
   }
 
-  private async save(items: OpenPack[]): Promise<void> {
-    await this.write(this.path, JSON.stringify(items));
+  private publish(items: OpenPack[], registry: Map<string, OpenPack[]> = this.registry(items)): void {
+    const qy = QyPluginService.instance;
+    const previous = qy.sources;
+    const sourcesChanged = items.some((item: OpenPack): boolean => !!item.qy?.sources?.length && !this.packs.includes(item)) ||
+      this.packs.some((item: OpenPack): boolean => !!item.qy?.sources?.length && !items.includes(item));
     this.packs = items;
+    this.registered = registry;
+    qy.bind(items);
+    if (sourcesChanged && (previous.length || qy.sources.length)) {
+      SourceDataService.invalidateLocalSources();
+      emitter.emit(EVT_HOME_SOURCE_CHANGED);
+    }
     emitter.emit(EVT_OPEN_PLUGINS_CHANGED);
   }
 
-  async install(raw: string): Promise<void> {
+  private enqueue(change: () => Promise<void>): Promise<void> {
+    const pending = this.writes.then(async (): Promise<void> => {
+      if (!this.loading) throw new Error('plugin_init');
+      await this.loading;
+      await change();
+    });
+    this.writes = pending.catch((): void => {});
+    return pending;
+  }
+
+  private async write(path: string, content: string): Promise<void> {
+    const temporary = path + '.incoming';
+    const bytes = new util.TextEncoder().encodeInto(content);
+    const file = await fileIo.open(temporary,
+      fileIo.OpenMode.CREATE | fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+    try {
+      if (await fileIo.write(file.fd, bytes.buffer) !== bytes.byteLength) throw new Error('plugin_write');
+      await fileIo.fsync(file.fd);
+    } finally { await fileIo.close(file); }
+    await fileIo.rename(temporary, path);
+  }
+
+  private async save(items: OpenPack[]): Promise<void> {
+    const registry = this.registry(items);
+    const records: OpenPack[] = JSON.parse(JSON.stringify(items));
+    for (const record of records) record.accountCookie = '';
+    await this.write(this.path, JSON.stringify(records));
+    this.publish(items, registry);
+  }
+
+  private async forgetAccount(pack: OpenPack): Promise<void> {
+    if (!pack.account) return;
+    try { await ReadingAccount.logout(this.accountAlias(pack)); }
+    catch (_error) { console.warn('Plugin account removal failed'); }
+  }
+
+  async install(raw: string, uri: string = ''): Promise<OpenPack> {
     const pack: OpenPack = JSON.parse(transformText(raw, 7));
-    const previous = this.packs.find((item: OpenPack): boolean => item.id === pack.id);
-    if (previous && pack.storage && previous.host === pack.host &&
-      (previous.commentHosts ?? []).join(',') === (pack.commentHosts ?? []).join(',')) pack.data = previous.data;
-    await this.save(this.packs.filter((item: OpenPack): boolean => item.id !== pack.id).concat(pack));
+    await this.enqueue(async (): Promise<void> => {
+      const previous = this.packs.find((item: OpenPack): boolean => item.id === pack.id);
+      const qy = QyPluginService.instance;
+      pack.active = previous?.active ?? false;
+      if (previous && pack.storage && previous.host === pack.host &&
+        (previous.commentHosts ?? []).join(',') === (pack.commentHosts ?? []).join(',')) pack.data = previous.data;
+      const sameAccount = !!pack.account && previous?.account?.cookieUrl === pack.account.cookieUrl &&
+        JSON.stringify(previous?.account?.cookieNames) === JSON.stringify(pack.account.cookieNames);
+      if (sameAccount) pack.accountCookie = previous?.accountCookie ?? '';
+      if (pack.qy) {
+        qy.validateManifest(pack.qy);
+        await qy.stage(pack, uri, previous);
+      }
+      const items = this.packs.slice();
+      if (previous) items[items.indexOf(previous)] = pack;
+      else items.push(pack);
+      try { await this.save(items); }
+      catch (error) {
+        if (pack.qy && !this.packs.includes(pack)) await qy.retire(pack, false);
+        throw new Error(String(error));
+      }
+      if (previous?.qy) await qy.retire(previous, !pack.qy);
+      if (previous && !sameAccount) await this.forgetAccount(previous);
+    });
+    return pack;
+  }
+
+  private accountAlias(pack: OpenPack): string {
+    return 'jianting.plugin.' + pack.id + ':' + pack.host;
+  }
+
+  accountCookie(id: string): string {
+    return this.packs.find((item: OpenPack): boolean => item.id === id)?.accountCookie ?? '';
+  }
+
+  hasAccount(id: string): boolean {
+    return this.packs.some((item: OpenPack): boolean => item.id === id && item.account !== undefined);
+  }
+
+  async saveAccountCookie(id: string, cookie: string): Promise<void> {
+    await this.enqueue(async (): Promise<void> => {
+      const item = this.packs.find((p: OpenPack): boolean => p.id === id);
+      if (!item?.account) throw new Error('plugin_account');
+      if (cookie) await ReadingAccount.save(cookie, this.accountAlias(item));
+      else await ReadingAccount.logout(this.accountAlias(item));
+      item.accountCookie = cookie;
+      this.packs = this.packs.slice();
+      emitter.emit(EVT_OPEN_PLUGINS_CHANGED);
+    });
+  }
+
+  async clearAccountCookie(id: string): Promise<void> {
+    await this.saveAccountCookie(id, '');
   }
 
   async activate(id: string, active: boolean): Promise<void> {
-    const items: OpenPack[] = JSON.parse(JSON.stringify(this.packs));
-    for (const item of items) {
-      if (item.id === id) item.active = active;
-    }
-    await this.save(items);
+    await this.enqueue(async (): Promise<void> => {
+      const items = this.packs.slice();
+      const index = items.findIndex((item: OpenPack): boolean => item.id === id);
+      if (index < 0 || items[index].active === active) return;
+      const updated: OpenPack = JSON.parse(JSON.stringify(items[index]));
+      updated.active = active;
+      items[index] = updated;
+      await this.save(items);
+    });
   }
 
   async remove(id: string): Promise<void> {
@@ -255,7 +442,14 @@ export class OpenPluginService {
   }
 
   async removeMany(ids: string[]): Promise<void> {
-    await this.save(this.packs.filter((item: OpenPack): boolean => !ids.includes(item.id)));
+    await this.enqueue(async (): Promise<void> => {
+      const removed = this.packs.filter((item: OpenPack): boolean => ids.includes(item.id));
+      await this.save(this.packs.filter((item: OpenPack): boolean => !ids.includes(item.id)));
+      for (const pack of removed) {
+        if (pack.qy) await QyPluginService.instance.retire(pack, true);
+        await this.forgetAccount(pack);
+      }
+    });
   }
 
   async videoHistory(id: string, episode?: PluginNode): Promise<PluginNode[]> {
@@ -268,7 +462,7 @@ export class OpenPluginService {
   }
 
   providers(key: string): OpenPack[] {
-    return this.packs.filter((pack: OpenPack): boolean => pack.active && pack.capabilities.includes(key));
+    return this.registered.get(key) ?? [];
   }
 
   private async commentHttp(pack: OpenPack, call: CommentHttpCall): Promise<string> {
@@ -299,7 +493,7 @@ export class OpenPluginService {
     request.script = '"use strict";\n' + pack.script + '\n' + expression;
     if (collect) {
       let remaining = 12;
-      request.timeoutMs = 2000;
+      request.timeoutMs = 10000;
       request.hostCheck = (): void => {
         if (!this.packs.includes(pack) || !pack.active) throw new Error('plugin_inactive');
       };
@@ -312,7 +506,9 @@ export class OpenPluginService {
         return JSON.stringify(bodies);
       };
     }
+    if (!this.packs.includes(pack) || !pack.active) throw new Error('plugin_inactive');
     const result = await LocalRuleQuickJsRuntime.execute(request);
+    if (!this.packs.includes(pack) || !pack.active) throw new Error('plugin_inactive');
     if (!result.success) throw new Error(result.errorMessage);
     return result.value;
   }
@@ -321,19 +517,14 @@ export class OpenPluginService {
     if (!pack.host) return '';
     const path = await this.execute(pack, 'String(request(' + args + '));');
     if (!path) return '';
-    return this.get('https://' + pack.host + '/' + path);
+    return this.get(pack, 'https://' + pack.host + '/' + path);
   }
 
-  private async get(url: string): Promise<string> {
+  private async get(pack: OpenPack, url: string): Promise<string> {
     if (!url.startsWith('https://')) throw new Error('plugin_http');
-    const client = http.createHttp();
-    try {
-      const response = await client.request(url, {
-        method: http.RequestMethod.GET, expectDataType: http.HttpDataType.STRING
-      });
-      if (response.responseCode !== 200 || typeof response.result !== 'string') throw new Error('plugin_http');
-      return response.result;
-    } finally { client.destroy(); }
+    const headers: Record<string, string> = {};
+    if (pack.accountCookie) headers['Cookie'] = pack.accountCookie;
+    return HttpClient.get(url, headers);
   }
 
   static playlist(id: string, selected: PluginNode, tracks: PluginNode[]): PluginPlaylist {
@@ -351,7 +542,8 @@ export class OpenPluginService {
   }
 
   private scriptContext(pack: OpenPack): string {
-    return '({storage: JSON.parse(' + JSON.stringify(pack.data || '{}') + ')})';
+    return '({storage: JSON.parse(' + JSON.stringify(pack.data || '{}') + '),account:{loggedIn:' +
+      String((pack.accountCookie ?? '').length > 0) + '}})';
   }
 
   async sourceComments(book: Book, index: number, chapter: boolean, offset: number,
@@ -460,6 +652,52 @@ export class OpenPluginService {
     return JSON.parse(transformText(JSON.stringify(request), 11));
   }
 
+  async publishReaderEvent(event: string, payload: string, context: string): Promise<void> {
+    for (const pack of this.providers('readerEvents')) {
+      if (pack.qy?.readerEvents?.includes(event) === false) continue;
+      try {
+        await QyPluginService.instance.invoke(pack.id, pack.qy?.readerEventHandler ?? 'onReaderEvent', payload, context);
+      } catch (_error) { console.warn('Reader event failed'); }
+    }
+    if (event !== 'chapterChange') return;
+    for (const pack of this.providers('chapterComment')) {
+      if (!pack.script.includes('onReaderEvent')) continue;
+      const network = (pack.commentHosts?.length ?? 0) > 0;
+      const prelude = network ? this.batchContext(pack) : 'const jt=' + this.scriptContext(pack) + ';';
+      const args = JSON.stringify({ event: event, payload: JSON.parse(payload) });
+      try {
+        await this.execute(pack, prelude + 'if(typeof onReaderEvent==="function"){onReaderEvent(' + args + ',jt);} "";', network);
+      } catch (_error) { console.warn('Comment event failed'); }
+    }
+  }
+
+  async contentProcess(pack: OpenPack, payload: string, context: string): Promise<string> {
+    if (!this.providers('contentProcessor').includes(pack)) throw new Error('plugin_inactive');
+    return QyPluginService.instance.invoke(pack.id, pack.qy?.contentHandler ?? 'contentProcessor', payload, context);
+  }
+
+  async prepareSourceImport(raw: string): Promise<string> {
+    let text = raw;
+    for (const pack of this.providers('sourceManager')) {
+      if (!pack.qy?.importHandler || text.length >= 8 * 1024 * 1024) continue;
+      try {
+        const payload = JSON.stringify({ text: text });
+        const result: SourceImportOutput = JSON.parse(await QyPluginService.instance.invoke(pack.id,
+          pack.qy.importHandler, payload));
+        if (typeof result?.text !== 'string' || !result.text.trim()) continue;
+        const parsed: Object = JSON.parse(result.text);
+        if (parsed && typeof parsed === 'object') text = result.text;
+      } catch (_error) { /* 插件超时、超预算或返回非 JSON 时交给原导入器。 */ }
+    }
+    return text;
+  }
+
+  async readerAction(id: string, handler: string, payload: string, context: string, refresh: () => void): Promise<void> {
+    const pack = this.providers('readerActions').find((item: OpenPack): boolean => item.id === id);
+    if (!handler || !pack?.qy?.readerActions?.some(item => item.handler === handler)) throw new Error('plugin_action');
+    await QyPluginService.instance.invoke(id, handler, payload, context, refresh);
+  }
+
   async render(id: string, input: PluginInput): Promise<PluginLayout> {
     const pack = this.providers(input.capability).find((item: OpenPack): boolean => item.id === id);
     if (!pack) throw new Error('plugin_id');
@@ -478,8 +716,13 @@ export class OpenPluginService {
       'JSON.stringify({children, data: JSON.stringify(jt.storage)});';
     const output: ScriptOutput = JSON.parse(await this.execute(pack, expression, network));
     if (pack.storage && pack.data !== output.data && this.packs.includes(pack)) {
-      pack.data = output.data;
-      await this.save(this.packs.slice());
+      await this.enqueue(async (): Promise<void> => {
+        if (!this.packs.includes(pack)) return;
+        const previous = pack.data;
+        pack.data = output.data;
+        try { await this.save(this.packs.slice()); }
+        catch (error) { pack.data = previous; throw new Error(String(error)); }
+      });
     }
     return output;
   }

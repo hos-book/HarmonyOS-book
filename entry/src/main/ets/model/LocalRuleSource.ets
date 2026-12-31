@@ -164,12 +164,12 @@ export class LocalRuleSource implements BookSource {
 
   canExecute(): boolean {
     return this.bookSourceUrl.trim().length > 0 &&
-      (!this.engine || this.engine === 'light' || this.engine === 'light-native');
+      (!this.engine || this.engine === 'light' || this.engine === 'light-native' || this.engine === 'qyplugin');
   }
 
   hasSearchCapability(): boolean {
     if (this.engine === 'light-native') return this.nativeSearch;
-    if (this.engine && this.engine !== 'light') return false;
+    if (this.engine && this.engine !== 'light' && this.engine !== 'qyplugin') return false;
     return this.searchUrl.trim().length > 0;
   }
 }
@@ -181,6 +181,7 @@ export class LocalSourceSummary implements BookSource {
   bookSourceType: number;
   bookSourceGroup: string;
   enabled: boolean;
+  engine: string;
   searchable: boolean;
   discoverable: boolean;
 
@@ -190,6 +191,7 @@ export class LocalSourceSummary implements BookSource {
     this.bookSourceType = source.bookSourceType;
     this.bookSourceGroup = source.bookSourceGroup;
     this.enabled = source.enabled;
+    this.engine = source.engine ?? '';
     this.searchable = source.isSearchEnabled();
     this.discoverable = source.enabled && source.canExecute() && source.enabledExplore &&
       source.exploreUrl.trim().length > 0;

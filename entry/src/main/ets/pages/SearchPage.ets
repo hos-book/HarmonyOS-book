@@ -217,6 +217,7 @@ export struct SearchPage {
   private historyTextWidths: Map<string, number> = new Map();
   private historyMeasureScale: string = '';
   private pageShown: boolean = false;
+  private entryFocusPending: boolean = true;
   private recommendationsStarted: boolean = false;
   private recommendationsLoaded: boolean = false;
   private leavingPage: boolean = false;
@@ -349,6 +350,10 @@ export struct SearchPage {
   private showEntryContent(): void {
     if (!this.entryTransitionReady || !this.pageShown || this.leavingPage) return;
     if (this.applyInitialKeyword()) return;
+    if (this.entryFocusPending && this.initialKeyword.trim().length === 0) {
+      this.entryFocusPending = false;
+      this.getUIContext().getFocusController().requestFocus('search-page-input');
+    }
     this.scheduleRecommendationPublish();
     this.scheduleRecommendations();
   }

@@ -10,7 +10,7 @@ import { SourceDataService } from '../service/SourceDataService';
 import { LocalRuleSourceImportService } from '../service/rulesource/LocalRuleSourceImportService';
 import { AppTheme, AppColor, AppFont, AppRadius, AppSpace } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
-import { promptAction } from '@kit.ArkUI';
+import { KeyboardAvoidMode, promptAction } from '@kit.ArkUI';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { NativeSourceForm } from '../components/NativeSourceForm';
 import { NativeSourceDraft } from '../service/rulesource/NativeSourceDraft';
@@ -87,6 +87,7 @@ export struct RuleSourceEditPage {
   private exploreSnapshot: string = '';
   private isNewSource: boolean = true;
   private formScroller: Scroller = new Scroller();
+  private previousKeyboardMode: KeyboardAvoidMode = KeyboardAvoidMode.OFFSET;
   private safeAreaListener: (top: number, bottom: number) => void = (top, bottom) => {
     this.safeTop = top;
     this.safeBottom = bottom;
@@ -328,6 +329,14 @@ export struct RuleSourceEditPage {
   build() {
     ProfileMenuDestination({
       pageBackground: $r('sys.color.background_secondary'),
+      onPageShown: (): void => {
+        const context = this.getUIContext();
+        this.previousKeyboardMode = context.getKeyboardAvoidMode();
+        context.setKeyboardAvoidMode(KeyboardAvoidMode.RESIZE_WITH_CARET);
+      },
+      onPageHidden: (): void => {
+        this.getUIContext().setKeyboardAvoidMode(this.previousKeyboardMode);
+      },
       onBackRequested: (): boolean => this.requestBack()
     }) {
       Stack() {

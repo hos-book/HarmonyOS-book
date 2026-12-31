@@ -27,7 +27,9 @@ import { RoleSpeechSettingsPage } from './RoleSpeechSettingsPage';
 import { RoleSpeechBook } from '../model/RoleSpeech';
 import { PluginManagementPage } from './PluginManagementPage';
 import { OpenPluginPage } from './OpenPluginPage';
+import { QyPanelPage, QyPanelRoute } from './QyPanelPage';
 import { OpenPluginDetailPage } from './OpenPluginDetailPage';
+import { OpenPluginAccountPage } from './OpenPluginAccountPage';
 import { PluginRoute } from '../service/OpenPluginService';
 import { ShengqiaoAccountPage } from './ShengqiaoAccountPage';
 import { ShengqiaoDebugPage } from './ShengqiaoDebugPage';
@@ -135,9 +137,7 @@ struct Index {
   @Local hiCarState: HiCarState = HiCarService.instance.state;
   private hiCarBackHandler: (() => boolean) | undefined = undefined;
   private manualCarBackHandler: (() => boolean) | undefined = undefined;
-  @Local showStartupSplash: boolean = !AppStorage.get<boolean>('gelStartupSplashShown');
-  @Local startupSplashStarted: boolean = false;
-  @Local startupContentOpacity: number = 1;
+  @Local showStartupSplash: boolean = !AppStorage.get<boolean>('startupSplashShown');
   @Local companionEnabled: boolean = GeneralSettings.current.jianjianCompanionEnabled;
   private readonly companionChangedListener: () => void = (): void => {
     this.getUIContext().runScopedTask((): void => {
@@ -158,6 +158,7 @@ struct Index {
   @Local parallelNavigation: boolean = false;
   @Local playerRenderGroup: boolean = false;
   @Local playerOpacity: number = 0;
+  @Local navigationBackdropColor: ResourceColor = AppTheme.Background;
   @Local searchTransitionProgress: number = 0;
   @Local searchTransitionReady: boolean = false;
   @Local rankingReaderVeil: number = 0;
@@ -218,6 +219,11 @@ struct Index {
     this.activeStack().pushPathByName('ruleSourceLogin', route);
   };
 
+  private navigationBackdropFor(destinationName: string): ResourceColor {
+    if (destinationName === 'sessionHistory') return $r('app.color.session_journal_paper');
+    return AppTheme.Background;
+  }
+
   private applyImageMemoryLimits(): void {
     if (!PlatformCompat.supports(23)) return;
     try {
@@ -230,10 +236,8 @@ struct Index {
   aboutToAppear(): void {
     this.applyImageMemoryLimits();
     WindowUtils.addReaderColorListener(this.detailStatusBarColorListener);
-    AppStorage.setOrCreate<boolean>('gelStartupSplashShown', true);
-    if (this.showStartupSplash && !this.hiCarState.carWindow) {
-      this.startupContentOpacity = 0;
-    }
+    AppStorage.setOrCreate<boolean>('startupSplashShown', true);
+    if (this.hiCarState.carWindow) this.showStartupSplash = false;
     this.companionEnabled = GeneralSettings.current.jianjianCompanionEnabled;
     emitter.on(EVT_JIANJIAN_COMPANION_CHANGED, this.companionChangedListener);
     emitter.on(EVT_USAGE_STATS_UPDATED, this.checkReadingGoal);
@@ -297,9 +301,6 @@ struct Index {
 
   onPageShow(): void {
     this.applyImageMemoryLimits();
-    if (this.showStartupSplash && !this.hiCarState.carWindow && !this.startupSplashStarted) {
-      this.startupSplashStarted = true;
-    }
     this.companionActive = true;
     this.startNightCare();
     const pending = AppStorage.get<WidgetRoute>(KEY_WIDGET_ROUTE);
@@ -307,6 +308,7 @@ struct Index {
   }
 
   onPageHide(): void {
+    this.showStartupSplash = false;
     this.companionActive = false;
     this.stopNightCare();
     PlayerDragTransition.getInstance().cancel();
@@ -473,6 +475,7 @@ struct Index {
   }
 
   private handleWidgetRoute(target: string, bookId: string, fileType: string = ''): void {
+    if (target !== 'home' && target !== 'resume') this.showStartupSplash = false;
     if (target === 'continuationPlayer') {
       const paths = this.navStack.getAllPathName();
       if (paths[paths.length - 1] === 'player') {
@@ -567,6 +570,8 @@ struct Index {
   private oneShotNavigationTransition(from: NavContentInfo, to: NavContentInfo,
     operation: NavigationOperation): NavigationAnimatedTransition | undefined {
     const mediaPage: string = (operation === NavigationOperation.POP ? to.name : from.name) ?? '';
+    const backdropPage: string = (operation === NavigationOperation.POP ? to.name : from.name) ?? '';
+    if (backdropPage !== 'player') this.navigationBackdropColor = this.navigationBackdropFor(backdropPage);
     const opensDetail: boolean = operation === NavigationOperation.PUSH && to.name === 'detail';
     const closesDetail: boolean = operation === NavigationOperation.POP && from.name === 'detail';
     if ((opensDetail || closesDetail) &&
@@ -597,58 +602,48 @@ struct Index {
       OneShotTransitionCoordinator.getInstance().discardPending();
       return to.param.opening.navigationTransition(this.getUIContext());
     }
-    if (operation === NavigationOperation.POP && from.name === 'player' &&
-      (this.navStack.size() === 0 || PlayerDragTransition.getInstance().canReturnTo(to.name ?? ''))) {
+    if (operation === NavigationOperation.POP && from.name === 'player') {
       const drag = PlayerDragTransition.getInstance();
+      const dismissInProgress: boolean = drag.state.dismissing || drag.state.settling;
+      if (!dismissInProgress && this.navStack.size() !== 0 && !drag.canReturnTo(to.name ?? '')) {
+        return this.playerFadeTransition(false);
+      }
       let interrupted = false;
       let finished: boolean = false;
       const animation: NavigationAnimatedTransition = {
         timeout: 1800,
         transition: (proxy: NavigationTransitionProxy): void => {
-          const liveHome = from.param instanceof MiniPlayerRoute;
-          this.navigationEnabled = liveHome;
+          this.navigationEnabled = from.param instanceof MiniPlayerRoute;
           this.playerRenderGroup = false;
           this.playerOpacity = 1;
           PlayerEntryDecider.markLeaving();
-          const startReturn = (): void => {
-            if (finished) return;
-            // 跟手返回沿用松手位置，系统返回从完整播放页开始。
-            const origin = drag.state.dismissing || drag.state.settling ? drag.captureReturnTarget(this.getUIContext())
-              : drag.prepareReturn(this.getUIContext());
-            if (origin?.sourceNodeId === 'mini-player-bar') {
-              this.navigationEnabled = true;
-              drag.startMiniReturn(this.getUIContext(), origin, (takenOver: boolean): void => {
-                if (finished) return;
-                interrupted = takenOver;
-                proxy.finishTransition();
-              });
-              return;
-            }
-            this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
+          // 来源页始终可见，松手时直接读取落点，沿用当前手势位置。
+          const origin = dismissInProgress ? drag.captureReturnTarget(this.getUIContext())
+            : drag.prepareReturn(this.getUIContext());
+          if (origin?.sourceNodeId === 'mini-player-bar') {
+            this.navigationEnabled = true;
+            drag.startMiniReturn(this.getUIContext(), origin, (takenOver: boolean): void => {
               if (finished) return;
-              this.getUIContext().animateTo({
-                curve: AppCurve.PlayerCollapse,
-                onFinish: (): void => {
-                  if (!finished) proxy.finishTransition();
-                }
-              }, (): void => {
-                if (origin === undefined) this.playerOpacity = 0;
-                else drag.collapseToBar(origin, false);
-              });
-              // 正文先收起，避免文字与播控一路挤进来源封面；几何完成后再结束导航。
-              this.getUIContext().animateTo({ duration: AppMotion.Fast, curve: AppCurve.Accelerate },
-                (): void => { this.playerDragState.contentOpacity = 0; });
-            }));
-          };
-          // 叠层下的原生栏已完成布局，松手即可测量；标准路由等待来源页恢复。
-          if (liveHome) {
-            startReturn();
-          } else {
-            this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
-              if (finished) return;
-              this.getUIContext().postFrameCallback(new OneShotLayoutCallback(startReturn));
-            }));
+              interrupted = takenOver;
+              proxy.finishTransition();
+            });
+            return;
           }
+          this.getUIContext().postFrameCallback(new OneShotLayoutCallback((): void => {
+            if (finished) return;
+            this.getUIContext().animateTo({
+              curve: AppCurve.PlayerCollapse,
+              onFinish: (): void => {
+                if (!finished) proxy.finishTransition();
+              }
+            }, (): void => {
+              if (origin === undefined) this.playerOpacity = 0;
+              else drag.collapseToBar(origin, false);
+            });
+            // 正文先收起，封面落位后再结束导航。
+            this.getUIContext().animateTo({ duration: AppMotion.Fast, curve: AppCurve.Accelerate },
+              (): void => { this.playerDragState.contentOpacity = 0; });
+          }));
         },
         onTransitionEnd: (): void => {
           finished = true;
@@ -1031,8 +1026,8 @@ struct Index {
             deferEntry: this.playerDragState.active })
         }
       }
-      // 迷你栏路由始终叠在真实首页上，展开、下拉和反向接管共用同一层首页。
-      .mode(param instanceof MiniPlayerRoute ? NavDestinationMode.DIALOG : NavDestinationMode.STANDARD)
+      // 所有入口都在原页面上展开，下拉时直接透出原页面及其滚动位置。
+      .mode(NavDestinationMode.DIALOG)
       .hideTitleBar(true)
       .onWillAppear((): void => {
         // 挂载前准备首帧；淡入时整页合成，保持封面与深色遮罩的层次。
@@ -1159,9 +1154,19 @@ struct Index {
     } else if (name === 'roleSpeechSettings') {
       RoleSpeechSettingsPage({ navStack: stack,
         book: param instanceof RoleSpeechBook ? param : new RoleSpeechBook() })
+    } else if (name === 'qyPanel' && param instanceof QyPanelRoute) {
+      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground,
+        onPageShown: (): void => param.onVisibility(true), onPageHidden: (): void => param.onVisibility(false),
+        onBackRequested: (): boolean => param.onBack() }) {
+        QyPanelPage({ navStack: stack, route: param })
+      }
     } else if (name === 'openPluginDetail' && typeof param === 'string') {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
         OpenPluginDetailPage({ navStack: stack, pluginId: param })
+      }
+    } else if (name === 'openPluginAccount' && typeof param === 'string') {
+      ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
+        OpenPluginAccountPage({ navStack: stack, pluginId: param })
       }
     } else if (name === 'openPlugin' && param instanceof PluginRoute) {
       ProfileMenuDestination({ pageBackground: AppTheme.SettingsBackground }) {
@@ -1336,10 +1341,9 @@ struct Index {
     this.playerPreview = bookId.length > 0 ? new PlayerPreviewController(this.navStack, bookId) : undefined;
   }
 
-  private revealStartupContent(): void {
-    this.getUIContext().animateTo({ duration: 420, curve: AppCurve.Emphasized }, (): void => {
-      this.startupContentOpacity = 1;
-    });
+  @Monitor('hiCarState.carWindow')
+  private dismissStartupForCarWindow(): void {
+    if (this.hiCarState.carWindow) this.showStartupSplash = false;
   }
 
   private openMiniPlayer(bookId: string): void {
@@ -1390,7 +1394,7 @@ struct Index {
       })
         .visibility(this.homeCoveredByDetail && !this.parallelNavigation ? Visibility.Hidden : Visibility.Visible)
     }
-    .backgroundColor($r('sys.color.background_primary'))
+    .backgroundColor(this.navigationBackdropColor)
     .enabled(this.navigationEnabled)
     .onTouch((event: TouchEvent): void => {
       // 根节点保持挂载，HDS 迷你栏重建/手势竞争时也能收到触摸结束。
@@ -1399,7 +1403,6 @@ struct Index {
       }
     })
     .navDestination(this.routerMap)
-    .opacity(this.startupContentOpacity)
     .customNavContentTransition((from: NavContentInfo, to: NavContentInfo,
       operation: NavigationOperation): NavigationAnimatedTransition | undefined => {
       return this.oneShotNavigationTransition(from, to, operation);
@@ -1487,10 +1490,9 @@ struct Index {
     }
     if (this.showStartupSplash && !this.hiCarState.carWindow) {
       StartupSplash({
-        startSignal: this.startupSplashStarted,
-        onReveal: (): void => this.revealStartupContent(),
         onFinished: (): void => { this.showStartupSplash = false; }
       })
+        .zIndex(10)
     }
     }.width('100%').height('100%')
   }
@@ -2134,6 +2136,7 @@ struct PlayerPageWrapper {
     .width('100%')
     .height('100%')
     .id(this.previewOnly ? 'player-preview-surface' : 'player-drag-surface')
+    .backdropBlur((this.dragState.dismissing || this.dragState.returningToMini) ? 16 * this.dragState.contentOpacity : 0)
     .gesture(PanGesture({ direction: PanDirection.Vertical, distance: 8 })
       .onActionStart((event: GestureEvent): void => {
         this.draggingDismiss = !this.previewOnly && (!this.dragState.active || this.dragState.settling) &&

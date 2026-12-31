@@ -1,5 +1,7 @@
 /** 用户导入规则源的只读聚合入口。 */
 import { BookSource } from '../model/BookSource';
+import { QyPluginService, QySource } from './QyPluginService';
+import { QySourceBridge } from './rulesource/QySourceBridge';
 import { CloudDriveService } from './clouddrive/CloudDriveService';
 import { LocalRuleSource, LocalSourceSummary } from '../model/LocalRuleSource';
 import { LocalRuleSourceRepository } from './rulesource/LocalRuleSourceRepository';
@@ -21,11 +23,15 @@ export class SourceDataService {
   }
 
   static async getSources(): Promise<LocalSourceSummary[]> {
-    return (await SourceDataService.loadLocalSources()).slice();
+    const items = (await SourceDataService.loadLocalSources()).slice();
+    for (const item of QyPluginService.instance.sources) {
+      items.push(new LocalSourceSummary(QySourceBridge.descriptor(item)));
+    }
+    return items;
   }
 
   static async getEnabledSources(): Promise<BookSource[]> {
-    const sources = await SourceDataService.loadLocalSources();
+    const sources = await SourceDataService.getSources();
     return sources.filter((source: LocalSourceSummary): boolean => source.searchable);
   }
 
@@ -56,8 +62,14 @@ export class SourceDataService {
     }
   }
 
+  static async ruleByUrl(sourceUrl: string): Promise<LocalRuleSource | undefined> {
+    const source = await SourceDataService.getSourceByUrl(sourceUrl);
+    return source instanceof LocalRuleSource ? source : undefined;
+  }
+
   /** 单源热路径优先使用导入源缓存，未命中时查询独立数据库。 */
   static async getSourceByUrl(sourceUrl: string): Promise<BookSource | undefined> {
+    if (sourceUrl.startsWith('qyplugin://')) return QySourceBridge.resolve(sourceUrl);
     if (sourceUrl.startsWith(CloudDriveService.scheme)) return CloudDriveService.instance.sourceDescriptor(sourceUrl);
     const cached = SourceDataService.localSourcesByUrl.get(sourceUrl);
     if (cached !== undefined) {
@@ -112,7 +124,7 @@ export class SourceDataService {
   }
 
   static isLocalRuleSource(sourceUrl: string): boolean {
-    return SourceDataService.localSourceUrls.has(sourceUrl);
+    return SourceDataService.localSourceUrls.has(sourceUrl) || QyPluginService.instance.sources.some(item => item.id === sourceUrl);
   }
 
   static releaseCachedRules(): void {

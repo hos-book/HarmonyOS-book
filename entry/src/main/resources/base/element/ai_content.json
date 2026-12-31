@@ -10,6 +10,7 @@
     { "name": "plugin_import_download", "value": "下载并导入" },
     { "name": "plugin_import_invalid_link", "value": "请输入有效的 HTTP 或 HTTPS 下载链接" },
     { "name": "plugin_downloading", "value": "正在下载插件包" },
+    { "name": "plugin_downloading_target", "value": "正在下载：%s" },
     { "name": "plugin_download_bytes", "value": "已下载 %s" },
     { "name": "plugin_download_progress", "value": "已下载 %1$s / %2$s" },
     { "name": "plugin_download_failed", "value": "插件包下载失败" },

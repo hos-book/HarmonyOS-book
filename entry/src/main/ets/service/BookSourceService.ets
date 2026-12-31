@@ -16,7 +16,6 @@ import { LocalRuleContentResult, LocalRuleReaderActionResult } from './rulesourc
 import { LocalRuleDispatcher } from './rulesource/LocalRuleDispatcher';
 import { LocalRuleBrowserLoginCoordinator } from './rulesource/LocalRuleBrowserLoginCoordinator';
 import { LightSourceRequest } from './rulesource/light/LightSourceRequestPolicy';
-import { LocalRuleSourceRepository } from './rulesource/LocalRuleSourceRepository';
 import { SourceDataService } from './SourceDataService';
 import { LocalRulePanelService } from './rulesource/LocalRulePanelService';
 import { LocalRuleDiagnostics } from './rulesource/LocalRuleDiagnostics';
@@ -83,7 +82,7 @@ export class BookSourceService {
   static async isAudioTocCurrent(book: Book): Promise<boolean> {
     if (book.id.startsWith('import_') || book.sourceUrl.startsWith(CloudDriveService.scheme) ||
       !book.bookUrl || !book.sourceUrl) return true;
-    const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const source = await SourceDataService.ruleByUrl(book.sourceUrl);
     return source === undefined || book.variables?.['__audioTocDefinition'] === BookSourceService.audioTocDefinition(source);
   }
 
@@ -253,7 +252,7 @@ export class BookSourceService {
   private static async fetchAudioBook(task: BookCatalogLoad, metadataOnly: boolean = false): Promise<Book> {
     const startedAt = Date.now();
     const book = task.book;
-    const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const source = await SourceDataService.ruleByUrl(book.sourceUrl);
     if (source === undefined) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_013')));
     let info: BookInfo | null = null;
     try { info = await BookSourceService.getBookInfo(source, book.bookUrl, book.variables); }
@@ -841,7 +840,7 @@ export class BookSourceService {
 
   private static async fetchTextBook(task: BookCatalogLoad, metadataOnly: boolean = false): Promise<Book> {
     const book = task.book;
-    const localSource = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const localSource = await SourceDataService.ruleByUrl(book.sourceUrl);
     if (localSource === undefined || (!localSource.isText() && book.contentType !== 'text') ||
       !localSource.canExecute()) {
       throw new TextSourceError('SOURCE_NOT_FOUND', AppLocale.text($r('app.string.localized_book_source_service_031')));
@@ -902,7 +901,7 @@ export class BookSourceService {
   static async getParagraphComment(book: Book, chapterIndex: number, address: string,
     request?: LightSourceRequest): Promise<LocalRuleReaderActionResult> {
     const chapter = book.chapters[chapterIndex];
-    const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const source = await SourceDataService.ruleByUrl(book.sourceUrl);
     if (!chapter || !source || !source.canExecute()) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_032')));
     const variables = BookSourceService.mergeVariables(BookSourceService.copyVariables(book.variables), chapter.variables);
     // 与正文请求保持相同变量，避免新增宿主字段改变轻页内联评论的上下文指纹。
@@ -917,7 +916,7 @@ export class BookSourceService {
       const content = await DataService.readImportedText(book, chapterUrl);
       return TextChapterContent.of(title, content, chapterUrl);
     }
-    const localSource = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const localSource = await SourceDataService.ruleByUrl(book.sourceUrl);
     if (localSource === undefined || (!localSource.isText() && book.contentType !== 'text') ||
       !localSource.canExecute()) {
       throw new TextSourceError('SOURCE_NOT_FOUND', AppLocale.text($r('app.string.localized_book_source_service_031')));
@@ -938,7 +937,7 @@ export class BookSourceService {
 
   /** Lossless rule output for media and paragraph actions; existing reader/player contracts remain intact. */
   static async cacheComicImages(book: Book, urls: string[], request?: LightSourceRequest): Promise<string[]> {
-    const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const source = await SourceDataService.ruleByUrl(book.sourceUrl);
     if (source === undefined || !source.canExecute()) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_031')));
     return LocalRuleDispatcher.cacheComicImages(source, urls, request);
   }
@@ -946,7 +945,7 @@ export class BookSourceService {
   static async getSourceChapterContent(book: Book, chapterUrl: string,
     chapterVariables?: Record<string, string>, request?: LightSourceRequest,
     deferReaderImages: boolean = false): Promise<LocalRuleContentResult> {
-    const source = await LocalRuleSourceRepository.getByUrl(book.sourceUrl);
+    const source = await SourceDataService.ruleByUrl(book.sourceUrl);
     if (source === undefined || !source.canExecute()) throw new Error(AppLocale.text($r('app.string.localized_book_source_service_031')));
     return LocalRuleDispatcher.resolveContent(source,chapterUrl,
       BookSourceService.mergeVariables(BookSourceService.copyVariables(book.variables),chapterVariables), request,
@@ -965,8 +964,7 @@ export class BookSourceService {
 
   private static async resolveLocalSource(source: BookSource): Promise<LocalRuleSource | undefined> {
     if (source instanceof LocalRuleSource) return source;
-    const local = await SourceDataService.getSourceByUrl(source.bookSourceUrl);
-    return local instanceof LocalRuleSource ? local : undefined;
+    return SourceDataService.ruleByUrl(source.bookSourceUrl);
   }
 
   private static copyVariables(input: Record<string, string> | undefined): Record<string, string> {

@@ -1,3 +1,4 @@
+import { OpenPluginService } from '../service/OpenPluginService';
 import { AppLocale } from '../utils/AppLocale';
 import { SecondaryPageTheme } from '../theme/SecondaryPageTheme';
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
@@ -1323,7 +1324,8 @@ export struct RuleSourcePage {
   }
 
   private async persistImportContent(content: string): Promise<boolean> {
-    const report = LocalRuleSourceImportParser.parse(content);
+    const prepared = await OpenPluginService.instance.prepareSourceImport(content);
+    const report = LocalRuleSourceImportParser.parse(prepared);
     if (report.sources.length === 0) {
       this.showToast(report.message.length > 0 ? report.message : $r('app.string.rule_source_import_invalid'));
       return false;

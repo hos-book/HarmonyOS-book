@@ -257,7 +257,7 @@
 
 ## 插件中心与主题预览操作
 
-插件中心同时承载原模型管理功能与 [JTP 开放插件](plugins/README.md)。插件安装与更新统一通过右上角导入本地文件。开放插件采用与阅读助手一致的列表行，展示名称、说明图标、开关与箭头。点击感叹号查看版本、网络域名与存储说明。点击整行进入二级页，管理账号、功能和删除操作。右上角编辑模式支持跨分组勾选、全选及确认删除。通过简听打开插件文件时复用插件中心，按顺序导入并刷新列表。导入与替换后由用户开启。
+插件中心同时承载原模型管理功能与 [JTP 开放插件](plugins/README.md)。插件安装与更新统一通过右上角导入本地文件。开放插件采用与阅读助手一致的列表行，展示名称、说明图标、开关与箭头。点击感叹号查看版本、网络域名与存储说明。点击整行进入二级页，管理账号、功能和删除操作。右上角编辑模式支持跨分组勾选、全选及确认删除。通过简听打开插件文件时复用插件中心，按顺序导入并刷新列表。首次安装后由用户开启，同 ID 更新保留开关。已启用的轻页插件有面板时从列表直接打开，进入原生管理页时释放 Web 会话，返回时重新加载面板。
 
 点击二级页的功能行进入作者定义的列表或网格。阅读器按书籍和章节匹配插件：段评在对应段尾展示气泡，章评在匹配章节末尾展示讨论区域。两类内容都使用简听原生评论面板。音乐进入简听现有播放器，点击封面切换歌词；视频在插件页面选集播放，可切换线路、展开画面和查看播放历史。
 
@@ -457,7 +457,7 @@ API 21 及以上的普通有声书播放页顶部提供喇叭圆形按钮，与�
 
 2026-11-21 播放栏交接实现依据已读取的 [ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[一镜到底交接实践](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-longtake-transition/references/best-practices.md)与 [Navigation 转场接口](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-navigation-transition/references/navigation-transition-api.md)。接口签名和版本以本机 Release SDK 核对，继续复用现有 Navigation 和材质适配。
 
-播放页向下收拢与双层播放栏向上展开共用同一套几何插值。上拉起始由自绘面板接管，初始矩形、封面、进度环、书名、章节及播控与系统栏对齐；紧凑内容复用 MiniPlayer，并读取当前音频／朗读状态。HDS 迷你栏保持挂载，其背景配置固定关闭，PlayerBarSurface 使用独立 HdsTabs 与应用底部导航共用 HdsCompat.adaptiveMaterial、AppColor.Brand，沿用现有强／均衡／弱及跟随系统设置；静止栏和移动材质宿主均按迷你栏实测 vp 宽高布局，转场时缩放材质并由外层裁剪圆角。材质随 MiniPlayer 内容统一显隐。单行与双层播放栏均在首页预排只读播放页，点击或上拉确认后将同一节点交给播放路由，沿用已测量的封面与视口。转场起点仍按操作当下的原生栏位置与折叠状态计算。封面背景按主题模糊半径异步生成小图，转场复用静态背景。首个预览在封面与背景就绪后的空闲时段，置于首页 Navigation 下层，按 18% 行程绘制一帧材质、圆角、运动封面和正文，随后隐藏。预览宿主仅负责显示，触摸和无障碍焦点继续交给原生控件。播放页保持视口尺寸，面板以圆角裁剪和位移改变可见区域，封面按固定方形布局后缩放。点击或上拉展开时，正式播放页在交接后读取收藏与字幕偏好。正文与紧凑内容按同一展开比例交接，回拖沿原路径返回。从迷你栏打开的播放页使用 NavDestinationMode.DIALOG 叠在真实首页上，展开到全屏后交接导航，下拉直接露出首页。松手或系统返回时立即测量原生播放栏，按当前落点收拢。书架和详情等来源保留标准导航。收拢期间由正式播放页持续绘制背景、封面与播控，触摸透传给首页和原生播放栏。迷你栏末帧提交后结束导航；反向操作直接接管当前几何和速度。点击或松手自动展开时，Rust 提供欠阻尼弹簧的关键位置与速度，从迷你播控打开有声书或朗读页时，ArkUI keyframeAnimateTo 在 450ms 内分段插值外框尺寸、圆角、位移、封面缩放和透明度。下拉取消后的回弹保留 500ms。中途下拉按时间比例取回弹簧位置与速度，切回跟手裁剪。收拢和短拖回落仍由 Rust 按显示帧时间计算 450ms 轨迹。松手继承手势速度，反向点击继承当前帧速度。靠近迷你栏的 9% 行程内，横向最多舒展 1.5%、纵向最多轻压 1%，形变与位移同步归零，落位即交接。收拢途中再次点击播放栏或向上拖动、展开途中向下拖动，均从当前帧接续。
+播放页向下收拢与双层播放栏向上展开共用同一套几何插值。上拉起始由自绘面板接管，初始矩形、封面、进度环、书名、章节及播控与系统栏对齐；紧凑内容复用 MiniPlayer，并读取当前音频／朗读状态。HDS 迷你栏保持挂载，其背景配置固定关闭，PlayerBarSurface 使用独立 HdsTabs 与应用底部导航共用 HdsCompat.adaptiveMaterial、AppColor.Brand，沿用现有强／均衡／弱及跟随系统设置；静止栏和移动材质宿主均按迷你栏实测 vp 宽高布局，转场时缩放材质并由外层裁剪圆角。材质随 MiniPlayer 内容统一显隐。单行与双层播放栏均在首页预排只读播放页，点击或上拉确认后将同一节点交给播放路由，沿用已测量的封面与视口。转场起点仍按操作当下的原生栏位置与折叠状态计算。封面背景按主题模糊半径异步生成小图，转场复用静态背景。首个预览在封面与背景就绪后的空闲时段，置于首页 Navigation 下层，按 18% 行程绘制一帧材质、圆角、运动封面和正文，随后隐藏。预览宿主仅负责显示，触摸和无障碍焦点继续交给原生控件。播放页保持视口尺寸，面板以圆角裁剪和位移改变可见区域，封面按固定方形布局后缩放。点击或上拉展开时，正式播放页在交接后读取收藏与字幕偏好。正文与紧凑内容按同一展开比例交接，回拖沿原路径返回。所有入口共用 NavDestinationMode.DIALOG，播放页叠在当前页面上。下拉时播放正文淡出，来源页从模糊逐渐变清晰，取消时沿原路径恢复。详情、阅听记录和书架等入口按统一下拉距离计算进度，松手关闭时封面收回到原位。迷你栏入口保持顶缘跟手移动，松手或系统返回时立即测量原生播放栏。收拢到迷你栏期间，正式播放页持续绘制背景、封面与播控，触摸透传给首页和原生播放栏。迷你栏末帧提交后结束导航；反向操作直接接管当前几何和速度。点击或松手自动展开时，Rust 提供欠阻尼弹簧的关键位置与速度，从迷你播控打开有声书或朗读页时，ArkUI keyframeAnimateTo 在 450ms 内分段插值外框尺寸、圆角、位移、封面缩放和透明度。下拉取消后的回弹保留 500ms。中途下拉按时间比例取回弹簧位置与速度，切回跟手裁剪。收拢和短拖回落仍由 Rust 按显示帧时间计算 450ms 轨迹。松手继承手势速度，反向点击继承当前帧速度。靠近迷你栏的 9% 行程内，横向最多舒展 1.5%、纵向最多轻压 1%，形变与位移同步归零，落位即交接。收拢途中再次点击播放栏或向上拖动、展开途中向下拖动，均从当前帧接续。
 
 原生播放栏继续处理空闲隐藏、下滑隐藏、滚动折叠、单双行切换和播控。折叠态点击封面先展开栏体，短拖取消仍留在首页。实现参考 [BuilderNode 跨页复用](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-performance-analysis/references/component/buildernode-and-global-reuse.md)及 [Navigation 转场](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-navigation-transition/SKILL.md)。
 
@@ -1829,9 +1829,9 @@ TTS 配置下载和合成请求在未声明 `User-Agent` 时使用兼容默认�
 # 品牌图标与开屏
 
 - 默认主图标使用用户 PNG 原稿的“胶彩柔光”，图标库不再重复列出柔光选项，旧柔光选择迁移为默认；此前 SVG 主图标以“胶彩”保留在图标库，更早的旧主图标名称为“怀旧”；“虹彩”改名为“墨颜”并位于图标库第 4 位（含默认图标）；沿用现有会员与 API 26 备用图标限制。
-- 手机、平板和 PC 的冷启动播放一次约 1.3 秒原生开屏：幻彩光晕、四色依次点亮、品牌字标与标语淡入后退场。字标与标语字号分别为 26fp、14fp，两行垂直间距 12vp；底部加载动画采用品牌色心电图，宽 120vp、高 28vp，中心位于窗口高度 84% 处。淡色完整波形衬底，亮线沿心跳尖峰从左向右流动，叠加由浅至亮的短尾迹，1050ms 完成并随开屏整体淡出。动画沿用独立开屏时序，后台恢复直接展示原页面，首页初始化与外部路由照常进行；手表沿用独立入口。
-- 心电图使用 ArkUI V2 状态、原生 Path 与动画插值，沿用首帧回调启动。实现参考在线 [ArkTS/ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)、[样式扩展规则](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-knowledge-retriever/references/knowledges/18-arkts-rules/arkts-ui-styles-rules.md)及[动画 API 指导](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-performance-analysis/references/animation/animateTo-patterns.md)。
-- 开屏按实际窗口尺寸布局，使用深浅色资源。渐变图层预渲染为透明 PNG，避免设备 SVG 渐变差异。原稿和可复现生成脚本见 `docs/icon-design/splash-gel-reference.html`、`scripts/build_app_icon_gel.py`；主图标与 AGC 素材由 `scripts/build_app_icon_gelsoft.py` 生成，AGC 上传使用 `docs/icon-design/agc-icon-1024.png` 直角图标。
+- 手机、平板和 PC 从桌面冷启动进入首页时，播放一次约 1 秒的原生开屏。系统启动窗口使用四色彩带的起跳姿态和同一底色。应用接管后，四条彩带沿各自的斜轴依次起跳、回落，同时浮现「随心阅读,自在听书,乐享漫画」。退场时，彩带、文案和底色与下层首页交叠淡出。首页在下层初始化，转场无需等待轮播封面或网络。后台恢复、外部直达和车载窗口跳过开屏，手表沿用独立入口。
+- 系统启动页通过 `start_window.json` 将起跳姿态作为居中的背景图。应用开屏使用 ArkUI V2 的首帧回调和显式属性动画，四条彩带直接绑定各自的位移状态。标志居中，短窗口会压缩动效幅度，底色覆盖上下安全区，文案与纸色随深浅色模式变化。实现参考[增强启动页配置](https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/launch-page-config)、[ArkTS/ArkUI 开发技能](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-develop-skill/SKILL.md)和[显式动画指导](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-performance-analysis/references/animation/animateTo-patterns.md)。
+- `scripts/build_startup_ribbons.py` 导出四个透明彩带图层和系统启动窗口的全透明图。桌面可选图标保持原样，默认桌面图标与 AGC 素材仍由 `scripts/build_app_icon_gelsoft.py` 生成。
 
 
 

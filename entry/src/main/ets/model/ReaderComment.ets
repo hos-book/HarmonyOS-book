@@ -34,6 +34,7 @@ export class CommentCursor {
 
 export class ReaderCommentMessage {
   hot?: boolean;
+  scope?: string;
   plugin?: string;
   thread?: string;
   id: string = '';

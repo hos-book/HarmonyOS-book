@@ -62,7 +62,7 @@ export class PluginFilePicker {
     const options = new picker.DocumentSelectOptions();
     options.maxSelectNumber = !expected ? PluginRegistry.groups.reduce((count: number, group: PluginGroup): number =>
       count + group.entries.length, 0) : expected.kind === 'voices' && !part ? MATCHA_MODEL_IDS.length : 1;
-    const suffixes = !expected ? '.jtplugin,.jtmodel,.zip' : expected.id === COLOR_PLUGIN ?
+    const suffixes = !expected ? '.jtplugin,.qyplugin,.jtmodel,.zip' : expected.id === COLOR_PLUGIN ?
       '.jtplugin,.jtmodel' : expected.archiveResource ? '.jtplugin,.zip' : '.jtplugin';
     options.fileSuffixFilters = [context.resourceManager.getStringSync($r('app.string.reading_plugin_import').id) + '|' + suffixes];
     return new picker.DocumentViewPicker(context).select(options);
@@ -89,6 +89,7 @@ export class PluginFilePicker {
 
   private static async fromManifest(uri: string, archive: EpubArchive): Promise<PluginPackage | null> {
     const manifest: PluginManifest = JSON.parse(await PluginFilePicker.readText(archive, 'manifest.json'));
+    if (manifest.format === 'qyplugin') return PluginFilePicker.openPack(uri, manifest);
     if (manifest.format === 3) {
       manifest.script = await PluginFilePicker.readText(archive, 'main.js');
       return PluginFilePicker.openPack(uri, manifest);
@@ -125,18 +126,13 @@ export class PluginFilePicker {
     }
     const archive = await EpubArchive.open(uri);
     try {
-      if (ext === '.jtplugin') return await PluginFilePicker.fromManifest(uri, archive);
-      if (ext === '.download' && archive.has('manifest.json')) {
-        const raw = await PluginFilePicker.readText(archive, 'manifest.json');
-        const header: PluginManifest = JSON.parse(raw);
-        if (header.format === 2 || header.format === 3) return await PluginFilePicker.fromManifest(uri, archive);
-      }
+      if (archive.has('manifest.json')) return await PluginFilePicker.fromManifest(uri, archive);
       if (archive.has('model-pack.json')) return new PluginPackage(PluginRegistry.resolve(SUBTITLE_PLUGIN), uri);
       if (MATCHA_MODEL_IDS.some((id: string): boolean => archive.has(`${id}/tts.json`))) {
         return new PluginPackage(PluginRegistry.resolve(MATCHA_PLUGIN), uri);
       }
       if (items) {
-        const paths = archive.paths().filter((path: string): boolean => /\.(jtplugin|jtmodel|zip)$/i.test(path));
+        const paths = archive.paths().filter((path: string): boolean => /\.(qyplugin|jtplugin|jtmodel|zip)$/i.test(path));
         for (const path of paths) items.push(new PluginImportItem(uri, path, archive.resourceSize(path)));
         if (paths.length > 0) return undefined;
       }

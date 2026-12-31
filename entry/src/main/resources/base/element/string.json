@@ -4,25 +4,82 @@
       "name": "continuation_receive_failed",
       "value": "接续内容接收失败，请重新传送"
     },
-    { "name": "reader_category_theme", "value": "主题" },
-    { "name": "reader_category_font", "value": "字体" },
-    { "name": "reader_category_layout", "value": "排版" },
-    { "name": "reader_panel_settings", "value": "阅读设置" },
-    { "name": "reader_category_margin", "value": "边距" },
-    { "name": "reader_category_heading", "value": "标题" },
-    { "name": "reader_category_header", "value": "页眉" },
-    { "name": "reader_category_footer", "value": "页脚" },
-    { "name": "reader_category_controls", "value": "操控" },
-    { "name": "reader_category_auto", "value": "自动" },
-    { "name": "reader_category_info", "value": "信息" },
-    { "name": "reader_category_assist", "value": "辅助" },
-    { "name": "reader_category_turn", "value": "翻页" },
-    { "name": "reader_category_display", "value": "显示" },
-    { "name": "reader_category_reading", "value": "阅读" },
-    { "name": "reader_category_image", "value": "画面" },
-    { "name": "reader_category_crop", "value": "裁剪" },
-    { "name": "reader_category_look", "value": "外观" },
-    { "name": "reader_category_smart", "value": "智能" },
+    {
+      "name": "reader_category_theme",
+      "value": "主题"
+    },
+    {
+      "name": "reader_category_font",
+      "value": "字体"
+    },
+    {
+      "name": "reader_category_layout",
+      "value": "排版"
+    },
+    {
+      "name": "reader_panel_settings",
+      "value": "阅读设置"
+    },
+    {
+      "name": "reader_category_margin",
+      "value": "边距"
+    },
+    {
+      "name": "reader_category_heading",
+      "value": "标题"
+    },
+    {
+      "name": "reader_category_header",
+      "value": "页眉"
+    },
+    {
+      "name": "reader_category_footer",
+      "value": "页脚"
+    },
+    {
+      "name": "reader_category_controls",
+      "value": "操控"
+    },
+    {
+      "name": "reader_category_auto",
+      "value": "自动"
+    },
+    {
+      "name": "reader_category_info",
+      "value": "信息"
+    },
+    {
+      "name": "reader_category_assist",
+      "value": "辅助"
+    },
+    {
+      "name": "reader_category_turn",
+      "value": "翻页"
+    },
+    {
+      "name": "reader_category_display",
+      "value": "显示"
+    },
+    {
+      "name": "reader_category_reading",
+      "value": "阅读"
+    },
+    {
+      "name": "reader_category_image",
+      "value": "画面"
+    },
+    {
+      "name": "reader_category_crop",
+      "value": "裁剪"
+    },
+    {
+      "name": "reader_category_look",
+      "value": "外观"
+    },
+    {
+      "name": "reader_category_smart",
+      "value": "智能"
+    },
     {
       "name": "common_ok",
       "value": "确定"
@@ -96,12 +153,8 @@
       "value": "怀旧"
     },
     {
-      "name": "splash_brand_name",
-      "value": "简听"
-    },
-    {
       "name": "splash_brand_tagline",
-      "value": "听见每一页"
+      "value": "随心阅读,自在听书,乐享漫画"
     },
     {
       "name": "settings_mini_player_hide",
@@ -9389,7 +9442,7 @@
     },
     {
       "name": "model_pack_help",
-      "value": "支持 .jtplugin、.jtmodel 和 ZIP 文件。直接选择 ZIP 合集，即可勾选导入。"
+      "value": "支持 .qyplugin、.jtplugin、.jtmodel 和 ZIP 文件。直接选择 ZIP 合集，即可勾选导入。"
     },
     {
       "name": "model_pack_space",
@@ -10253,7 +10306,7 @@
     },
     {
       "name": "comic_plugin_import_error",
-      "value": "导入失败，请选择配套的 .jtplugin、.jtmodel 或 .zip 文件"
+      "value": "导入失败，请选择配套的 .qyplugin、.jtplugin、.jtmodel 或 .zip 文件"
     },
     {
       "name": "comic_plugin_operation_error",
@@ -10670,6 +10723,54 @@
     {
       "name": "web_article_untitled",
       "value": "网页文章"
+    },
+    {
+      "name": "jtp_account_logged_in",
+      "value": "已登录"
+    },
+    {
+      "name": "jtp_account_logged_out",
+      "value": "未登录"
+    },
+    {
+      "name": "jtp_route_unavailable",
+      "value": "当前版本不支持此页面"
+    },
+    {
+      "name": "jtp_ranking_hint",
+      "value": "启用后在全网榜单中查看样式。"
+    },
+    {
+      "name": "jtp_account_saved",
+      "value": "登录状态已保存"
+    },
+    {
+      "name": "jtp_account_cleared",
+      "value": "登录状态已清除"
+    },
+    {
+      "name": "jtp_account_open_failed",
+      "value": "登录页面启动失败"
+    },
+    {
+      "name": "jtp_account_pending",
+      "value": "登录状态尚未获取"
+    },
+    {
+      "name": "jtp_account_sign_in",
+      "value": "登录"
+    },
+    {
+      "name": "jtp_account_again",
+      "value": "重新登录"
+    },
+    {
+      "name": "jtp_account_sign_out",
+      "value": "退出登录"
+    },
+    {
+      "name": "jtp_account_finish",
+      "value": "完成登录"
     }
   ]
 }

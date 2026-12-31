@@ -11,10 +11,13 @@ export type PluginKind = 'reading' | 'bridge' | 'voices' | 'cleanup' | 'model' |
 
 export class PluginManifest {
   script: string = '';
-  format: number = 0;
+  format: number | string = 0;
   id: string = '';
   name: string = '';
   version: string = '';
+  abi: string = '';
+  minHostVersion: string = '';
+  maxHostVersion: string = '';
   group: string = '';
   dependencies: string[] = [];
   resources: string[] = [];

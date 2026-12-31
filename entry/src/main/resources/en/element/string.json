@@ -1,24 +1,81 @@
 {
   "string": [
-    { "name": "reader_category_theme", "value": "Theme" },
-    { "name": "reader_category_font", "value": "Font" },
-    { "name": "reader_category_layout", "value": "Layout" },
-    { "name": "reader_panel_settings", "value": "Reading settings" },
-    { "name": "reader_category_margin", "value": "Margins" },
-    { "name": "reader_category_heading", "value": "Title" },
-    { "name": "reader_category_header", "value": "Header" },
-    { "name": "reader_category_footer", "value": "Footer" },
-    { "name": "reader_category_controls", "value": "Input" },
-    { "name": "reader_category_auto", "value": "Auto" },
-    { "name": "reader_category_info", "value": "Info" },
-    { "name": "reader_category_assist", "value": "Assist" },
-    { "name": "reader_category_turn", "value": "Turns" },
-    { "name": "reader_category_display", "value": "Display" },
-    { "name": "reader_category_reading", "value": "Read" },
-    { "name": "reader_category_image", "value": "Image" },
-    { "name": "reader_category_crop", "value": "Crop" },
-    { "name": "reader_category_look", "value": "Colors" },
-    { "name": "reader_category_smart", "value": "AI" },
+    {
+      "name": "reader_category_theme",
+      "value": "Theme"
+    },
+    {
+      "name": "reader_category_font",
+      "value": "Font"
+    },
+    {
+      "name": "reader_category_layout",
+      "value": "Layout"
+    },
+    {
+      "name": "reader_panel_settings",
+      "value": "Reading settings"
+    },
+    {
+      "name": "reader_category_margin",
+      "value": "Margins"
+    },
+    {
+      "name": "reader_category_heading",
+      "value": "Title"
+    },
+    {
+      "name": "reader_category_header",
+      "value": "Header"
+    },
+    {
+      "name": "reader_category_footer",
+      "value": "Footer"
+    },
+    {
+      "name": "reader_category_controls",
+      "value": "Input"
+    },
+    {
+      "name": "reader_category_auto",
+      "value": "Auto"
+    },
+    {
+      "name": "reader_category_info",
+      "value": "Info"
+    },
+    {
+      "name": "reader_category_assist",
+      "value": "Assist"
+    },
+    {
+      "name": "reader_category_turn",
+      "value": "Turns"
+    },
+    {
+      "name": "reader_category_display",
+      "value": "Display"
+    },
+    {
+      "name": "reader_category_reading",
+      "value": "Read"
+    },
+    {
+      "name": "reader_category_image",
+      "value": "Image"
+    },
+    {
+      "name": "reader_category_crop",
+      "value": "Crop"
+    },
+    {
+      "name": "reader_category_look",
+      "value": "Colors"
+    },
+    {
+      "name": "reader_category_smart",
+      "value": "AI"
+    },
     {
       "name": "common_ok",
       "value": "OK"
@@ -92,12 +149,8 @@
       "value": "Nostalgia"
     },
     {
-      "name": "splash_brand_name",
-      "value": "Jianting"
-    },
-    {
       "name": "splash_brand_tagline",
-      "value": "Hear every page"
+      "value": "Read freely, listen easily, enjoy comics"
     },
     {
       "name": "settings_mini_player_hide",
@@ -9385,7 +9438,7 @@
     },
     {
       "name": "model_pack_help",
-      "value": "Select .jtplugin, .jtmodel or ZIP files. Select a ZIP bundle to choose which items to import."
+      "value": "Select .qyplugin, .jtplugin, .jtmodel or ZIP files. Select a ZIP bundle to choose which items to import."
     },
     {
       "name": "model_pack_space",
@@ -10249,7 +10302,7 @@
     },
     {
       "name": "comic_plugin_import_error",
-      "value": "Import failed. Select a compatible .jtplugin, .jtmodel or .zip file."
+      "value": "Import failed. Select a compatible .qyplugin, .jtplugin, .jtmodel or .zip file."
     },
     {
       "name": "comic_plugin_operation_error",
@@ -10666,6 +10719,54 @@
     {
       "name": "web_article_untitled",
       "value": "Web article"
+    },
+    {
+      "name": "jtp_account_logged_in",
+      "value": "Signed in"
+    },
+    {
+      "name": "jtp_account_logged_out",
+      "value": "Signed out"
+    },
+    {
+      "name": "jtp_route_unavailable",
+      "value": "This page is unavailable in this version."
+    },
+    {
+      "name": "jtp_ranking_hint",
+      "value": "Enable this style to see it in Rankings."
+    },
+    {
+      "name": "jtp_account_saved",
+      "value": "Sign-in saved"
+    },
+    {
+      "name": "jtp_account_cleared",
+      "value": "Signed out"
+    },
+    {
+      "name": "jtp_account_open_failed",
+      "value": "Could not open the sign-in page"
+    },
+    {
+      "name": "jtp_account_pending",
+      "value": "Sign in before continuing"
+    },
+    {
+      "name": "jtp_account_sign_in",
+      "value": "Sign in"
+    },
+    {
+      "name": "jtp_account_again",
+      "value": "Sign in again"
+    },
+    {
+      "name": "jtp_account_sign_out",
+      "value": "Sign out"
+    },
+    {
+      "name": "jtp_account_finish",
+      "value": "Finish sign-in"
     }
   ]
 }

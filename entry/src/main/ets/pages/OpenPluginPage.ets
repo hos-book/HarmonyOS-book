@@ -1,3 +1,4 @@
+import { url } from '@kit.ArkTS';
 import { OpenPluginService, PluginInput, PluginNode, PluginLayout, PluginRoute, capabilityTitle } from '../service/OpenPluginService';
 import { AppColor, AppFont, AppTheme, AppSpace } from '../theme/Theme';
 import { WindowUtils } from '../utils/WindowUtils';
@@ -14,6 +15,8 @@ import { TextReadingProgressService } from '../service/text/TextReadingProgressS
 import { ReaderParagraphComment } from '../model/ReaderComment';
 import { ReaderCommentSheet } from '../components/ReaderCommentSheet';
 import { PluginVideoPlayer } from '../components/PluginVideoPlayer';
+import { PreferenceService } from '../service/PreferenceService';
+import { LightSourceCookies } from '../service/rulesource/light/LightSourceCookies';
 
 class BookQuery {
   keyword: string;
@@ -58,6 +61,17 @@ export struct OpenPluginPage {
     const report = LocalRuleSourceImportParser.parse(definition);
     if (!report.sources.length) throw new Error('plugin_source');
     const stats = await LocalRuleSourceImportService.importSourcesWithStats(report.sources);
+    const sourceUrl = stats.affectedUrls[0];
+    if (sourceUrl) {
+      const plugin = OpenPluginService.instance.providers('bookSource').find(item => item.id === this.route.id);
+      if (plugin?.account && plugin.accountCookie && sourceUrl.startsWith('https://')) {
+        const address = url.URL.parseURL(sourceUrl);
+        if (address.hostname.toLowerCase() === plugin.host.toLowerCase() && !address.port) {
+          await LightSourceCookies.saveWebCookies(sourceUrl, plugin.account.cookieUrl, plugin.accountCookie);
+        }
+      }
+      await PreferenceService.setHomeSourceUrl(sourceUrl);
+    }
     this.getUIContext().getPromptAction().showToast({
       message: $r('app.string.source_manage_import_result', stats.writtenCount, stats.duplicateCount, stats.skippedLockedCount)
     });
@@ -208,6 +222,12 @@ export struct OpenPluginPage {
           Text(this.layout.title || (this.route.input.action.startsWith('shelf:') || this.route.input.action === 'refreshComments' ?
             $r('app.string.jt_shelf') : capabilityTitle(this.route.input.capability))).fontSize(AppFont.Title)
             .fontColor(AppTheme.TextPrimary).layoutWeight(1)
+          if (OpenPluginService.instance.hasAccount(this.route.id)) {
+            Button(OpenPluginService.instance.accountCookie(this.route.id).length > 0 ?
+              $r('app.string.jtp_account_logged_in') : $r('app.string.jtp_account')).fontColor(AppColor.Brand)
+              .backgroundColor(Color.Transparent)
+              .onClick((): void => { this.navStack.pushPathByName('openPluginAccount', this.route.id); })
+          }
           if (this.route.input.capability === 'video') {
             Button(this.showingHistory ? $r('app.string.jtp_episodes') : $r('app.string.jtp_recent'))
               .fontColor(AppColor.Brand).backgroundColor(Color.Transparent)

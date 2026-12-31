@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>简听 · 儿童榜（童趣版设计预览）</title>
+<style>
+/* ============================================================
+   简听 · 儿童榜 —— 童趣绘本风设计预览（独立预览，不改工程代码）
+   设计关键词：绘本暖纸底 / 天空头部 / 积木胶囊 / 领奖台奖牌 / 贴纸卡片 / 故事电台 / 猫头鹰小向导
+   ============================================================ */
+:root{
+  --paper:#FFF8EC;      /* 奶油纸底 */
+  --paper-2:#FFF3DC;
+  --ink:#4A3B2A;        /* 暖墨色 */
+  --ink-2:#7A6650;
+  --ink-3:#A2907A;
+  --line:#F3E6CF;
+  --sun:#FFD65C;
+  --sun-d:#E2A91F;
+  --coral:#FF8A3D;
+  --coral-d:#D96A22;
+  --mint:#6FD2A0;
+  --mint-d:#4CB483;
+  --sky:#A9DEFF;
+  --sky-2:#CDEEFF;
+  --blue:#5BB8F2;
+  --lilac:#A98BF5;
+  --rose:#FF8F7E;
+  --shadow-card:0 3px 0 #EFE2CC, 0 10px 22px -14px rgba(160,110,40,.35);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:#F5EFE3;
+  background-image:radial-gradient(#EAE0CC 1.2px, transparent 1.2px);
+  background-size:22px 22px;
+  color:var(--ink);
+  font-family:"HarmonyOS Sans SC","MiSans","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button{font:inherit;color:inherit;border:none;background:none;padding:0;cursor:pointer}
+h1,h2,h3,p{margin:0}
+
+/* ---------- 预览外框 ---------- */
+.topbar{max-width:1180px;margin:0 auto;padding:24px 24px 6px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand-badge{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#FFE07A,#FFB629);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 0 #DE9B17;flex:none}
+.brand-badge svg{width:30px;height:30px}
+.topbar h1{font-size:21px;font-weight:900;letter-spacing:.01em;font-family:"YouYuan","幼圆","HarmonyOS Sans SC","Microsoft YaHei",sans-serif}
+.topbar .tag{font-size:12px;color:var(--ink-2);background:#FFF3DC;border:1.5px solid #F0DDB9;border-radius:999px;padding:4px 11px;font-weight:700}
+.layout{max-width:1180px;margin:0 auto;padding:14px 24px 56px;display:flex;gap:32px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.phone-shell{width:390px;height:844px;border-radius:56px;background:#2E2822;padding:12px;position:relative;flex:none;
+  box-shadow:0 0 0 2px #1B1713, 0 34px 60px -26px rgba(90,58,18,.55), inset 0 0 0 2px #4A4036}
+.screen{position:relative;width:100%;height:100%;border-radius:44px;overflow:hidden;background:var(--paper);isolation:isolate}
+.statusbar{position:absolute;top:0;left:0;right:0;height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 26px;z-index:40;pointer-events:none;font-weight:800;font-size:14px;color:#3F3223;transition:background .2s}
+.screen.scrolled .statusbar{background:rgba(255,248,236,.97);box-shadow:0 1px 0 rgba(190,150,90,.14)}
+.statusbar .sig{display:flex;align-items:center;gap:5px}
+.statusbar .bat{width:22px;height:11px;border:1.8px solid #3F3223;border-radius:3.5px;position:relative;display:inline-block}
+.statusbar .bat::after{content:"";position:absolute;left:1.5px;top:1.5px;bottom:1.5px;width:12px;background:#3F3223;border-radius:1.5px}
+
+/* ---------- 预览右侧说明 ---------- */
+.notes{width:min(440px,100%);display:flex;flex-direction:column;gap:14px;padding-top:4px}
+.note{background:#FFFDF8;border-radius:22px;padding:18px 20px;box-shadow:0 2px 0 #EADFC8,0 16px 30px -24px rgba(120,80,30,.4);border:1.5px solid #F3E9D6}
+.note h3{font-size:15px;font-weight:900;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.note h3::before{content:"";width:8px;height:18px;border-radius:4px;background:var(--sun)}
+.note.c h3::before{background:var(--coral)}
+.note.m h3::before{background:var(--mint)}
+.note.b h3::before{background:var(--blue)}
+.note p,.note li{font-size:13px;line-height:1.75;color:#5D4C39}
+.note ul{margin:0;padding-left:18px}
+.note li{margin:2px 0}
+.note b{color:var(--ink)}
+.note .kv{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.note .kv div{font-size:12.5px;line-height:1.6;color:#5D4C39}
+.sw{display:inline-block;width:12px;height:12px;border-radius:4px;vertical-align:-1px;margin-right:4px;border:1px solid rgba(0,0,0,.08)}
+.flow{display:flex;flex-direction:column;gap:6px}
+.flow div{font-size:12.5px;line-height:1.6;color:#5D4C39;background:#FFF6E6;border:1.5px dashed #F0DCB8;border-radius:12px;padding:6px 10px}
+.flow div b{color:var(--ink)}
+
+/* ============================================================
+   屏内滚动区
+   ============================================================ */
+.scroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding-bottom:104px;background:var(--paper)}
+.scroll::-webkit-scrollbar{display:none}
+
+/* ---------- 天空头部 ---------- */
+.sky{position:relative;padding:52px 16px 38px;overflow:hidden;border-radius:0 0 34px 34px;
+  background:linear-gradient(180deg,#A6DDFF 0%,#C6ECFF 46%,#FFEFD2 100%)}
+.sun{position:absolute;right:26px;top:42px;width:46px;height:46px;border-radius:50%;
+  background:radial-gradient(circle at 36% 34%,#FFF0A8,#FFD24A 62%,#FFBE2E);
+  box-shadow:0 0 0 7px rgba(255,214,92,.30),0 0 0 15px rgba(255,214,92,.14)}
+.sun::before{content:"";position:absolute;inset:-16px;border-radius:50%;background:conic-gradient(from 0deg, rgba(255,214,92,.55) 0 6deg, transparent 6deg 45deg, rgba(255,214,92,.55) 45deg 51deg, transparent 51deg 90deg, rgba(255,214,92,.55) 90deg 96deg, transparent 96deg 135deg, rgba(255,214,92,.55) 135deg 141deg, transparent 141deg 180deg, rgba(255,214,92,.55) 180deg 186deg, transparent 186deg 225deg, rgba(255,214,92,.55) 225deg 231deg, transparent 231deg 270deg, rgba(255,214,92,.55) 270deg 276deg, transparent 276deg 315deg, rgba(255,214,92,.55) 315deg 321deg, transparent 321deg 360deg);
+  -webkit-mask:radial-gradient(circle, transparent 58%, #000 60% 74%, transparent 76%);mask:radial-gradient(circle, transparent 58%, #000 60% 74%, transparent 76%);
+  animation:spin 26s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.cloud{position:absolute;background:#fff;border-radius:999px;opacity:.92}
+.cloud::before,.cloud::after{content:"";position:absolute;background:#fff;border-radius:50%}
+.cloud.c1{left:-16px;top:74px;width:78px;height:24px;animation:drift 7s ease-in-out infinite}
+.cloud.c1::before{width:34px;height:34px;left:14px;top:-17px}
+.cloud.c1::after{width:24px;height:24px;left:42px;top:-11px}
+.cloud.c2{right:-22px;top:118px;width:96px;height:26px;animation:drift 9s ease-in-out infinite reverse}
+.cloud.c2::before{width:38px;height:38px;left:16px;top:-19px}
+.cloud.c2::after{width:26px;height:26px;left:52px;top:-12px}
+.cloud.c3{left:112px;top:64px;width:52px;height:17px;opacity:.75;animation:drift 11s ease-in-out infinite}
+.cloud.c3::before{width:22px;height:22px;left:10px;top:-10px}
+.cloud.c3::after{width:16px;height:16px;left:28px;top:-7px}
+@keyframes drift{0%,100%{transform:translateX(0)}50%{transform:translateX(16px)}}
+.spark{position:absolute;color:#fff;opacity:.9;animation:twinkle 2.8s ease-in-out infinite}
+.spark svg{width:14px;height:14px;display:block}
+.spark.s1{left:52px;top:52px}
+.spark.s2{left:200px;top:92px;animation-delay:.9s}
+.spark.s3{right:120px;top:48px;animation-delay:1.6s}
+@keyframes twinkle{0%,100%{transform:scale(.8) rotate(0deg)}50%{transform:scale(1.15) rotate(18deg)}}
+.hills{position:absolute;left:0;right:0;bottom:0;width:100%;height:60px;display:block;pointer-events:none}
+
+.sky-top{display:flex;align-items:center;justify-content:space-between;gap:8px;position:relative;z-index:2}
+.brand-pill{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.78);border:1.5px solid rgba(255,255,255,.95);font-size:12px;font-weight:800;color:#7A5320;box-shadow:0 2px 0 rgba(190,150,80,.18)}
+.brand-pill svg{width:13px;height:13px;color:#F2A61C}
+.date-pill{font-size:11.5px;font-weight:700;color:#6B5636;background:rgba(255,255,255,.62);border-radius:999px;padding:4px 10px}
+
+.greet{position:relative;z-index:2;display:flex;align-items:flex-end;gap:6px;margin-top:10px}
+.greet-text{flex:1;min-width:0;padding-bottom:6px}
+.greet-text h1{font-family:"YouYuan","幼圆","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;font-size:25px;line-height:1.25;font-weight:900;color:#3E2F1C;letter-spacing:.01em;text-shadow:0 1px 0 rgba(255,255,255,.7)}
+.greet-text p{margin-top:5px;font-size:12.5px;font-weight:700;color:#7A6038}
+.mascot{width:88px;height:92px;position:relative;flex:none;animation:bob 3.4s ease-in-out infinite}
+.mascot svg{width:100%;height:100%;display:block;filter:drop-shadow(0 5px 5px rgba(150,90,20,.22))}
+.mascot .hi{position:absolute;left:-10px;top:-4px;background:#FFE27A;color:#6B4410;font-size:11px;font-weight:900;padding:3px 8px;border-radius:999px 999px 999px 3px;border:2px solid #fff;transform:rotate(-8deg);box-shadow:0 2px 0 rgba(190,140,30,.35);white-space:nowrap}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-4px) rotate(2deg)}}
+
+.searchrow{position:relative;z-index:2;display:flex;gap:8px;align-items:center;margin-top:12px}
+.search{flex:1;height:44px;background:#fff;border-radius:22px;display:flex;align-items:center;gap:8px;padding:0 14px;box-shadow:0 3px 0 rgba(176,136,72,.22), 0 10px 18px -12px rgba(120,80,20,.35);min-width:0}
+.search svg{width:18px;height:18px;color:#C3A77C;flex:none}
+.search span{font-size:13.5px;color:#B49B79;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info-btn{width:44px;height:44px;border-radius:50%;background:#FFF4D2;border:2px solid #FFD65C;color:#B47912;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 3px 0 #EFC24B;cursor:pointer;transition:transform .15s}
+.info-btn:active{transform:translateY(2px)}
+.info-btn svg{width:22px;height:22px}
+
+.age-label{position:relative;z-index:2;display:flex;align-items:baseline;gap:8px;margin-top:14px}
+.age-label b{font-size:14px;font-weight:900;color:#3E2F1C}
+.age-label span{font-size:11.5px;font-weight:600;color:#8B744F}
+.ages{position:relative;z-index:2;display:flex;gap:6px;margin-top:8px}
+.age-chip{flex:1 1 auto;height:42px;padding:0 6px;border-radius:20px;background:#fff;border:2px solid #F1E3C9;color:#7A6650;font-size:13.5px;font-weight:800;box-shadow:0 3px 0 #E7D6B8;transition:transform .18s, background .18s, color .18s, box-shadow .18s;white-space:nowrap}
+.age-chip.on{background:linear-gradient(180deg,#FFE37A,#FFD24A);border-color:#FFD65C;color:#4A3208;box-shadow:0 4px 0 var(--sun-d);transform:rotate(-2deg) translateY(-1px) scale(1.03)}
+.age-chip:active{transform:translateY(2px) scale(.98)}
+
+.tip{position:relative;z-index:2;display:flex;align-items:flex-start;gap:7px;margin-top:11px}
+.tip-av{width:30px;height:30px;border-radius:50%;background:#FFE9BF;border:2px solid #fff;overflow:hidden;flex:none;box-shadow:0 2px 0 rgba(160,110,30,.25)}
+.tip-av svg{width:100%;height:100%;display:block;transform:scale(1.18);transform-origin:50% 58%}
+.tip-bubble{flex:1;background:rgba(255,255,255,.94);border-radius:4px 16px 16px 16px;padding:7px 11px;font-size:12px;line-height:1.55;font-weight:700;color:#6B5638;box-shadow:0 3px 0 rgba(180,140,80,.16)}
+
+/* ---------- 内容纸面 ---------- */
+.content{position:relative;z-index:3;margin-top:-26px;background:var(--paper);border-radius:30px 30px 0 0;padding:16px 14px 8px}
+.sec{margin-top:20px}
+.sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.sec-title-wrap{display:flex;align-items:center;gap:9px;min-width:0}
+.sec-ico{width:36px;height:36px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none;transform:rotate(-5deg);box-shadow:0 3px 0 rgba(0,0,0,.12)}
+.sec-ico svg{width:20px;height:20px}
+.sec-ico.trophy{background:linear-gradient(145deg,#FFE37A,#FFC53D);color:#8A5405}
+.sec-ico.radio-ico{background:linear-gradient(145deg,#FFB69C,#FF8A5C);color:#fff}
+.sec-title{font-family:"YouYuan","幼圆","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;font-size:19px;font-weight:900;color:var(--ink);line-height:1.2;white-space:nowrap}
+.sec-title em{font-style:normal;color:var(--coral);font-size:15px}
+.sec-sub{font-size:11px;color:var(--ink-3);font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg{display:flex;background:#F3E7D0;border-radius:999px;padding:3px;flex:none;box-shadow:inset 0 2px 0 rgba(160,120,60,.12)}
+.seg button{height:30px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;color:#9A8466;transition:all .18s}
+.seg button.on{background:#fff;color:var(--coral);box-shadow:0 2px 0 rgba(170,120,60,.22)}
+.mini-chip{font-size:11px;font-weight:800;color:#B47912;background:#FFF1CC;border:1.5px solid #FFE09A;border-radius:999px;padding:4px 10px;flex:none}
+
+/* ---------- 本周冠军 ---------- */
+.champ{position:relative;border-radius:28px;padding:20px 14px 14px;display:flex;gap:12px;align-items:stretch;
+  background:linear-gradient(140deg,#FFF3D2 0%,#FFE4C2 52%,#FFD8CF 100%);
+  box-shadow:0 6px 0 #F0CFA9, 0 20px 28px -18px rgba(210,145,80,.55);cursor:pointer;border:2px solid #FFF6E2}
+.champ::after{content:"";position:absolute;inset:8px;border-radius:21px;border:2px dashed rgba(255,255,255,.75);pointer-events:none}
+.ribbon{position:absolute;left:14px;top:-12px;display:inline-flex;align-items:center;gap:5px;background:linear-gradient(180deg,#FF9060,#FF7348);color:#fff;font-size:12px;font-weight:900;padding:5px 13px 5px 10px;border-radius:14px 14px 14px 4px;transform:rotate(-3deg);box-shadow:0 3px 0 #D95A30, 0 6px 10px -4px rgba(190,70,20,.5);z-index:2;border:2px solid #fff}
+.ribbon svg{width:14px;height:14px}
+.champ-cover{position:relative;flex:none;--cw:114px;z-index:1}
+.champ-cover .cover{box-shadow:0 0 0 5px #fff, 0 12px 18px -8px rgba(140,80,20,.5);transform:rotate(-3.5deg)}
+.champ-cover .medal{position:absolute;right:-10px;top:-10px;z-index:3}
+.champ-info{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;z-index:1}
+.champ-title{font-size:18.5px;font-weight:900;line-height:1.28;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.champ-author{font-size:11.5px;color:var(--ink-2);font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.champ-rate{display:flex;align-items:center;gap:6px;margin-top:8px}
+.champ-rate b{font-size:17px;font-weight:900;color:#F08A1C;letter-spacing:-.01em}
+.champ-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.stag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fff;color:#8A6A3A;box-shadow:0 2px 0 rgba(170,120,60,.18);white-space:nowrap}
+.stag.kind{background:#6FD2A0;color:#14512F;box-shadow:0 2px 0 #4CB483}
+.champ-btns{display:flex;gap:6px;margin-top:auto;padding-top:10px}
+.btn-mini{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:34px;padding:0 11px;border-radius:17px;font-size:12px;font-weight:900;white-space:nowrap;flex:1}
+.btn-mini svg{width:14px;height:14px}
+.btn-mini.coral{background:linear-gradient(180deg,#FF9A62,#FF7F45);color:#fff;box-shadow:0 3px 0 var(--coral-d)}
+.btn-mini.mint{background:#7ADBA8;color:#12512E;box-shadow:0 3px 0 var(--mint-d);flex:none}
+
+/* ---------- 主题小岛 ---------- */
+.islands{display:flex;gap:9px;overflow-x:auto;scrollbar-width:none;padding:6px 2px 8px;margin:0 -2px}
+.islands::-webkit-scrollbar{display:none}
+.island{flex:none;width:82px;height:94px;border-radius:22px;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;border:2.5px solid transparent;transition:transform .18s, box-shadow .18s, border-color .18s;cursor:pointer}
+.island .isl-ico{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.78);display:flex;align-items:center;justify-content:center;color:var(--fg)}
+.island .isl-ico svg{width:21px;height:21px}
+.island span{font-size:12px;font-weight:800;color:#5D4A33}
+.island.on{border-color:var(--fg);box-shadow:0 4px 0 var(--fg);transform:translateY(-2px) rotate(-1.5deg)}
+.island.on span{color:var(--ink);font-weight:900}
+.island:active{transform:translateY(1px) scale(.97)}
+
+/* ---------- 领奖台 ---------- */
+.podium{display:grid;grid-template-columns:1fr 1.14fr 1fr;gap:7px;align-items:end;margin-top:4px}
+.p-col{position:relative;display:flex;flex-direction:column;align-items:center;cursor:pointer;min-width:0}
+.p-col .p-cover{position:relative;z-index:1}
+.p-col .p-cover .cover{box-shadow:0 0 0 3px #fff, 0 10px 16px -8px rgba(140,80,20,.45);transition:transform .2s}
+.p-col:active .p-cover .cover{transform:scale(.96) rotate(-2deg)}
+.p-col .medal{position:absolute;top:-9px;right:2px;z-index:3}
+.p1 .medal{top:-15px;right:auto;left:50%;margin-left:-19px}
+.p-title{margin-top:7px;font-size:12.5px;font-weight:900;color:var(--ink);text-align:center;line-height:1.25;width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p1 .p-title{font-size:13.5px}
+.p-rate{display:flex;align-items:center;gap:4px;margin-top:3px;color:#F08A1C;font-size:11px;font-weight:900}
+.p-rate .stars{transform:translateY(1px)}
+.p-block{width:100%;margin-top:9px;display:flex;align-items:center;justify-content:center;font-family:"YouYuan","幼圆","Microsoft YaHei",sans-serif;font-weight:900;font-size:19px;color:rgba(255,255,255,.95);border-radius:14px 14px 10px 10px;position:relative;overflow:hidden;text-shadow:0 2px 0 rgba(0,0,0,.13)}
+.p-block::after{content:"";position:absolute;left:8px;right:8px;top:6px;height:5px;border-radius:4px;background:rgba(255,255,255,.35)}
+.p-block.b1{height:60px;background:linear-gradient(180deg,#FFE070,#FFC63E);box-shadow:0 5px 0 #E5A61F}
+.p-block.b2{height:42px;background:linear-gradient(180deg,#9FE5BF,#6FD2A0);box-shadow:0 5px 0 #4CB483}
+.p-block.b3{height:31px;background:linear-gradient(180deg,#FFBC9A,#FF9466);box-shadow:0 5px 0 #DB7446}
+
+/* 奖牌 */
+.medal{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;border:3px solid #fff;font-family:"HarmonyOS Sans SC","Microsoft YaHei",sans-serif;box-shadow:0 3px 0 rgba(120,80,20,.2), 0 4px 8px -3px rgba(120,80,20,.35);flex:none}
+.medal svg{width:19px;height:19px}
+.medal.gold{background:radial-gradient(circle at 34% 30%,#FFF2B0,#FFD24A 48%,#F5A61C);color:#7A4300}
+.medal.silver{background:radial-gradient(circle at 34% 30%,#FFFFFF,#DCE4EE 48%,#AAB8C9);color:#3D4B5E;font-size:16px}
+.medal.bronze{background:radial-gradient(circle at 34% 30%,#FFD8B8,#F5A46A 48%,#D97C3F);color:#5A2B0B;font-size:16px}
+
+/* ---------- 积木榜单行 ---------- */
+.rows{display:flex;flex-direction:column;gap:9px;margin-top:13px}
+.row-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:20px;border:2px solid #F5EAD6;box-shadow:0 3px 0 #EFE2CC;cursor:pointer;position:relative;transition:transform .15s}
+.row-card:active{transform:scale(.985)}
+.row-card.c0{background:#FFFFFF}
+.row-card.c1{background:#FFF6E2}
+.row-card.c2{background:#ECF7FF}
+.row-card.c3{background:#F0FBF3}
+.row-card.c4{background:#F7F2FF}
+.row-no{width:34px;height:34px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;color:#fff;flex:none;transform:rotate(-4deg);box-shadow:0 3px 0 rgba(0,0,0,.14);letter-spacing:-.02em}
+.c0 .row-no{background:#FFB23E;box-shadow:0 3px 0 #DD9020}
+.c1 .row-no{background:#57B8F2;box-shadow:0 3px 0 #3894CE}
+.c2 .row-no{background:#5FCB92;box-shadow:0 3px 0 #3FA874}
+.c3 .row-no{background:#FF8F7E;box-shadow:0 3px 0 #DA6B59}
+.c4 .row-no{background:#A98BF5;box-shadow:0 3px 0 #8567D6}
+.row-cover{flex:none;--cw:46px}
+.row-cover .cover{box-shadow:0 0 0 2px #fff, 0 4px 8px -3px rgba(120,80,20,.4)}
+.row-main{flex:1;min-width:0}
+.row-title{font-size:14.5px;font-weight:900;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+.row-sub{font-size:11px;color:var(--ink-3);font-weight:600;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row-rate{display:flex;align-items:center;gap:5px;margin-top:3px;color:#F08A1C;font-size:11px;font-weight:900}
+.row-add{width:34px;height:34px;border-radius:50%;border:2px solid #F3E4C8;background:#fff;color:var(--coral);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;box-shadow:0 2px 0 #EDDCC0;transition:transform .15s, background .2s}
+.row-add svg{width:17px;height:17px}
+.row-add.on{background:var(--mint);border-color:var(--mint);color:#fff;box-shadow:0 2px 0 var(--mint-d)}
+.row-add:active{transform:scale(.88)}
+.more-btn{width:100%;height:46px;margin-top:12px;border-radius:23px;border:2px dashed #F0C98A;background:#FFF3DC;color:#B8741A;font-weight:900;font-size:13.5px;cursor:pointer;box-shadow:0 3px 0 #F3DDB6;transition:transform .15s}
+.more-btn:active{transform:scale(.985)}
+.empty{border:2.5px dashed #F0D9B0;background:#FFFBF1;border-radius:24px;padding:22px 16px;text-align:center}
+.empty svg{width:56px;height:56px;margin:0 auto 6px;display:block}
+.empty b{display:block;font-size:14.5px;font-weight:900;color:var(--ink)}
+.empty p{font-size:12px;color:var(--ink-3);margin-top:4px;font-weight:600}
+.empty button{margin-top:12px;height:38px;padding:0 18px;border-radius:19px;background:linear-gradient(180deg,#FF9A62,#FF7F45);color:#fff;font-weight:900;font-size:13px;box-shadow:0 3px 0 var(--coral-d)}
+
+/* ---------- 故事电台 ---------- */
+.radio-row{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;padding:4px 2px 8px;margin:0 -2px}
+.radio-row::-webkit-scrollbar{display:none}
+.radio-card{flex:none;width:270px;display:flex;align-items:center;gap:10px;padding:10px;border-radius:24px;background:#fff;border:2px solid #F5EAD6;box-shadow:0 4px 0 #EFE2CC;cursor:pointer;transition:background .2s}
+.radio-card.playing{background:#FFFBF1;border-color:#FFD8A8}
+.radio-cover{flex:none;--cw:64px}
+.radio-cover .cover{box-shadow:0 0 0 3px #fff, 0 6px 10px -5px rgba(120,80,20,.4)}
+.radio-main{flex:1;min-width:0}
+.radio-title{font-size:14px;font-weight:900;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.radio-sub{font-size:11px;color:var(--ink-3);font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wave{display:flex;align-items:flex-end;gap:3px;height:15px;margin-top:6px}
+.wave i{width:3px;height:100%;border-radius:2px;background:#FFCDB0;transform-origin:50% 100%;transform:scaleY(.45);display:block}
+.wave i:nth-child(1){animation-delay:0s}
+.wave i:nth-child(2){animation-delay:.18s}
+.wave i:nth-child(3){animation-delay:.36s}
+.wave i:nth-child(4){animation-delay:.12s}
+.wave i:nth-child(5){animation-delay:.28s}
+.wave i:nth-child(6){animation-delay:.06s}
+.playing .wave i{background:#FF8A5C;animation:wave .9s ease-in-out infinite}
+.playing .wave i:nth-child(2n){animation-duration:.72s}
+.playing .wave i:nth-child(3n){animation-duration:1.05s}
+@keyframes wave{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.radio-play{width:44px;height:44px;border-radius:50%;flex:none;background:linear-gradient(145deg,#FF9E70,#FF7A45);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 0 #DB632F;cursor:pointer;transition:transform .15s}
+.radio-play:active{transform:translateY(2px)}
+.radio-play svg{width:19px;height:19px}
+.radio-play .ic-pause{display:none}
+.playing .radio-play .ic-play{display:none}
+.playing .radio-play .ic-pause{display:block}
+.radio-empty{display:flex;align-items:center;gap:10px;background:#FFFBF1;border:2px dashed #F0D9B0;border-radius:20px;padding:12px 14px;font-size:12.5px;font-weight:700;color:var(--ink-2)}
+.radio-empty svg{width:34px;height:34px;flex:none}
+
+/* ---------- 页脚 ---------- */
+.foot{margin:26px 0 4px;text-align:center;font-size:11px;line-height:1.9;color:#B8A68D;font-weight:600}
+.foot .hf{display:inline-block;width:12px;height:12px;color:#FF9A8B;vertical-align:-1px;margin:0 2px}
+.foot .hf svg{width:12px;height:12px;display:block}
+
+/* ---------- 底部小书桌 dock ---------- */
+.dock{position:absolute;left:14px;right:14px;bottom:12px;height:64px;border-radius:32px;background:rgba(255,253,246,.96);border:2px solid #fff;
+  box-shadow:0 4px 0 rgba(228,210,180,.55), 0 18px 30px -14px rgba(120,80,20,.45);display:flex;align-items:center;justify-content:space-around;padding:0 6px;z-index:20;backdrop-filter:blur(8px)}
+.dock-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:64px;height:54px;border-radius:20px;color:#BBA88C;font-size:10.5px;font-weight:700;cursor:pointer;transition:color .2s}
+.dock-item svg{width:23px;height:23px}
+.dock-item.on{color:#6B4410}
+.dock-item.on .dk-ico{width:38px;height:32px;border-radius:13px;background:linear-gradient(180deg,#FFE37A,#FFD24A);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 var(--sun-d);transform:rotate(-3deg)}
+.dock-item.on span{font-weight:900;color:#6B4410}
+
+/* 回顶按钮 */
+.to-top{position:absolute;right:16px;bottom:88px;width:40px;height:40px;border-radius:50%;background:#fff;border:2px solid #FFE09A;color:#E08A17;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 0 #EFC24B, 0 8px 14px -6px rgba(160,110,30,.4);z-index:19;opacity:0;pointer-events:none;transform:translateY(8px) scale(.9);transition:all .25s}
+.to-top.show{opacity:1;pointer-events:auto;transform:none}
+.to-top svg{width:19px;height:19px}
+
+/* ---------- 封面插画 ---------- */
+.cover{--w:72px;position:relative;width:var(--w);height:calc(var(--w) * 1.36);border-radius:calc(var(--w) * .11);overflow:hidden;flex:none;
+  background:linear-gradient(158deg,var(--c1) 0%,var(--c2) 100%);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}
+.cover.sq{height:var(--w)}
+.cover .cv-spine{position:absolute;left:0;top:0;bottom:0;width:6.5%;background:rgba(0,0,0,.075);z-index:2}
+.cover .cv-shine{position:absolute;right:-22%;top:-30%;width:72%;height:72%;border-radius:50%;background:rgba(255,255,255,.3);pointer-events:none}
+.cover .cv-dot{position:absolute;top:7%;right:7%;width:11%;height:11%;border-radius:50%;background:rgba(255,255,255,.55)}
+.cover .cv-motif{position:absolute;left:53%;top:41%;transform:translate(-50%,-50%);width:58%;height:58%;display:flex;align-items:center;justify-content:center}
+.cover .cv-motif svg{width:100%;height:100%;display:block}
+.cover .cv-title{position:relative;z-index:1;width:86%;text-align:center;font-weight:900;color:var(--cink);font-size:calc(var(--w) * .128);line-height:1.24;margin-bottom:10%;letter-spacing:.01em;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cover.sq .cv-motif{top:42%}
+
+/* ---------- 星级 ---------- */
+.stars{position:relative;display:inline-block;vertical-align:middle;color:#FFC63E}
+.stars .stars-bg,.stars .stars-fg{display:inline-flex;align-items:center;white-space:nowrap}
+.stars .stars-bg{color:#EDE2CE}
+.stars .stars-fg{position:absolute;left:0;top:0;overflow:hidden;color:#FFC63E}
+.stars svg{display:block;flex:none}
+
+/* ---------- 底部弹层 ---------- */
+.overlay{position:absolute;inset:0;background:rgba(58,44,26,.5);opacity:0;pointer-events:none;transition:opacity .3s;z-index:50}
+.overlay.open{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:82%;overflow-y:auto;background:#FFFDF8;border-radius:32px 32px 0 0;padding:10px 16px 20px;z-index:60;
+  transform:translateY(104%);transition:transform .4s cubic-bezier(.2,.9,.25,1);box-shadow:0 -18px 40px -18px rgba(60,40,10,.5);scrollbar-width:none}
+.sheet::-webkit-scrollbar{display:none}
+.sheet.open{transform:translateY(0)}
+.sheet .handle{width:42px;height:5px;border-radius:3px;background:#EADDC5;margin:0 auto 12px}
+.sheet-x{position:absolute;top:12px;right:14px;width:32px;height:32px;border-radius:50%;background:#F4EAD6;color:#8A7458;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2}
+.sheet-x svg{width:16px;height:16px}
+.sh-hero{border-radius:26px;padding:18px 14px 16px;display:flex;flex-direction:column;align-items:center;position:relative;overflow:hidden}
+.sh-hero::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 18% 12%, rgba(255,255,255,.55), transparent 46%);pointer-events:none}
+.sh-hero .sh-cover{position:relative;--cw:108px}
+.sh-hero .sh-cover .cover{box-shadow:0 0 0 5px #fff, 0 14px 22px -10px rgba(110,70,20,.5);transform:rotate(-2.5deg)}
+.sh-hero .medal{position:absolute;right:-10px;top:-10px;z-index:3}
+.sh-title{margin-top:12px;font-family:"YouYuan","幼圆","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;font-size:21px;font-weight:900;color:var(--ink);text-align:center;line-height:1.25}
+.sh-author{font-size:12.5px;color:var(--ink-2);font-weight:700;margin-top:4px;text-align:center}
+.sh-rate{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:8px}
+.sh-rate b{font-size:19px;font-weight:900;color:#F08A1C}
+.sh-tags{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
+.sh-tags .stag{height:24px;font-size:11px;padding:0 10px}
+.sh-tags .stag.age{background:#FFE27A;color:#6B4408;box-shadow:0 2px 0 #E5B53B}
+.sh-intro{margin-top:12px;background:#FFF;border:2px solid #F5EAD6;border-radius:18px;padding:11px 13px;font-size:13.5px;line-height:1.75;color:#5D4C39;font-weight:600}
+.sh-actions{display:flex;gap:9px;margin-top:14px}
+.sh-btn{flex:1;height:48px;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:15px;font-weight:900;cursor:pointer;transition:transform .15s}
+.sh-btn svg{width:18px;height:18px}
+.sh-btn:active{transform:translateY(2px) scale(.985)}
+.sh-btn.audio{background:#7ADBA8;color:#12512E;box-shadow:0 4px 0 var(--mint-d)}
+.sh-btn.shelf{background:linear-gradient(180deg,#FF9A62,#FF7F45);color:#fff;box-shadow:0 4px 0 var(--coral-d)}
+.sh-btn.shelf.on{background:#fff;color:#2E8B5B;border:2px solid var(--mint);box-shadow:0 4px 0 #BFE8D2}
+
+.age-guide-title{font-family:"YouYuan","幼圆","HarmonyOS Sans SC","Microsoft YaHei",sans-serif;font-size:20px;font-weight:900;text-align:center;margin-top:2px}
+.age-guide-sub{font-size:12px;color:var(--ink-3);text-align:center;margin-top:4px;font-weight:600}
+.age-rows{display:flex;flex-direction:column;gap:9px;margin-top:14px}
+.age-row{display:flex;gap:10px;align-items:flex-start;border-radius:20px;padding:11px 12px;border:2px solid rgba(255,255,255,.8)}
+.age-row .ap{flex:none;font-size:12px;font-weight:900;padding:5px 10px;border-radius:999px;background:#fff;color:var(--ink);box-shadow:0 2px 0 rgba(0,0,0,.08);margin-top:1px;white-space:nowrap}
+.age-row b{font-size:13.5px;font-weight:900;display:block;line-height:1.4}
+.age-row p{font-size:12px;line-height:1.65;color:#6B5840;font-weight:600;margin-top:2px}
+.age-guide-foot{margin-top:12px;text-align:center;font-size:12px;color:var(--ink-2);font-weight:700}
+
+/* toast */
+.toast{position:absolute;left:50%;bottom:92px;transform:translate(-50%,12px);background:rgba(62,47,28,.94);color:#FFF6E4;font-size:13px;font-weight:800;padding:10px 18px;border-radius:22px;z-index:80;opacity:0;pointer-events:none;transition:all .28s;white-space:nowrap;box-shadow:0 10px 24px -10px rgba(0,0,0,.5)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <span class="brand-badge">
+    <svg viewBox="0 0 100 100"><ellipse cx="50" cy="52" rx="34" ry="36" fill="#F5A649"/><path d="M24 26 L18 8 L38 20 Z" fill="#E8913A"/><path d="M76 26 L82 8 L62 20 Z" fill="#E8913A"/><circle cx="36" cy="44" r="13" fill="#fff"/><circle cx="64" cy="44" r="13" fill="#fff"/><circle cx="37" cy="45" r="6" fill="#4A3B2A"/><circle cx="63" cy="45" r="6" fill="#4A3B2A"/><path d="M44 56 L50 64 L56 56 Z" fill="#FF8A3D"/></svg>
+  </span>
+  <h1>简听 · 儿童榜</h1>
+  <span class="tag">童趣绘本风 · 重新设计版</span>
+  <span class="tag">HTML 单文件预览 · 示例数据</span>
+</header>
+
+<main class="layout">
+  <!-- ================= 手机预览 ================= -->
+  <div class="phone-shell">
+    <div class="screen">
+      <div class="statusbar">
+        <span>9:41</span>
+        <span class="sig">
+          <svg width="17" height="12" viewBox="0 0 17 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="4.5" y="5.5" width="3" height="6.5" rx="1"/><rect x="9" y="3" width="3" height="9" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 11.5l2.3-2.8a3.5 3.5 0 0 0-4.6 0zM8 6.6c1.7 0 3.2.6 4.4 1.7l1.4-1.7A9 9 0 0 0 8 4.2a9 9 0 0 0-5.8 2.4l1.4 1.7A6.7 6.7 0 0 1 8 6.6z"/></svg>
+          <span class="bat"></span>
+        </span>
+      </div>
+
+      <div class="scroll" id="homeScroll">
+        <!-- ===== 天空头部 ===== -->
+        <section class="sky">
+          <div class="sun"></div>
+          <div class="cloud c1"></div>
+          <div class="cloud c2"></div>
+          <div class="cloud c3"></div>
+          <span class="spark s1"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span>
+          <span class="spark s2"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span>
+          <span class="spark s3"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg></span>
+
+          <div class="sky-top">
+            <span class="brand-pill"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4 6.2 20.5l1.1-6.5L2.6 9.4l6.5-.9z"/></svg>简听 · 儿童榜</span>
+            <span class="date-pill">12月29日 · 周一</span>
+          </div>
+
+          <div class="greet">
+            <div class="greet-text">
+              <h1>今天想读哪本书呀？</h1>
+              <p>小朋友们都爱读的童书榜</p>
+            </div>
+            <div class="mascot">
+              <span class="hi">嗨～</span>
+              <svg viewBox="0 0 100 100" aria-hidden="true">
+                <ellipse cx="50" cy="53" rx="33" ry="35" fill="#F5A649"/>
+                <path d="M24 27 L17 8 L38 21 Z" fill="#E8913A"/>
+                <path d="M76 27 L83 8 L62 21 Z" fill="#E8913A"/>
+                <ellipse cx="50" cy="66" rx="21" ry="18" fill="#FFE9C4"/>
+                <circle cx="36" cy="44" r="13" fill="#fff"/>
+                <circle cx="64" cy="44" r="13" fill="#fff"/>
+                <circle cx="37.5" cy="45.5" r="6" fill="#4A3B2A"/>
+                <circle cx="62.5" cy="45.5" r="6" fill="#4A3B2A"/>
+                <circle cx="39.5" cy="43.5" r="2" fill="#fff"/>
+                <circle cx="64.5" cy="43.5" r="2" fill="#fff"/>
+                <path d="M44 56 L50 64 L56 56 Z" fill="#FF8A3D"/>
+                <circle cx="22" cy="55" r="4" fill="#FFB5A0" opacity=".85"/>
+                <circle cx="78" cy="55" r="4" fill="#FFB5A0" opacity=".85"/>
+                <path d="M13 60 q5 9 14 8" stroke="#E8913A" stroke-width="5" fill="none" stroke-linecap="round"/>
+                <path d="M87 60 q-5 9 -14 8" stroke="#E8913A" stroke-width="5" fill="none" stroke-linecap="round"/>
+                <path d="M27 77 q11 -6 23 0 q12 -6 23 0 v11 q-11 -5 -23 0 q-12 -5 -23 0 z" fill="#fff" stroke="#4A3B2A" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M50 77 v11" stroke="#4A3B2A" stroke-width="2.4"/>
+                <path d="M33 81 q7 -3 13 0 M54 81 q6 -3 13 0" stroke="#F0C48A" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+
+          <div class="searchrow">
+            <div class="search" role="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+              <span>搜一搜 · 恐龙、公主、睡前故事…</span>
+            </div>
+            <button class="info-btn" id="ageInfoBtn" type="button" aria-label="适龄说明">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 2.6v5.6c0 4.4-2.9 8-7 9.8-4.1-1.8-7-5.4-7-9.8V5.6L12 3z"/><path d="M9.4 9.6a2.7 2.7 0 1 1 3.9 2.4c-.8.4-1.3 1-1.3 1.9"/><circle cx="12" cy="16.2" r=".9" fill="currentColor" stroke="none"/></svg>
+            </button>
+          </div>
+
+          <div class="age-label"><b>我几岁啦？</b><span>点一点，帮你挑刚好的书</span></div>
+          <div class="ages" id="ages"></div>
+
+          <div class="tip">
+            <span class="tip-av">
+              <svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="53" rx="33" ry="35" fill="#F5A649"/><path d="M24 27 L17 8 L38 21 Z" fill="#E8913A"/><path d="M76 27 L83 8 L62 21 Z" fill="#E8913A"/><circle cx="36" cy="44" r="13" fill="#fff"/><circle cx="64" cy="44" r="13" fill="#fff"/><circle cx="37.5" cy="45.5" r="6" fill="#4A3B2A"/><circle cx="62.5" cy="45.5" r="6" fill="#4A3B2A"/><path d="M44 56 L50 64 L56 56 Z" fill="#FF8A3D"/></svg>
+            </span>
+            <div class="tip-bubble" id="tip"></div>
+          </div>
+
+          <svg class="hills" viewBox="0 0 390 60" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 34 Q80 4 170 30 T390 22 V60 H0 Z" fill="#B4E7A4"/>
+            <path d="M0 48 Q110 22 220 44 T390 38 V60 H0 Z" fill="#8CD986"/>
+          </svg>
+        </section>
+
+        <!-- ===== 纸面内容 ===== -->
+        <div class="content">
+          <div id="champ"></div>
+          <div class="islands" id="islands"></div>
+          <section class="sec" id="hotWrap"></section>
+          <section class="sec" id="radioWrap"></section>
+          <div class="foot">
+            榜单依据公开童书销量与借阅热度整理 · 按年龄分级展示<br>
+            预览示例数据 · 仅供家长选书参考<span class="hf"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5S3.5 15.4 3.5 9.6A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.6c0 5.8-8.5 10.9-8.5 10.9z"/></svg></span>
+          </div>
+        </div>
+      </div>
+
+      <button class="to-top" id="toTop" type="button" aria-label="回到顶部">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5"/></svg>
+      </button>
+
+      <!-- 底部 dock -->
+      <nav class="dock" aria-label="底部导航">
+        <button class="dock-item" data-dock="首页" type="button">
+          <span class="dk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8.5a1 1 0 0 1-1 1h-4.2v-5.2H9.2V20H5a1 1 0 0 1-1-1z"/></svg></span>
+          <span>首页</span>
+        </button>
+        <button class="dock-item on" data-dock="榜单" type="button">
+          <span class="dk-ico"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4h10v2h3a1 1 0 0 1 1 1c0 3-2 5-4.3 5.6A6 6 0 0 1 13 15.8V18h3v2H8v-2h3v-2.2A6 6 0 0 1 7.3 12.6C5 12 3 10 3 7a1 1 0 0 1 1-1h3V4zm0 4H5c.2 1.4 1.1 2.4 2 2.8V8zm10 0v2.8c.9-.4 1.8-1.4 2-2.8h-2z"/></svg></span>
+          <span>榜单</span>
+        </button>
+        <button class="dock-item" data-dock="听书" type="button">
+          <span class="dk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.8" y="13" width="4.4" height="7" rx="2.1" fill="currentColor" stroke="none"/><rect x="16.8" y="13" width="4.4" height="7" rx="2.1" fill="currentColor" stroke="none"/></svg></span>
+          <span>听书</span>
+        </button>
+        <button class="dock-item" data-dock="我的" type="button">
+          <span class="dk-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.4" r="3.6"/><path d="M4.8 20c.8-3.6 3.6-5.4 7.2-5.4s6.4 1.8 7.2 5.4"/></svg></span>
+          <span>我的</span>
+        </button>
+      </nav>
+
+      <!-- 底部弹层 -->
+      <div class="overlay" id="overlay"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+        <div class="handle"></div>
+        <button class="sheet-x" id="sheetX" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+        <div id="sheetBody"></div>
+      </div>
+
+      <div class="toast" id="toast"></div>
+    </div>
+  </div>
+
+  <!-- ================= 设计说明 ================= -->
+  <aside class="notes">
+    <div class="note">
+      <h3>设计理念 · 专为孩子看的童书榜</h3>
+      <ul>
+        <li><b>暖色绘本感</b>：奶油纸底 + 天空蓝 + 太阳黄 + 珊瑚橙 + 薄荷绿，完全不用工具型的灰白蓝。</li>
+        <li><b>圆润贴纸风</b>：大圆角 20–30px、彩色描边、3D 积木底边，按钮像积木一样可按。</li>
+        <li><b>大字号大触控</b>：标题 25px、书名 14.5–19px、按钮 ≥44px，小孩也点得准、看得清。</li>
+        <li><b>拟人化向导</b>：猫头鹰“小书虫”+ 对话气泡，按年龄换一句推荐语，像有人在陪读。</li>
+        <li><b>榜单游戏化</b>：扇形/焦点行换成「领奖台 + 金银铜奖牌」，名次号是彩色积木块。</li>
+      </ul>
+    </div>
+
+    <div class="note c">
+      <h3>页面结构（从上到下）</h3>
+      <div class="flow">
+        <div><b>天空头部</b>：太阳云朵 + 问候语 + 猫头鹰 + 搜索 + 适龄说明盾牌</div>
+        <div><b>我几岁啦</b>：5 个积木胶囊（全部 / 0-3 / 3-6 / 6-9 / 9-12）+ 动态提示气泡</div>
+        <div><b>本周冠军</b>：大卡片 1 本书（贴纸封面 + 奖牌 + 星级 + 翻开看看 / 听一听）</div>
+        <div><b>主题小岛</b>：睡前故事 / 听故事 / 学知识 / 看漫画 / 看绘本 / 经典童话，一键筛榜单</div>
+        <div><b>热读榜</b>：前三名领奖台 → 第 4 名起积木卡片列表（可 + 小书架）→ 展开全部</div>
+        <div><b>故事电台</b>：有声横滑卡片，点圆按钮播放，声波跳动</div>
+        <div><b>小书桌 dock</b>：首页 / 榜单（高亮积木）/ 听书 / 我的</div>
+      </div>
+    </div>
+
+    <div class="note m">
+      <h3>可以点这些试试</h3>
+      <ul>
+        <li>年龄胶囊 / 主题小岛：筛选榜单，小向导的话也会跟着变</li>
+        <li>热榜右上角「热度 / 评分」：领奖台和列表重新排名</li>
+        <li>点任意书封或卡片：弹出「绘本借阅卡」详情，可加入小书架（＋ 变 ✓）</li>
+        <li>故事电台圆按钮：播放 / 暂停，声波跳动</li>
+        <li>展开全部 / 收起：热读榜 32 本一次看完；右下黄圆钮回顶部</li>
+        <li>右上盾牌：宝宝几岁读什么（适龄说明）</li>
+      </ul>
+    </div>
+
+    <div class="note b">
+      <h3>落地到工程</h3>
+      <ul>
+        <li>新增 <b>ChildrenRankingPage.ets</b>（或 RankingHomePage 增加 children 主题分支），在 AppTheme/AppColor 外扩展一套儿童色板与圆角、阴影 token。</li>
+        <li>数据：榜单条目增加 <b>ageRange / ageTags / topics / coverTint</b> 字段，NetworkRankingService 增加儿童榜单源（或本地精选 JSON）。</li>
+        <li>组件拆分：KidsSkyHeader / AgeChipBar / ChampionCard / TopicIslandRow / PodiumTop3 / BookStickerRow / RadioCard / KidSheet。</li>
+        <li>动效：小向导轻浮动、云朵漂移、声波跳动，全部只用 transform，并适配系统减弱动态。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <h3>关键参数</h3>
+      <div class="kv">
+        <div><span class="sw" style="background:#FFF8EC"></span>纸底 #FFF8EC / 墨 #4A3B2A</div>
+        <div><span class="sw" style="background:#FFD65C"></span>太阳黄 #FFD65C</div>
+        <div><span class="sw" style="background:#FF8A3D"></span>珊瑚橙 #FF8A3D</div>
+        <div><span class="sw" style="background:#6FD2A0"></span>薄荷绿 #6FD2A0</div>
+        <div><span class="sw" style="background:#5BB8F2"></span>天蓝 #5BB8F2</div>
+        <div><span class="sw" style="background:#A98BF5"></span>葡萄紫 #A98BF5</div>
+        <div>圆角：卡片 20–28 / 胶囊 20–22 / 弹层 32</div>
+        <div>字体：标题用圆体（幼圆 / 可选内置圆体资源），正文加粗</div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+/* ============================================================
+   数据（示例数据：书名、作者真实；评分、排名、简介为示例）
+   ============================================================ */
+const PAL = {
+  cream:{c1:'#FFF7E8',c2:'#FFE3B8',ink:'#6A4A1E',ac:'#F0A93A'},
+  sky:  {c1:'#EAF5FF',c2:'#C9E4FF',ink:'#234B7A',ac:'#5B9DFF'},
+  mint: {c1:'#EAF8EF',c2:'#C6EDD3',ink:'#235C3C',ac:'#46B876'},
+  coral:{c1:'#FFEEE9',c2:'#FFD4C8',ink:'#7A3526',ac:'#FF7A5C'},
+  lilac:{c1:'#F2EDFF',c2:'#DED2FF',ink:'#46357A',ac:'#8C6CF0'},
+  sand: {c1:'#F7EFE3',c2:'#EBD9BC',ink:'#5B4630',ac:'#C99A5B'},
+  night:{c1:'#33416B',c2:'#212D52',ink:'#FFF3D0',ac:'#FFD166'},
+  leaf: {c1:'#ECF6DC',c2:'#CEE9AA',ink:'#3D5A1E',ac:'#7DB343'},
+  berry:{c1:'#FFEAF3',c2:'#FFCBDF',ink:'#7A2A4E',ac:'#EF6FA3'},
+  ocean:{c1:'#E1F5F8',c2:'#B7E7ED',ink:'#1D5461',ac:'#35A8BC'}
+};
+const INK='var(--ink)', AC='var(--ac)';
+const MOTIF = {
+  moon:`<svg viewBox="0 0 64 64"><path d="M40 8a24 24 0 1 0 16 40A21 21 0 0 1 40 8z" fill="${INK}"/><circle cx="48" cy="14" r="2.6" fill="${AC}"/><circle cx="55" cy="24" r="1.8" fill="${AC}"/><circle cx="26" cy="10" r="1.6" fill="${AC}"/></svg>`,
+  star:`<svg viewBox="0 0 64 64"><path d="M32 7l7.2 15 16.3 2.2-12 11.2 3 16.2L32 43.8 17.5 51.6l3-16.2-12-11.2L24.8 22z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><circle cx="52" cy="52" r="2.4" fill="${INK}" opacity=".55"/><circle cx="10" cy="14" r="2" fill="${INK}" opacity=".45"/></svg>`,
+  heart:`<svg viewBox="0 0 64 64"><path d="M32 54S10 40.5 10 25.5A11.5 11.5 0 0 1 32 19a11.5 11.5 0 0 1 22 6.5C54 40.5 32 54 32 54z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M20 27c1-4 4-6 8-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".55"/></svg>`,
+  rabbit:`<svg viewBox="0 0 64 64"><ellipse cx="23" cy="16" rx="5" ry="13" fill="${INK}" transform="rotate(-9 23 16)"/><ellipse cx="41" cy="16" rx="5" ry="13" fill="${INK}" transform="rotate(9 41 16)"/><ellipse cx="23" cy="17" rx="2" ry="8" fill="${AC}" transform="rotate(-9 23 17)"/><ellipse cx="41" cy="17" rx="2" ry="8" fill="${AC}" transform="rotate(9 41 17)"/><circle cx="32" cy="40" r="16" fill="${AC}" stroke="${INK}" stroke-width="3"/><circle cx="26" cy="38" r="2.2" fill="${INK}"/><circle cx="38" cy="38" r="2.2" fill="${INK}"/><path d="M29 45q3 3 6 0" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  sprout:`<svg viewBox="0 0 64 64"><path d="M32 56V26" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><path d="M32 36C21 36 11 28 11 14c13 0 21 9 21 22z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M32 29c0-11 8-17 20-17 0 11-8 17-20 17z" fill="${INK}" opacity=".85"/></svg>`,
+  tree:`<svg viewBox="0 0 64 64"><rect x="28.5" y="38" width="7" height="18" rx="3" fill="${INK}"/><circle cx="32" cy="26" r="15" fill="${AC}" stroke="${INK}" stroke-width="3"/><circle cx="21" cy="34" r="10.5" fill="${AC}" stroke="${INK}" stroke-width="3"/><circle cx="43" cy="34" r="10.5" fill="${AC}" stroke="${INK}" stroke-width="3"/><circle cx="22" cy="33" r="10.5" fill="${AC}"/><circle cx="42" cy="33" r="10.5" fill="${AC}"/><circle cx="32" cy="25" r="14" fill="${AC}"/><path d="M26 24c2-4 6-6 10-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".45"/></svg>`,
+  sun:`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="13" fill="${AC}" stroke="${INK}" stroke-width="3"/><g stroke="${INK}" stroke-width="3" stroke-linecap="round"><path d="M32 8v6M32 50v6M8 32h6M50 32h6M15 15l4 4M45 45l4 4M49 15l-4 4M19 45l-4 4"/></g></svg>`,
+  caterpillar:`<svg viewBox="0 0 64 64"><circle cx="13" cy="41" r="8" fill="${INK}"/><circle cx="26" cy="41" r="8" fill="${AC}" stroke="${INK}" stroke-width="2.4"/><circle cx="39" cy="41" r="8" fill="${INK}" opacity=".85"/><circle cx="50" cy="36" r="8" fill="${AC}" stroke="${INK}" stroke-width="3"/><path d="M47 29l-4-7M53 29l4-7" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/><circle cx="52" cy="35" r="1.6" fill="${INK}"/></svg>`,
+  fish:`<svg viewBox="0 0 64 64"><path d="M8 32c9-12 27-13 37-1-10 12-28 11-37 1z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M45 31l11-9v20z" fill="${INK}"/><circle cx="19" cy="30" r="2.2" fill="${INK}"/><path d="M24 38c5 2 10 2 15-1" fill="none" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" opacity=".6"/></svg>`,
+  rocket:`<svg viewBox="0 0 64 64"><path d="M32 5c8 6 12 16 12 26l-6 8H26l-6-8c0-10 4-20 12-26z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="23" r="4.6" fill="${INK}"/><path d="M20 35l-8 10 10-2zM44 35l8 10-10-2z" fill="${INK}"/><path d="M28 48c1 5 4 6 4 10 0-4 3-5 4-10z" fill="${INK}"/></svg>`,
+  cloud:`<svg viewBox="0 0 64 64"><path d="M18 44a10 10 0 0 1 0-20 13 13 0 0 1 25-3 11 11 0 0 1 5 23z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M22 51v4M32 51v6M42 51v4" stroke="${INK}" stroke-width="3" stroke-linecap="round"/></svg>`,
+  rainbow:`<svg viewBox="0 0 64 64"><g fill="none" stroke-width="5" stroke-linecap="round"><path d="M10 46a22 22 0 0 1 44 0" stroke="${AC}"/><path d="M19 46a13 13 0 0 1 26 0" stroke="${INK}" opacity=".85"/><path d="M27 46a5 5 0 0 1 10 0" stroke="${AC}"/></g></svg>`,
+  house:`<svg viewBox="0 0 64 64"><path d="M11 30L32 11l21 19v23H11z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><rect x="27" y="34" width="10" height="19" rx="2.5" fill="${INK}"/><rect x="15" y="32" width="8" height="8" rx="2" fill="#fff" opacity=".55"/></svg>`,
+  flower:`<svg viewBox="0 0 64 64"><g fill="${AC}" stroke="${INK}" stroke-width="2.6"><circle cx="32" cy="13" r="7"/><circle cx="47" cy="23" r="7"/><circle cx="44" cy="40" r="7"/><circle cx="20" cy="40" r="7"/><circle cx="17" cy="23" r="7"/></g><circle cx="32" cy="27" r="7" fill="${INK}" stroke="${INK}" stroke-width="2.6"/><path d="M32 46v14" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/></svg>`,
+  globe:`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="${AC}" stroke="${INK}" stroke-width="3"/><ellipse cx="32" cy="32" rx="9.5" ry="22" fill="none" stroke="${INK}" stroke-width="2.4"/><path d="M10 32h44M14 20h36M14 44h36" fill="none" stroke="${INK}" stroke-width="2.4"/></svg>`,
+  book:`<svg viewBox="0 0 64 64"><path d="M32 14c-6-4-15-5-22-4v36c7-1 16 0 22 4 6-4 15-5 22-4V10c-7-1-16 0-22 4z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M32 14v36" stroke="${INK}" stroke-width="3"/><path d="M16 22c3 0 6 .6 9 1.8M16 30c3 0 6 .6 9 1.8M39 23.8c3-1.2 6-1.8 9-1.8M39 31.8c3-1.2 6-1.8 9-1.8" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" opacity=".6"/></svg>`,
+  paw:`<svg viewBox="0 0 64 64"><ellipse cx="16" cy="24" rx="5.6" ry="7" fill="${INK}" transform="rotate(-20 16 24)"/><ellipse cx="28" cy="14" rx="5.6" ry="7.4" fill="${INK}"/><ellipse cx="41" cy="15" rx="5.6" ry="7.4" fill="${INK}" transform="rotate(8 41 15)"/><ellipse cx="51" cy="26" rx="5.6" ry="7" fill="${INK}" transform="rotate(20 51 26)"/><path d="M32 30c9 0 17 8 17 15.5C49 52 43 53 38 51c-4-1.8-8-1.8-12 0-5 2-11 1-11-5.5C15 38 23 30 32 30z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/></svg>`,
+  kite:`<svg viewBox="0 0 64 64"><path d="M32 5l19 19-19 25-19-25z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M32 5v44M13 24h38" stroke="${INK}" stroke-width="2.4" opacity=".8"/><path d="M32 49c0 6-7 5-4 12" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  ball:`<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="22" fill="${AC}" stroke="${INK}" stroke-width="3"/><path d="M11 26c11 8 31 8 42 0M11 40c11-8 31-8 42 0M32 10c-9 11-9 33 0 44" fill="none" stroke="${INK}" stroke-width="2.6" opacity=".8"/></svg>`,
+  bee:`<svg viewBox="0 0 64 64"><ellipse cx="21" cy="19" rx="12" ry="7.5" fill="${INK}" opacity=".5" transform="rotate(-26 21 19)"/><ellipse cx="43" cy="19" rx="12" ry="7.5" fill="${INK}" opacity=".5" transform="rotate(26 43 19)"/><ellipse cx="32" cy="37" rx="15" ry="13" fill="${AC}" stroke="${INK}" stroke-width="3"/><path d="M24 28v18M32 25v24M40 28v18" stroke="${INK}" stroke-width="2.6"/></svg>`,
+  boat:`<svg viewBox="0 0 64 64"><path d="M32 8v31" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="M34.5 12c10 6 14 15 14 23h-14z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M29.5 16c-8 5-11 12-11 19h11z" fill="${INK}"/><path d="M9 42h46l-7 12H16z" fill="${INK}"/></svg>`,
+  apple:`<svg viewBox="0 0 64 64"><path d="M32 19c-8-6-21 0-21 14 0 12 11 24 21 24s21-12 21-24c0-14-13-20-21-14z" fill="${AC}" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M32 19c0-6 3-10 8-12" fill="none" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><ellipse cx="43" cy="10" rx="6" ry="3.4" fill="${INK}" transform="rotate(24 43 10)"/><path d="M20 30c1-4 4-6 7-6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity=".5"/></svg>`,
+  train:`<svg viewBox="0 0 64 64"><rect x="8" y="20" width="34" height="22" rx="7" fill="${AC}" stroke="${INK}" stroke-width="3"/><rect x="40" y="12" width="12" height="30" rx="4" fill="${INK}"/><rect x="43" y="17" width="6" height="7" rx="2" fill="${AC}"/><circle cx="18" cy="47" r="6" fill="${INK}"/><circle cx="18" cy="47" r="2.2" fill="${AC}"/><circle cx="36" cy="47" r="6" fill="${INK}"/><circle cx="36" cy="47" r="2.2" fill="${AC}"/><circle cx="48" cy="50" r="4.5" fill="${INK}"/><circle cx="12" cy="16" r="5" fill="${INK}" opacity=".35"/><circle cx="22" cy="11" r="6" fill="${INK}" opacity=".25"/></svg>`
+};
+
+/* [id, 书名, 作者, 评分, 适龄, 类型, 标签, 色板, 图形, 简介] */
+const RAW = [
+/* 绘本 */
+['guess','猜猜我有多爱你','山姆·麦克布雷尼',9.8,'0-3,3-6','pic','亲子,睡前,低幼','cream','rabbit','小兔子和大兔子用各种方式比谁爱得更多，适合睡前亲子共读。'],
+['hungry','好饿的毛毛虫','艾瑞·卡尔',9.7,'0-3,3-6','pic','低幼,认知,自然','leaf','caterpillar','毛毛虫一路吃个不停，最后变成一只美丽的蝴蝶。'],
+['bunny','逃家小兔','玛格丽特·怀兹·布朗',9.5,'0-3,3-6','pic','亲子,安全感','berry','rabbit','小兔子想离家出走，妈妈总能找到它、接住它。'],
+['grandpa','爷爷一定有办法','菲比·吉尔曼',9.6,'3-6','pic','亲情,智慧','sand','house','爷爷把旧毯子一次次改成外套、背心、领带……'],
+['david','大卫，不可以','大卫·香农',9.3,'0-3,3-6','pic','习惯,幽默','coral','ball','淘气的大卫总在闯祸，妈妈的爱却一直在。'],
+['mydad','我爸爸','安东尼·布朗',9.4,'0-3,3-6','pic','亲情,亲子','cream','heart','用孩子的口吻夸赞无所不能的爸爸。'],
+['rainbowflower','彩虹色的花','麦克·格雷涅茨',9.5,'3-6','pic','分享,自然','sky','flower','彩虹色的花把花瓣一片片送给需要帮助的小动物。'],
+['moon','月亮的味道','麦克·格雷涅茨',9.4,'0-3,3-6','pic','合作,想象','night','moon','小动物们叠高高，想尝一口月亮的味道。'],
+['blueyellow','小蓝和小黄','李欧·李奥尼',9.3,'0-3,3-6','pic','认知,友谊','sky','ball','两个小色块抱在一起，变成了绿色。'],
+['hen','母鸡萝丝去散步','佩特·哈群斯',9.2,'0-3,3-6','pic','幽默,观察','sand','sun','萝丝悠然散步，狐狸却一路倒霉。'],
+['huapo','花婆婆','芭芭拉·库尼',9.6,'3-6,6-9','pic','成长,美好','lilac','flower','做一件让世界变得更美好的事。'],
+['givingtree','爱心树','谢尔·希尔弗斯坦',9.5,'3-6,6-9','pic','亲情,生命','leaf','tree','一棵树把一切都给了爱它的男孩。'],
+['blackfish','小黑鱼','李欧·李奥尼',9.4,'3-6','pic','勇气,合作','ocean','fish','小黑鱼带着小红鱼们游成一条大鱼。'],
+['gorilla','晚安，大猩猩','佩吉·拉特曼',9.3,'0-3,3-6','pic','睡前,幽默','night','moon','管理员道晚安时，大猩猩悄悄拿走了钥匙。'],
+['wind','风到哪里去了','夏洛特·左罗托夫',9.2,'3-6,6-9','pic','自然,生命','sky','cloud','妈妈温柔地回答孩子关于风、云和季节的追问。'],
+['sleepyhouse','打瞌睡的房子','唐·伍德',9.1,'0-3,3-6','pic','睡前,观察','sand','house','雨夜里，房子里的人都叠在一起睡着了。'],
+['frederick','田鼠阿佛','李欧·李奥尼',9.4,'6-9,9-12','pic','想象力,自我','sand','sun','别的田鼠忙着囤粮食，阿佛在收集阳光和颜色。'],
+['tortoise','犟龟','米切尔·恩德',9.3,'6-9,9-12','pic','坚持,成长','mint','sprout','小乌龟一步一步，朝着狮王婚礼的方向爬去。'],
+['badger','獾的礼物','苏珊·巴蕾',9.5,'6-9,9-12','pic','生命,告别','lilac','heart','獾离开了，却给每个朋友留下了珍贵的礼物。'],
+['floweriron','铁丝网上的小花','罗伯托·英诺森提',9.3,'9-12','pic','历史,和平','sand','flower','战争阴影下，一个小女孩每天给铁丝网后的孩子送面包。'],
+['snowflake','雪花人','杰奎琳·布里格斯·马丁',9.2,'6-9,9-12','pic','科学,坚持','sky','star','威利·班特利用一生拍下第一张雪花照片。'],
+/* 童话 · 儿童文学 */
+['prince','小王子','圣埃克苏佩里',9.7,'9-12','story','经典,哲思','night','star','来自B612星球的小王子，讲述爱与责任。'],
+['charlotte','夏洛的网','E.B.怀特',9.6,'6-9,9-12','story','友谊,生命','mint','star','蜘蛛夏洛用网上的字，救下了小猪威尔伯。'],
+['doudou','窗边的小豆豆','黑柳彻子',9.6,'6-9,9-12','story','校园,成长','cream','train','小豆豆在巴学园遇见了懂孩子的小林校长。'],
+['fox','了不起的狐狸爸爸','罗尔德·达尔',9.4,'6-9','story','幽默,冒险','coral','paw','狐狸爸爸和三个农场主斗智斗勇。'],
+['chocolate','查理和巧克力工厂','罗尔德·达尔',9.4,'6-9,9-12','story','想象,冒险','sand','kite','五张金奖券，带查理走进神奇的巧克力工厂。'],
+['pippi','长袜子皮皮','阿斯特丽德·林格伦',9.3,'6-9','story','自由,幽默','coral','kite','力大无穷的皮皮，一个人生活也过得有滋有味。'],
+['matilda','玛蒂尔达','罗尔德·达尔',9.3,'9-12','story','阅读,勇气','lilac','book','爱读书的小女孩，用智慧对抗讨厌的大人。'],
+['grasshouse','草房子','曹文轩',9.5,'9-12','story','纯美,成长','sand','house','油麻地小学里，男孩桑桑的六年成长故事。'],
+['bronze','青铜葵花','曹文轩',9.4,'9-12','story','亲情,苦难','cream','sun','哑巴青铜和城里女孩葵花相依为命的岁月。'],
+['southcity','城南旧事','林海音',9.4,'9-12','story','童年,故乡','berry','star','英子眼中的老北京童年往事，清澈又惆怅。'],
+['nobrain','没头脑和不高兴','任溶溶',9.2,'3-6,6-9','story','幽默,习惯','sky','ball','没头脑盖了三百层大楼，不高兴偏要唱老虎。'],
+['piggy','小猪唏哩呼噜','孙幼军',9.1,'3-6,6-9','story','幽默,成长','berry','paw','憨憨的小猪稀里糊涂经历了一连串奇遇。'],
+['magicbrush','神笔马良','洪汛涛',9.0,'3-6,6-9','story','经典,正义','cream','book','马良有一支神笔，画什么就变成什么。'],
+['scarecrow','稻草人','叶圣陶',9.1,'9-12','story','经典,悲悯','sand','sun','稻草人守着稻田，也看见了人间疾苦。'],
+['gourd','宝葫芦的秘密','张天翼',9.0,'6-9,9-12','story','想象,成长','mint','sprout','王葆得到宝葫芦，却发现不劳而获并不快乐。'],
+['bighead','大头儿子和小头爸爸','郑春华',8.9,'3-6,6-9','story','家庭,日常','coral','house','大头儿子一家热热闹闹的日常生活。'],
+['andersen','安徒生童话','安徒生',9.2,'3-6,6-9','story','经典,想象','lilac','star','丑小鸭、海的女儿、卖火柴的小女孩……'],
+['grimm','格林童话','格林兄弟',9.1,'3-6,6-9','story','经典,想象','berry','tree','白雪公主、小红帽、青蛙王子……'],
+['aesop','伊索寓言','伊索',9.0,'6-9,9-12','story','哲理,寓言','leaf','tree','短小的故事，藏着受用一生的道理。'],
+['alice','爱丽丝漫游奇境','刘易斯·卡罗尔',9.2,'9-12','story','想象,冒险','lilac','star','掉进兔子洞的爱丽丝，遇见了一个荒诞世界。'],
+['oz','绿野仙踪','弗兰克·鲍姆',9.3,'9-12','story','冒险,友谊','leaf','rainbow','多萝西和稻草人、铁皮人、胆小狮一起寻找回家的路。'],
+['cricket','时代广场的蟋蟀','乔治·塞尔登',9.4,'9-12','story','友谊,音乐','ocean','star','一只乡下蟋蟀在纽约地铁站和老鼠、猫成了朋友。'],
+['garden','秘密花园','弗朗西丝·霍奇森·伯内特',9.2,'9-12','story','自然,成长','mint','flower','一把钥匙，打开了一座沉睡的花园。'],
+['emil','淘气包埃米尔','阿斯特丽德·林格伦',9.2,'6-9,9-12','story','幽默,冒险','sky','kite','淘气包埃米尔的每次恶作剧都让人又好气又好笑。'],
+['hanxiu','亲爱的汉修先生','贝芙莉·克莱瑞',9.3,'9-12','story','成长,书信','cream','book','鲍雷伊用一封封信，写出自己的烦恼和长大。'],
+['baza','小巴掌童话','张秋生',9.1,'3-6,6-9','story','诗意,短篇','leaf','flower','一篇篇巴掌大的小童话，温柔又明亮。'],
+['wolf','笨狼的故事','汤素兰',9.0,'3-6,6-9','story','幽默,善良','sky','paw','傻乎乎又热心的笨狼，总有好运气。'],
+['nights','365夜故事','童书编委会',9.0,'0-3,3-6','story','睡前,合集','night','moon','一年365个夜晚，每天一个好故事。'],
+['arabian','一千零一夜','佚名',9.1,'3-6,6-9,9-12','story','经典,想象','night','star','阿拉丁神灯、阿里巴巴和四十大盗……'],
+/* 科普百科 */
+['bus','神奇校车','乔安娜·柯尔',9.5,'6-9','sci','科学,冒险','sky','globe','卷毛老师带着同学们坐上神奇校车，钻进人体、飞向太空。'],
+['body','我们的身体','埃莱娜·德鲁韦尔',9.4,'0-3,3-6','sci','身体,低幼','coral','heart','翻一翻、拉一拉，认识身体的每一个秘密。'],
+['map','地图','亚历山德拉·米热林斯卡',9.3,'6-9,9-12','sci','地理,手绘','cream','globe','手绘世界地图，带孩子环游七大洲。'],
+['dk','DK儿童百科全书','英国DK公司',9.4,'3-6,6-9,9-12','sci','百科,通识','sand','book','涵盖自然、历史、科技与太空的图解百科。'],
+['insect','昆虫记','法布尔',9.3,'9-12','sci','自然,观察','leaf','bee','法布尔用一生观察昆虫，写下有趣的昆虫世界。'],
+['forest','森林报','维·比安基',9.2,'6-9,9-12','sci','自然,四季','leaf','tree','以报纸的形式，记录森林里一年四季的变化。'],
+['why','十万个为什么','少年儿童出版社',9.2,'6-9,9-12','sci','问答,常识','lilac','globe','孩子问不完的“为什么”，在这里找到答案。'],
+['jieqi','这就是二十四节气','高春香',9.3,'3-6,6-9','sci','传统,自然','leaf','sprout','跟着节气过日子，看懂四季与农事。'],
+['seed','一粒种子的旅行','安妮·默勒',9.2,'3-6,6-9','sci','植物,自然','mint','sprout','凤仙花、蒲公英、樱桃……种子是怎么出门旅行的？'],
+['spacecat','太空猫：物理大爆炸','多米尼克·瓦里曼',9.0,'9-12','sci','物理,太空','night','rocket','跟着太空猫，搞懂力、能量和宇宙。'],
+['briefhistory','万物简史（少儿版）','比尔·布莱森',9.1,'9-12','sci','通识,历史','night','globe','从宇宙大爆炸讲到人类的出现。'],
+['lookbody','揭秘身体','英国尤斯伯恩出版公司',9.1,'0-3,3-6','sci','身体,翻翻书','coral','heart','翻翻页里藏着身体的奥秘。'],
+['natgeo','国家地理少儿百科','美国国家地理学会',9.2,'6-9,9-12','sci','动物,地理','ocean','globe','高清实拍，带孩子认识地球上的动物与地方。'],
+['britannica','大英儿童百科全书','不列颠百科',9.0,'9-12','sci','百科,通识','berry','book','系统又好读的儿童通识百科。'],
+['fabre','法布尔昆虫记（少儿版）','法布尔',9.1,'6-9','sci','自然,观察','mint','bee','改写自《昆虫记》的少儿读本，轻盈好读。'],
+['newton','小牛顿科学馆','小牛顿编辑部',9.0,'6-9','sci','实验,科学','sky','rocket','一个主题一个实验，边读边动手。'],
+['discover','第一次发现丛书','加利玛',9.0,'0-3,3-6','sci','低幼,胶片书','coral','fish','透明胶片翻一翻，认识动物和自然。'],
+/* 漫画 */
+['sanmao','三毛流浪记','张乐平',9.4,'6-9,9-12','comic','经典,连环画','sand','star','旧上海街头，流浪儿三毛的辛酸与善良。'],
+['father','父与子','卜劳恩',9.5,'3-6,6-9,9-12','comic','幽默,亲情','cream','heart','一对父子鸡飞狗跳又温暖可爱的日常。'],
+['tintin','丁丁历险记','埃尔热',9.4,'6-9,9-12','comic','冒险,侦探','ocean','boat','记者丁丁带着小狗白雪环游世界破案。'],
+['dogman','神探狗狗','戴夫·皮尔奇',9.2,'3-6,6-9','comic','搞笑,冒险','coral','paw','一半狗一半警察的神探狗狗，超级好笑。'],
+['doraemon','哆啦A梦','藤子·F·不二雄',9.5,'3-6,6-9,9-12','comic','经典,科幻','sky','ball','来自未来的哆啦A梦，用百宝袋帮大雄解决难题。'],
+['meow','如果历史是一群喵','肥志',9.1,'9-12','comic','历史,萌系','sand','paw','一群猫来演历史，笑着记住朝代更替。'],
+['mixiaojuan','米小圈漫画成语','北猫',9.0,'6-9','comic','成语,校园','sky','book','米小圈带你边笑边学成语。'],
+['halfhour','半小时漫画中国史','陈磊',9.0,'9-12','comic','历史,幽默','cream','book','半小时看完一个历史段子，好记又好笑。'],
+['slamdunk','灌篮高手','井上雄彦',9.3,'9-12','comic','运动,热血','coral','ball','问题少年樱木花道，从零开始打篮球。'],
+['feiren','非人哉','一汪空气',8.9,'9-12','comic','神话,搞笑','berry','star','神仙妖怪的现代打工日常。'],
+['ashang','阿衰','猫小乐',8.8,'6-9,9-12','comic','校园,搞笑','cream','ball','倒霉又乐观的阿衰，笑点密集。'],
+['conan','名侦探柯南','青山刚昌',9.1,'9-12','comic','推理,侦探','night','star','变小的高中生侦探，解开一桩又一桩谜案。'],
+['leopard','赛雷三分钟漫画世界史','赛雷',8.9,'9-12','comic','历史,科普','mint','globe','三分钟讲清一个世界史知识点。'],
+/* 有声故事 */
+['kswest','凯叔·西游记','凯叔',9.6,'3-6,6-9','audio','名著,广播剧','cream','cloud','孩子听得懂的《西游记》全本故事。'],
+['mxx','米小圈上学记','北猫',9.5,'6-9','audio','校园,搞笑','sky','book','小学生米小圈的爆笑日记。'],
+['kshistory','凯叔讲历史','凯叔',9.4,'9-12','audio','历史,故事','sand','book','从春秋到明清，一个个鲜活的历史人物。'],
+['kslib','神奇图书馆','凯叔',9.3,'6-9,9-12','audio','科普,冒险','lilac','book','坐上神奇图书馆，穿梭到知识发生的现场。'],
+['pocket','口袋神探','凯叔',9.4,'6-9,9-12','audio','推理,冒险','night','globe','小侦探艾小坡和鸡飞飞一起破案。'],
+['tingting','婷婷诗教','婷婷姐姐',9.2,'3-6,6-9','audio','古诗,唱学','mint','flower','把古诗唱成歌，孩子听两遍就会背。'],
+['qianer','钱儿爸·西游记','钱儿爸',9.3,'3-6,6-9','audio','名著,故事','coral','cloud','钱儿爸一人分饰多角，演绎经典西游。'],
+['babybus','宝宝巴士·儿歌','宝宝巴士',9.0,'0-3','audio','儿歌,启蒙','sky','ball','好习惯儿歌与律动，低幼宝宝磨耳朵。'],
+['kssanzijing','凯叔·三字经','凯叔',9.2,'0-3,3-6','audio','国学,启蒙','cream','book','用故事讲《三字经》，孩子听得进去。'],
+['ksnights','凯叔·睡前故事','凯叔',9.3,'0-3,3-6','audio','睡前,哄睡','night','moon','温柔的声音，陪孩子安心入睡。'],
+['qnights','钱儿爸·睡前故事','钱儿爸',9.1,'0-3,3-6','audio','睡前,哄睡','lilac','moon','父子上阵讲故事，睡前十分钟刚刚好。'],
+['kstang','凯叔讲唐诗','凯叔',9.1,'3-6,6-9','audio','古诗,国学','leaf','flower','一首诗一个故事，读懂诗人的心情。'],
+['octo','海底小纵队广播剧','万达宝贝王',9.2,'0-3,3-6,6-9','audio','冒险,科普','ocean','fish','巴克队长带领海底小纵队出发探险。'],
+['mxxjourney','米小圈快乐西游记','北猫',9.2,'6-9','audio','名著,搞笑','sky','cloud','米小圈版西游，孩子听得停不下来。']
+];
+const BOOKS = RAW.map(r=>({id:r[0],t:r[1],a:r[2],r:r[3],ages:r[4].split(','),kind:r[5],tags:r[6].split(','),pal:r[7],motif:r[8],intro:r[9]}));
+const byId = Object.fromEntries(BOOKS.map(b=>[b.id,b]));
+const KIND_LABEL = {pic:'绘本',story:'童书故事',sci:'科普百科',comic:'漫画',audio:'有声故事'};
+const HOT = ['guess','kswest','charlotte','bus','hungry','mxx','sanmao','doudou','body','bunny','tintin','kshistory','prince','moon','pocket','jieqi','father','fox','mydad','kslib','grasshouse','map','meow','grandpa','pippi','seed','dogman','ksnights','rainbowflower','southcity','spacecat','mixiaojuan'];
+const HOT_RANK = Object.fromEntries(HOT.map((id,i)=>[id,i]));
+
+/* 年龄：0-3 / 3-6 / 6-9 / 9-12 */
+const AGES = [['all','全部'],['0-3','0-3岁'],['3-6','3-6岁'],['6-9','6-9岁'],['9-12','9-12岁']];
+const TIPS = {
+  all:'每个年龄都有好书，先选个年龄，我帮你挑更刚好的书～',
+  '0-3':'0-3 岁宝宝：图画大大的、句子短短的，和爸爸妈妈一起读最好玩！',
+  '3-6':'3-6 岁：故事刚开始变长，睡前读一本刚刚好～',
+  '6-9':'6-9 岁：可以自己读啦，试试桥梁书和故事吧！',
+  '9-12':'9-12 岁：长故事、科普和名著，世界越来越大！'
+};
+const AGE_GUIDE = [
+  ['0-3岁','感官与安全感','低幼绘本、翻翻书、儿歌童谣为主，句子短、重复多，重点在亲子共读和睡前陪伴。'],
+  ['3-6岁','想象力与习惯养成','图画书、睡前故事、经典童话和唱学古诗，开始建立生活习惯与情绪表达。'],
+  ['6-9岁','桥梁书与自主阅读','桥梁书、童话故事、科普漫画和广播剧，从亲子共读过渡到独立阅读。'],
+  ['9-12岁','儿童文学与通识','长篇儿童文学、百科、历史漫画与名著有声书，拓展视野与思辨能力。']
+];
+
+const TOPICS = [
+  {id:'all',     name:'全部',      bg:'#FFF3D6', fg:'#E8A21B'},
+  {id:'bed',     name:'睡前故事',  bg:'#E7E9FF', fg:'#7B7FE8'},
+  {id:'audio',   name:'听故事',    bg:'#FFE8DE', fg:'#F2764A'},
+  {id:'sci',     name:'学知识',    bg:'#E3F4FF', fg:'#3D9BE8'},
+  {id:'comic',   name:'看漫画',    bg:'#FFF0D9', fg:'#E88E1E'},
+  {id:'pic',     name:'看绘本',    bg:'#E9F8EC', fg:'#42B26C'},
+  {id:'classic', name:'经典童话',  bg:'#F3E9FF', fg:'#8A63E6'}
+];
+const TOPIC_FILTER = {
+  all: ()=>true,
+  bed: b=> b.tags.includes('睡前') || ['guess','bunny','moon','gorilla','sleepyhouse'].includes(b.id),
+  audio: b=> b.kind==='audio',
+  sci: b=> b.kind==='sci',
+  comic: b=> b.kind==='comic',
+  pic: b=> b.kind==='pic',
+  classic: b=> b.tags.includes('经典')
+};
+
+const ICON = {
+  plus:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+  check:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`,
+  crown:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 8l4.5 3.5L12 5l4.5 6.5L21 8l-1.8 10H4.8z"/></svg>`,
+  trophy:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4h10v2h3a1 1 0 0 1 1 1c0 3-2 5-4.3 5.6A6 6 0 0 1 13 15.8V18h3v2H8v-2h3v-2.2A6 6 0 0 1 7.3 12.6C5 12 3 10 3 7a1 1 0 0 1 1-1h3V4zm0 4H5c.2 1.4 1.1 2.4 2 2.8V8zm10 0v2.8c.9-.4 1.8-1.4 2-2.8h-2z"/></svg>`,
+  head:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.8" y="13" width="4.6" height="7" rx="2.2" fill="currentColor" stroke="none"/><rect x="16.6" y="13" width="4.6" height="7" rx="2.2" fill="currentColor" stroke="none"/></svg>`,
+  play:`<svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>`,
+  pause:`<svg class="ic-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.4" height="14" rx="1.6"/><rect x="13.6" y="5" width="4.4" height="14" rx="1.6"/></svg>`,
+  book:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6c-2-1.4-4.6-1.7-7-1.3v13c2.4-.4 5 .1 7 1.3 2-1.2 4.6-1.7 7-1.3v-13c-2.4-.4-5-.1-7 1.3z"/><path d="M12 6v13"/></svg>`,
+  heart:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 20.5S3.5 15.4 3.5 9.6A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.6c0 5.8-8.5 10.9-8.5 10.9z"/></svg>`,
+  moon:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></svg>`,
+  rocket:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c3.4 2.4 5 6.2 5 10l-2.3 3H9.3L7 12.5c0-3.8 1.6-7.6 5-10zm0 6.2a1.9 1.9 0 1 0 0 3.8 1.9 1.9 0 0 0 0-3.8zM8.6 16.6l-3 3.6 3.8-.8zM15.4 16.6l3 3.6-3.8-.8zM11 19.5c.3 1.2 1 2 1 2s.7-.8 1-2z"/></svg>`,
+  brush:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.6 3.9a2 2 0 0 1 2.8 2.8l-8 8-2.8-2.8z"/><path d="M9.6 13.6c1.3 1.3 1.3 3.4 0 4.7-1 1-2.6 1.2-4.9 1.2 1-.8 1.2-1.7 1.4-2.6.3-1.4 1.5-3.3 3.5-3.3z"/></svg>`,
+  picture:`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6" fill="currentColor" stroke="none"/><path d="M4.5 17l4.5-4.5 3.2 3 2.6-2.4 4.7 4.2"/></svg>`,
+  castle:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20V9l2 1.4V6h2.6v4.4L10 9V5h4v4l2.4 1.4V6H19v4.4L21 9v11h-6v-4h-2v4z"/></svg>`,
+  star:`<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4 6.2 20.5l1.1-6.5L2.6 9.4l6.5-.9z"/></svg>`
+};
+const TOPIC_ICON = {all:ICON.star, bed:ICON.moon, audio:ICON.head, sci:ICON.rocket, comic:ICON.brush, pic:ICON.picture, classic:ICON.castle};
+
+/* ============================================================
+   工具
+   ============================================================ */
+const $ = (s,root=document)=>root.querySelector(s);
+const $$ = (s,root=document)=>[...root.querySelectorAll(s)];
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad = n=>String(n).padStart(2,'0');
+const state = {age:'all', topic:'all', sort:'hot', expanded:false, shelf:new Set(), playing:null};
+
+function ageRange(b){
+  if(b.ages.length===1) return b.ages[0]+'岁';
+  const lo = b.ages[0].split('-')[0];
+  const hi = b.ages[b.ages.length-1].split('-')[1];
+  return lo+'-'+hi+'岁';
+}
+function ageScope(){ return state.age==='all' ? '全部年龄' : state.age+'岁'; }
+
+function starsHTML(r, px=12){
+  const gap = Math.round(px*0.14);
+  const pct = Math.max(0, Math.min(100, (r-5)/5*100));
+  const one = `<svg viewBox="0 0 24 24" width="${px}" height="${px}"><path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4 6.2 20.5l1.1-6.5L2.6 9.4l6.5-.9z" fill="currentColor"/></svg>`;
+  const row = Array.from({length:5}).fill(one).join('');
+  const w = px*5 + gap*4;
+  return `<span class="stars" style="width:${w}px;height:${px}px;line-height:0"><span class="stars-bg" style="gap:${gap}px">${row}</span><span class="stars-fg" style="gap:${gap}px;width:${pct}%">${row}</span></span>`;
+}
+
+function coverHTML(b, cls=''){
+  const p = PAL[b.pal] || PAL.cream;
+  return `<div class="cover ${cls}" style="--w:var(--cw,72px);--c1:${p.c1};--c2:${p.c2};--cink:${p.ink};--ink:${p.ink};--ac:${p.ac}">
+    <span class="cv-spine"></span><span class="cv-shine"></span><span class="cv-dot"></span>
+    <span class="cv-motif">${MOTIF[b.motif]||MOTIF.book}</span>
+    <span class="cv-title">${esc(b.t)}</span>
+  </div>`;
+}
+function medalHTML(rank){
+  if(rank===1) return `<span class="medal gold">${ICON.crown}</span>`;
+  if(rank===2) return `<span class="medal silver">2</span>`;
+  if(rank===3) return `<span class="medal bronze">3</span>`;
+  return '';
+}
+
+/* ============================================================
+   筛选 / 排序
+   ============================================================ */
+function filtered(){
+  const tf = TOPIC_FILTER[state.topic] || TOPIC_FILTER.all;
+  let list = BOOKS.filter(b=>(state.age==='all' || b.ages.includes(state.age)) && tf(b));
+  if(state.sort==='score'){
+    list.sort((a,b)=> b.r - a.r || (HOT_RANK[a.id]??999) - (HOT_RANK[b.id]??999));
+  }else{
+    list.sort((a,b)=> (HOT_RANK[a.id]??999) - (HOT_RANK[b.id]??999) || b.r - a.r);
+  }
+  return list;
+}
+function radioList(){
+  let list = BOOKS.filter(b=> b.kind==='audio' && (state.age==='all' || b.ages.includes(state.age)));
+  list.sort((a,b)=> (HOT_RANK[a.id]??999) - (HOT_RANK[b.id]??999) || b.r - a.r);
+  return list;
+}
+
+/* ============================================================
+   渲染
+   ============================================================ */
+function renderAges(){
+  $('#ages').innerHTML = AGES.map(([id,label])=>
+    `<button class="age-chip ${state.age===id?'on':''}" data-age="${id}" type="button" aria-pressed="${state.age===id}">${label}</button>`
+  ).join('');
+  $('#tip').textContent = TIPS[state.age] || TIPS.all;
+}
+function updateIslands(){
+  $$('#islands .island').forEach(el=>{
+    const on = el.dataset.topic === state.topic;
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on);
+  });
+}
+function renderIslands(){
+  $('#islands').innerHTML = TOPICS.map(t=>{
+    const on = t.id===state.topic;
+    return `<button class="island ${on?'on':''}" data-topic="${t.id}" type="button" aria-pressed="${on}" style="--bg:${t.bg};--fg:${t.fg}">
+      <span class="isl-ico">${TOPIC_ICON[t.id]}</span><span>${t.name}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderChamp(list){
+  const el = $('#champ');
+  if(!list.length){ el.innerHTML = ''; return; }
+  const b = list[0];
+  const p = PAL[b.pal];
+  const ribbon = state.sort==='score' ? '评分最高' : (state.topic==='all' ? '本周冠军' : TOPICS.find(t=>t.id===state.topic).name+'冠军');
+  el.innerHTML = `
+  <div class="champ" data-book="${b.id}" data-rank="1" role="button" tabindex="0" aria-label="本周冠军：${esc(b.t)}">
+    <div class="ribbon">${ICON.crown}${ribbon}</div>
+    <div class="champ-cover">
+      ${coverHTML(b)}
+      <span class="medal gold">1</span>
+    </div>
+    <div class="champ-info">
+      <div class="champ-title">${esc(b.t)}</div>
+      <div class="champ-author">${esc(b.a)}</div>
+      <div class="champ-rate">${starsHTML(b.r, 15)}<b>${b.r.toFixed(1)}</b></div>
+      <div class="champ-tags">
+        <span class="stag">适龄 ${ageRange(b)}</span>
+        <span class="stag kind">${KIND_LABEL[b.kind]}</span>
+      </div>
+      <div class="champ-btns">
+        <span class="btn-mini coral">${ICON.book}翻开看看</span>
+        <span class="btn-mini mint">${ICON.head}听一听</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function emptyHTML(){
+  return `<div class="empty">
+    <svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="55" rx="30" ry="30" fill="#FFD65C"/><path d="M25 32 L19 14 L38 26 Z" fill="#F5B83A"/><path d="M75 32 L81 14 L62 26 Z" fill="#F5B83A"/><circle cx="38" cy="50" r="10" fill="#fff"/><circle cx="62" cy="50" r="10" fill="#fff"/><circle cx="39" cy="51" r="4.5" fill="#4A3B2A"/><circle cx="61" cy="51" r="4.5" fill="#4A3B2A"/><path d="M45 63 q5 4 10 0" fill="none" stroke="#4A3B2A" stroke-width="3" stroke-linecap="round"/></svg>
+    <b>这个组合下还没有书书…</b>
+    <p>换个年龄，或者回全部主题再看看吧～</p>
+    <button type="button" data-reset>回到全部主题</button>
+  </div>`;
+}
+
+function renderHot(list){
+  const wrap = $('#hotWrap');
+  const topicName = TOPICS.find(t=>t.id===state.topic).name;
+  const head = `
+  <div class="sec-head">
+    <div class="sec-title-wrap">
+      <span class="sec-ico trophy">${ICON.trophy}</span>
+      <div>
+        <div class="sec-title">热读榜${state.topic!=='all'?` <em>· ${topicName}</em>`:''}</div>
+        <div class="sec-sub">${ageScope()} · 共 ${list.length} 本 · 12月29日更新</div>
+      </div>
+    </div>
+    <div class="seg" role="tablist" aria-label="排序方式">
+      <button class="${state.sort==='hot'?'on':''}" data-sort="hot" type="button">热度</button>
+      <button class="${state.sort==='score'?'on':''}" data-sort="score" type="button">评分</button>
+    </div>
+  </div>`;
+  if(!list.length){ wrap.innerHTML = head + emptyHTML(); return; }
+
+  let html = head;
+  if(list.length>=3){
+    const [a,b,c] = list;
+    html += `
+    <div class="podium">
+      <div class="p-col p2" data-book="${b.id}" data-rank="2" role="button" tabindex="0">
+        ${medalHTML(2)}
+        <div class="p-cover" style="--cw:76px">${coverHTML(b)}</div>
+        <div class="p-title">${esc(b.t)}</div>
+        <div class="p-rate">${starsHTML(b.r, 9)}<span>${b.r.toFixed(1)}</span></div>
+        <div class="p-block b2">2</div>
+      </div>
+      <div class="p-col p1" data-book="${a.id}" data-rank="1" role="button" tabindex="0">
+        ${medalHTML(1)}
+        <div class="p-cover" style="--cw:92px">${coverHTML(a)}</div>
+        <div class="p-title">${esc(a.t)}</div>
+        <div class="p-rate">${starsHTML(a.r, 10)}<span>${a.r.toFixed(1)}</span></div>
+        <div class="p-block b1">1</div>
+      </div>
+      <div class="p-col p3" data-book="${c.id}" data-rank="3" role="button" tabindex="0">
+        ${medalHTML(3)}
+        <div class="p-cover" style="--cw:70px">${coverHTML(c)}</div>
+        <div class="p-title">${esc(c.t)}</div>
+        <div class="p-rate">${starsHTML(c.r, 9)}<span>${c.r.toFixed(1)}</span></div>
+        <div class="p-block b3">3</div>
+      </div>
+    </div>`;
+  }
+  const start = list.length>=3 ? 3 : 0;
+  const end = state.expanded ? list.length : Math.min(list.length, start+7);
+  const rows = [];
+  for(let i=start;i<end;i++){
+    const b = list[i];
+    const on = state.shelf.has(b.id);
+    rows.push(`
+    <div class="row-card c${(i-start)%5}" data-book="${b.id}" data-rank="${i+1}" role="button" tabindex="0">
+      <span class="row-no">${pad(i+1)}</span>
+      <div class="row-cover" style="--cw:46px">${coverHTML(b)}</div>
+      <div class="row-main">
+        <div class="row-title">${esc(b.t)}</div>
+        <div class="row-sub">${esc(b.a)} · ${KIND_LABEL[b.kind]}</div>
+        <div class="row-rate">${starsHTML(b.r, 10)}<span>${b.r.toFixed(1)}</span></div>
+      </div>
+      <button class="row-add ${on?'on':''}" data-add="${b.id}" type="button" aria-label="加入小书架">${on?ICON.check:ICON.plus}</button>
+    </div>`);
+  }
+  html += `<div class="rows">${rows.join('')}</div>`;
+  if(list.length > start+7){
+    html += `<button class="more-btn" data-more type="button">${state.expanded?'收起一点 ▲':`看看全部 ${list.length} 本 ▼`}</button>`;
+  }
+  wrap.innerHTML = html;
+}
+
+function renderRadio(list){
+  const wrap = $('#radioWrap');
+  let inner = '';
+  if(!list.length){
+    inner = `<div class="radio-empty"><svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="55" rx="30" ry="30" fill="#FFD65C"/><circle cx="38" cy="50" r="10" fill="#fff"/><circle cx="62" cy="50" r="10" fill="#fff"/><circle cx="39" cy="51" r="4.5" fill="#4A3B2A"/><circle cx="61" cy="51" r="4.5" fill="#4A3B2A"/><path d="M45 63 q5 4 10 0" fill="none" stroke="#4A3B2A" stroke-width="3" stroke-linecap="round"/></svg>这个年龄还没有电台节目，换个年龄听听看～</div>`;
+  }else{
+    inner = `<div class="radio-row">` + list.map(b=>`
+      <div class="radio-card ${state.playing===b.id?'playing':''}" data-radio="${b.id}" data-book="${b.id}" role="button" tabindex="0">
+        <div class="radio-cover" style="--cw:64px">${coverHTML(b,'sq')}</div>
+        <div class="radio-main">
+          <div class="radio-title">${esc(b.t)}</div>
+          <div class="radio-sub">主播：${esc(b.a)} · ${KIND_LABEL[b.kind]}</div>
+          <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <button class="radio-play" data-play="${b.id}" type="button" aria-label="播放">${ICON.play}${ICON.pause}</button>
+      </div>`).join('') + `</div>`;
+  }
+  wrap.innerHTML = `
+  <div class="sec-head">
+    <div class="sec-title-wrap">
+      <span class="sec-ico radio-ico">${ICON.head}</span>
+      <div>
+        <div class="sec-title">故事电台 <em>· 有声</em></div>
+        <div class="sec-sub">${ageScope()} · 闭上眼睛也能听</div>
+      </div>
+    </div>
+    <span class="mini-chip">${list.length} 个节目</span>
+  </div>${inner}`;
+}
+
+function renderAll(){
+  renderAges();
+  const list = filtered();
+  renderChamp(list);
+  renderHot(list);
+  renderRadio(radioList());
+  updateIslands();
+}
+
+/* ============================================================
+   交互
+   ============================================================ */
+let toastTimer = 0;
+function toast(text){
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>el.classList.remove('show'), 1800);
+}
+
+function openSheetFor(book, rank){
+  if(!book) return;
+  const p = PAL[book.pal] || PAL.cream;
+  const isAudio = book.kind==='audio';
+  const on = state.shelf.has(book.id);
+  $('#sheetBody').innerHTML = `
+    <div class="sh-hero" style="background:linear-gradient(150deg,${p.c1},${p.c2})">
+      <div class="sh-cover">
+        ${coverHTML(book)}
+        ${rank && rank<=3 ? medalHTML(rank) : ''}
+      </div>
+    </div>
+    <div class="sh-title">${esc(book.t)}</div>
+    <div class="sh-author">${isAudio?'主播 / 作者：':'作者：'}${esc(book.a)}${rank?` · 榜单第 ${rank} 名`:''}</div>
+    <div class="sh-rate">${starsHTML(book.r, 17)}<b>${book.r.toFixed(1)}</b></div>
+    <div class="sh-tags">
+      <span class="stag age">适龄 ${book.ages.join(' / ')} 岁</span>
+      <span class="stag kind">${KIND_LABEL[book.kind]}</span>
+      ${book.tags.map(t=>`<span class="stag">${esc(t)}</span>`).join('')}
+    </div>
+    <div class="sh-intro">${esc(book.intro)}</div>
+    <div class="sh-actions">
+      <button class="sh-btn audio" id="shAudio" type="button">${ICON.head}${isAudio?'听一听':'听一听'}</button>
+      <button class="sh-btn shelf ${on?'on':''}" id="shShelf" data-id="${book.id}" type="button">${on?ICON.check+'已在书架':ICON.plus+'加入小书架'}</button>
+    </div>`;
+  openOverlay();
+  $('#shAudio').addEventListener('click', ()=>{ closeSheet(); toast(isAudio?`正在播放《${book.t}》（预览）`:`帮你读《${book.t}》第一段（预览）`); });
+  $('#shShelf').addEventListener('click', ()=>{
+    const now = toggleShelf(book.id);
+    toast(now?`《${book.t}》放进小书架啦 ✓`:`把《${book.t}》拿出小书架了`);
+  });
+}
+
+function openAgeGuide(){
+  $('#sheetBody').innerHTML = `
+    <div class="age-guide-title">宝宝几岁读什么？</div>
+    <div class="age-guide-sub">点上面的年龄胶囊，就能筛出这个阶段的好书～</div>
+    <div class="age-rows">
+      ${AGE_GUIDE.map(([age,head,desc],i)=>{
+        const bg = ['#FFF1CC','#FFE7E0','#E4F4FF','#E9F8EC'][i];
+        return `<div class="age-row" style="background:${bg}"><span class="ap">${age}</span><div><b>${head}</b><p>${desc}</p></div></div>`;
+      }).join('')}
+    </div>
+    <div class="age-guide-foot">分级只是参考，孩子喜欢最重要 ♥</div>`;
+  openOverlay();
+}
+function openOverlay(){ $('#overlay').classList.add('open'); $('#sheet').classList.add('open'); }
+function closeSheet(){ $('#overlay').classList.remove('open'); $('#sheet').classList.remove('open'); }
+
+function toggleShelf(id){
+  const now = !state.shelf.has(id);
+  if(now) state.shelf.add(id); else state.shelf.delete(id);
+  $$(`[data-add="${id}"]`).forEach(btn=>{
+    btn.classList.toggle('on', now);
+    btn.innerHTML = now ? ICON.check : ICON.plus;
+  });
+  const sb = $('#shShelf');
+  if(sb && sb.dataset.id===id){
+    sb.classList.toggle('on', now);
+    sb.innerHTML = now ? ICON.check+'已在书架' : ICON.plus+'加入小书架';
+  }
+  return now;
+}
+function togglePlay(id){
+  state.playing = state.playing===id ? null : id;
+  $$('[data-radio]').forEach(el=>{
+    el.classList.toggle('playing', el.dataset.radio===state.playing);
+  });
+  const b = byId[id];
+  if(b) toast(state.playing===id ? `正在播放《${b.t}》（预览）` : `已暂停《${b.t}》`);
+}
+
+/* 滚区事件委托 */
+$('#homeScroll').addEventListener('click', e=>{
+  const add = e.target.closest('[data-add]');
+  if(add){ e.stopPropagation(); const now = toggleShelf(add.dataset.add); const b = byId[add.dataset.add]; toast(now?`《${b.t}》放进小书架啦 ✓`:`把《${b.t}》拿出小书架了`); return; }
+  const play = e.target.closest('[data-play]');
+  if(play){ e.stopPropagation(); togglePlay(play.dataset.play); return; }
+  const age = e.target.closest('[data-age]');
+  if(age){ state.age = age.dataset.age; state.expanded = false; state.playing = null; renderAll(); return; }
+  const topic = e.target.closest('[data-topic]');
+  if(topic){ state.topic = topic.dataset.topic; state.expanded = false; renderAll(); return; }
+  const sort = e.target.closest('[data-sort]');
+  if(sort){ if(state.sort!==sort.dataset.sort){ state.sort = sort.dataset.sort; state.expanded = false; renderAll(); } return; }
+  const more = e.target.closest('[data-more]');
+  if(more){ state.expanded = !state.expanded; renderHot(filtered()); return; }
+  const reset = e.target.closest('[data-reset]');
+  if(reset){ state.topic = 'all'; state.expanded = false; renderAll(); return; }
+  const bk = e.target.closest('[data-book]');
+  if(bk){
+    // 点击播放入口不弹详情
+    if(e.target.closest('[data-play]')) return;
+    openSheetFor(byId[bk.dataset.book], bk.dataset.rank ? +bk.dataset.rank : 0);
+    return;
+  }
+});
+
+$('#ageInfoBtn').addEventListener('click', openAgeGuide);
+$('#overlay').addEventListener('click', closeSheet);
+$('#sheetX').addEventListener('click', closeSheet);
+
+$$('.dock-item').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    if(btn.classList.contains('on')) { toast('已经在儿童榜页啦～'); return; }
+    toast(`前往「${btn.dataset.dock}」（预览）`);
+  });
+});
+
+/* 回顶按钮 */
+$('#homeScroll').addEventListener('scroll', ()=>{
+  const st = $('#homeScroll').scrollTop;
+  $('#toTop').classList.toggle('show', st > 520);
+  $('.screen').classList.toggle('scrolled', st > 36);
+});
+$('#toTop').addEventListener('click', ()=> $('#homeScroll').scrollTo({top:0, behavior:'smooth'}));
+
+/* ============================================================
+   初始化
+   ============================================================ */
+renderIslands();
+renderAll();
+</script>
+</body>
+</html>

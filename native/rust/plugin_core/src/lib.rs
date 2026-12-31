@@ -1,14 +1,30 @@
 use json::{object, JsonValue};
 mod discussion;
 mod media;
+mod qingye;
 
-const CAPABILITIES: [&str; 8] = [
+const CAPABILITIES: [&str; 9] = [
     "bookshelf", "hotComment",
-    "ranking", "paragraphComment", "chapterComment", "bookSource", "music", "video",
+    "ranking", "rankingStyle", "paragraphComment", "chapterComment", "bookSource", "music", "video",
 ];
 
 fn text<'a>(value: &'a JsonValue, key: &str) -> Option<&'a str> {
     value[key].as_str().filter(|s| !s.trim().is_empty())
+}
+
+fn account(value: &JsonValue, host: &str) -> Option<JsonValue> {
+    let login = https(&value["loginUrl"]);
+    let cookie = https(&value["cookieUrl"]);
+    let domain = cookie.strip_prefix("https://")?.split(['/', '?', '#']).next()?;
+    if host.is_empty() || !domain.eq_ignore_ascii_case(host) || login.len() <= 8 { return None; }
+    let mut names = JsonValue::new_array();
+    if !value["cookieNames"].is_null() && !value["cookieNames"].is_array() { return None; }
+    for field in value["cookieNames"].members() {
+        let name = field.as_str()?.trim();
+        if name.is_empty() { return None; }
+        names.push(name).ok()?;
+    }
+    Some(object!{loginUrl: login, cookieUrl: cookie, cookieNames: names})
 }
 
 fn manifest(value: &JsonValue) -> Option<JsonValue> {
@@ -68,16 +84,67 @@ fn manifest(value: &JsonValue) -> Option<JsonValue> {
             spring: style["spring"].as_bool().unwrap_or(true)
         }
     } else { JsonValue::Null };
+    let ranking_style = if capabilities.members().any(|key| key == "rankingStyle") {
+        let style = &value["rankingStyle"];
+        let mut sections = JsonValue::new_array();
+        for section in style["sections"].members() {
+            let section_type = section["type"].as_str()?;
+            if sections.members().any(|s| s["type"] == section_type) { continue; }
+            match section_type {
+                "platformTabs" | "boardTabs" | "boardHeader" | "top" | "books" |
+                "more" | "footerActions" | "state" => {}
+                _ => return None,
+            }
+            let mut actions = JsonValue::new_array();
+            for action in section["actions"].members() {
+                if actions.members().any(|item| item == action) { continue; }
+                match action.as_str()? {
+                    "refresh" | "sort" | "backTop" => actions.push(action.clone()).ok()?,
+                    _ => return None,
+                }
+            }
+            sections.push(object!{
+                type: section_type,
+                style: section["style"].as_str().unwrap_or("default"),
+                layout: section["layout"].as_str().unwrap_or("grid"),
+                count: section["count"].as_u32().unwrap_or(3).clamp(1, 5),
+                columns: section["columns"].as_u32().unwrap_or(2).clamp(1, 6),
+                card: section["card"].as_str().unwrap_or("poster"),
+                showUpdatedAt: section["showUpdatedAt"].as_bool().unwrap_or(false),
+                showCount: section["showCount"].as_bool().unwrap_or(false),
+                actions: actions
+            }).ok()?;
+        }
+        if sections.len() == 0 { return None; }
+        let card = &style["card"];
+        object!{
+            background: ranking_color(&style["background"]),
+            sections: sections,
+            card: object!{
+                cover: card["cover"].as_str().unwrap_or("coverUrl"),
+                title: card["title"].as_str().unwrap_or("title"),
+                author: card["author"].as_str().unwrap_or("author"),
+                rank: card["rank"].as_str().unwrap_or("rank"),
+                rating: card["rating"].as_str().unwrap_or("rating"),
+                radius: card["radius"].as_u32().unwrap_or(12).clamp(0, 32),
+                surface: ranking_color(&card["surface"])
+            }
+        }
+    } else { JsonValue::Null };
     let script = text(value,"script").unwrap_or("");
     if script.is_empty() && shelf.is_null() && !value["ranking"].is_object() &&
+        ranking_style.is_null() &&
         !value["annotations"].is_array() { return None; }
-    Some(object!{
+    let mut pack = object!{
         id: id, name: text(value,"name")?, version: text(value,"version")?,
         commentHosts: comment_hosts,
         capabilities: capabilities, script: script, active: false, bookshelf: shelf,
-        ranking: value["ranking"].clone(), annotations: value["annotations"].clone(),
-        host: host, storage: value["storage"].as_bool().unwrap_or(false), data: ""
-    })
+        ranking: value["ranking"].clone(), rankingStyle: ranking_style,
+        annotations: value["annotations"].clone(),
+        host: host, storage: value["storage"].as_bool().unwrap_or(false), data: "", accountCookie: ""
+    };
+    if !value["account"].is_null() { pack["account"] = account(&value["account"], host)?; }
+    Some(pack)
 }
 
 fn page(value: &JsonValue) -> Option<JsonValue> {
@@ -135,9 +202,19 @@ fn color(value: &JsonValue) -> &str {
         && s[1..].bytes().all(|c| c.is_ascii_hexdigit())).unwrap_or("")
 }
 
+fn ranking_color(value: &JsonValue) -> &str {
+    value.as_str().filter(|s| {
+        (matches!(s.len(),7|9) && s.starts_with('#') && s[1..].bytes().all(|c| c.is_ascii_hexdigit())) ||
+        matches!(*s, "@theme.background" | "@theme.surface" | "@theme.textPrimary" |
+            "@theme.textSecondary" | "@theme.textTertiary" | "@theme.brand" |
+            "@theme.brandSoft" | "@theme.divider" | "@theme.shadow")
+    }).unwrap_or("")
+}
+
 pub fn transform(input: &[u16], operation: u32) -> Option<Vec<u16>> {
     let value = json::parse(&String::from_utf16(input).ok()?).ok()?;
     let result = match operation {
+        7 if value["format"] == "qyplugin" => qingye::manifest(&value)?,
         7 => manifest(&value)?,
         8 => page(&value)?,
         9 => media::history(&value)?,
@@ -145,6 +222,10 @@ pub fn transform(input: &[u16], operation: u32) -> Option<Vec<u16>> {
         12 => media::playlist(&value)?,
         13 => discussion::append(&value)?,
         14 => discussion::account(&value)?,
+        15 => qingye::source_result(&value)?,
+        16 => qingye::registry(&value)?,
+        17 => qingye::compatible(&value)?,
+        18 => qingye::summary(&value)?,
         _ => return None,
     };
     Some(result.dump().encode_utf16().collect())

@@ -1,0 +1,5 @@
+{
+  "startWindowBackgroundColor": "$color:start_window_background",
+  "startWindowBackgroundImage": "$media:splash_window_pose",
+  "startWindowBackgroundImageFit": "Contain"
+}

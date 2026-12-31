@@ -1,5 +1,7 @@
 import { fileIo } from '@kit.CoreFileKit';
-import { taskpool } from '@kit.ArkTS';
+import { OpenPluginService } from '../OpenPluginService';
+import { CharsetCodec } from '../../utils/CharsetCodec';
+import { util, taskpool } from '@kit.ArkTS';
 import { LocalRuleSource } from '../../model/LocalRuleSource';
 import { LocalRuleSourceImportParser } from './LocalRuleSourceImportParser';
 import { LocalRuleSourceImportService } from './LocalRuleSourceImportService';
@@ -66,7 +68,18 @@ export class LocalRuleSourceFileImporter {
         await fileIo.close(file);
         file = undefined;
         stage = 'parse';
-        const parsed = await taskpool.execute(parseImportBuffer, buffer);
+        let input = buffer;
+        const plugins = OpenPluginService.instance;
+        if (plugins.providers('sourceManager').length && buffer.byteLength < 8 * 1024 * 1024) {
+          const original = CharsetCodec.decodeBuffer(buffer);
+          const prepared = await plugins.prepareSourceImport(original);
+          if (prepared !== original) {
+            const encoded = new util.TextEncoder().encodeInto(prepared);
+            input = new ArrayBuffer(encoded.byteLength);
+            new Uint8Array(input).set(encoded);
+          }
+        }
+        const parsed = await taskpool.execute(parseImportBuffer, input);
         if (!Array.isArray(parsed) || parsed.length <= 1) {
           result.skippedFiles++;
           result.invalidFiles++;

@@ -1,3 +1,4 @@
+import { QySourceBridge } from './QySourceBridge';
 import { AppLocale } from '../../utils/AppLocale';
 import { emitter } from '@kit.BasicServicesKit';
 import { LocalRuleSource } from '../../model/LocalRuleSource';
@@ -18,6 +19,23 @@ export class LocalRulePanelService {
   static async load(source: LocalRuleSource, login: boolean,
     _variables: Record<string, string> = {}, request?: LightSourceRequest): Promise<LocalRulePanel> {
     if (!source.canExecute()) throw new Error(AppLocale.text($r('app.string.localized_local_rule_dispatcher_004')));
+    if (source.engine === 'qyplugin') {
+      const panel = new LocalRulePanel();
+      if (!login && source.enabledExplore && source.exploreUrl) {
+        const entries: LocalRuleControl[] = JSON.parse(await QySourceBridge.run(source.bookSourceUrl,
+          'exploreMenus', '', 1, _variables, request));
+        for (const item of entries) {
+          const entry = new LocalRuleControl();
+          entry.id = item.id;
+          entry.title = item.title;
+          entry.url = item.url;
+          entry.type = item.type;
+          entry.group = item.group;
+          panel.entries.push(entry);
+        }
+      }
+      return panel;
+    }
     const panel = await LightSourceBridge.panel(source, login, request);
     if (login && panel.loginState === 'saved' &&
       panel.controls.some((item: LocalRuleControl): boolean => item.action === 'light-native-check')) {

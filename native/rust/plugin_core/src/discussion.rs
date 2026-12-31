@@ -93,12 +93,14 @@ pub fn groups(value: &JsonValue) -> Option<JsonValue> {
             let plugin = batch["id"].as_str()?;
             let mut item = message(plugin, node, body);
             if batch["capability"] == "hotComment" {
+                item["scope"] = "hot".into();
                 item["hot"] = true.into();
                 hot.push(item);
                 continue;
             }
             if batch["capability"] == "chapterComment" ||
                 (batch["capability"] == "combined" && node["scope"] == "chapter") {
+                item["scope"] = "chapter".into();
                 cursor(&mut chapter_pages, plugin, &node["next"]);
                 cursor(&mut chapter_pages, plugin, &node["remaining"]);
                 chapter.push(item).ok()?;
@@ -110,6 +112,7 @@ pub fn groups(value: &JsonValue) -> Option<JsonValue> {
                 position.filter(|p| p.0 == key).or_else(|| paragraphs.iter().find(|p| p.0 == key))
             } else { position };
             if let Some((_,end)) = found {
+                item["scope"] = "paragraph".into();
                 cursor(pages.entry(*end).or_insert_with(JsonValue::new_array), plugin, &node["next"]);
                 grouped.entry(*end).or_insert_with(JsonValue::new_array).push(item).ok()?;
             }

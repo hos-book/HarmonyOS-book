@@ -1,3 +1,4 @@
+import { QyPanelRoute } from './QyPanelPage';
 import { common, sendableContextManager } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { fileIo, fileUri } from '@kit.CoreFileKit';
@@ -37,6 +38,7 @@ export struct PluginManagementPage {
   @Local networkAddress: string = '';
   @Local downloadReceived: number = 0;
   @Local downloadTotal: number = 0;
+  @Local downloadTarget: string = '';
   @Local showBundle: boolean = false;
   @Local items: PluginImportItem[] = [];
   @Local selected: PluginImportItem[] = [];
@@ -45,6 +47,7 @@ export struct PluginManagementPage {
   private networkDownload: PluginNetworkDownload = new PluginNetworkDownload();
   private networkPath: string = '';
   private networkDialogId: number = -1;
+  private downloadDialogId: number = -1;
 
   @Local openIds: string[] = [];
   @Local openById: Map<string, OpenPack> = new Map<string, OpenPack>();
@@ -70,6 +73,7 @@ export struct PluginManagementPage {
   private onPageHidden(): void {
     this.pageVisible = false;
     this.closeNetworkImport();
+    this.closeDownloadProgress();
     if (this.operation === 'download') this.networkDownload.cancel();
     if (this.operation === 'idle' && this.networkPath) {
       this.discardBundle();
@@ -226,7 +230,9 @@ export struct PluginManagementPage {
       return;
     }
     this.operation = 'download';
+    this.downloadTarget = this.networkPluginLabel(address);
     this.closeNetworkImport();
+    await this.openDownloadProgress();
     this.downloadReceived = 0;
     this.downloadTotal = 0;
     try {
@@ -247,10 +253,41 @@ export struct PluginManagementPage {
           $r('app.string.comic_plugin_import_error'));
       }
     } finally {
+      this.closeDownloadProgress();
       if (!this.showBundle) await this.clearNetworkFile();
       this.refreshList();
       this.operation = 'idle';
     }
+  }
+
+  private async openDownloadProgress(): Promise<void> {
+    const prompt = this.getUIContext().getPromptAction();
+    try {
+      const options: promptAction.CustomDialogOptions = {
+        builder: (): void => { this.downloadProgress(); },
+        alignment: DialogAlignment.Center,
+        width: Math.min(320, WindowUtils.getWindowWidthVp() - 48),
+        cornerRadius: AppRadius.Xl,
+        autoCancel: false,
+        onDidDisappear: (): void => { this.downloadDialogId = -1; }
+      };
+      if (PlatformCompat.immersiveMaterial) options.systemMaterial = AppMaterial.DialogUltraThick;
+      else options.backgroundBlurStyle = BlurStyle.COMPONENT_ULTRA_THICK;
+      this.downloadDialogId = await prompt.openCustomDialog(options);
+    } catch (_error) { this.downloadDialogId = -1; }
+  }
+
+  private closeDownloadProgress(): void {
+    if (this.downloadDialogId < 0) return;
+    try { this.getUIContext().getPromptAction().closeCustomDialog(this.downloadDialogId); } catch (_error) { }
+    this.downloadDialogId = -1;
+  }
+
+  private networkPluginLabel(address: string): string {
+    const path = address.split(/[?#]/)[0];
+    const raw = path.substring(path.lastIndexOf('/') + 1);
+    if (raw.length === 0 || /^f[0-9a-z]+$/i.test(raw)) return '轻页插件包';
+    try { return decodeURIComponent(raw); } catch (_error) { return raw; }
   }
 
   @Monitor('externalImports.revision', 'operation', 'loading', 'showBundle', 'showNetworkImport')
@@ -262,7 +299,7 @@ export struct PluginManagementPage {
       while (this.pageVisible && this.externalImports.hasPending() && !this.showBundle) {
         const request = this.externalImports.takeRequest();
         if (request) {
-          if (request.uri.startsWith('https://')) await this.importNetwork(request.uri);
+          if (/^https?:\/\//i.test(request.uri)) await this.importNetwork(request.uri);
           else await this.importExternalFile(request.uri, request.fileType);
         }
       }
@@ -405,9 +442,16 @@ export struct PluginManagementPage {
       .onClick((): void => this.selectPlugin(id))
   }
 
+  private openPlugin(id: string): void {
+    const pack = this.openById.get(id);
+    const panel = pack?.qy?.panels[0];
+    if (pack?.active && panel) this.navStack.pushPathByName('qyPanel', new QyPanelRoute(id, panel));
+    else this.navStack.pushPathByName('openPluginDetail', id);
+  }
+
   private explain(pack: OpenPack): void {
     const lines = [AppLocale.text($r('app.string.jtp_version'), pack.version)];
-    const hosts = pack.host ? [pack.host] : [];
+    const hosts = pack.host ? [pack.host] : (pack.qy?.domains ?? []).slice();
     hosts.push(...(pack.commentHosts ?? []));
     if (hosts.length) lines.push(AppLocale.text($r('app.string.jtp_host'), hosts.join(', ')));
     if (pack.storage) lines.push(AppLocale.text($r('app.string.jtp_storage')));
@@ -465,9 +509,12 @@ export struct PluginManagementPage {
     Column({ space: AppSpace.Md }) {
       Text($r('app.string.plugin_downloading')).fontSize(AppFont.Title).fontWeight(FontWeight.Medium)
         .fontColor(AppTheme.TextPrimary)
+      Text($r('app.string.plugin_downloading_target', this.downloadTarget))
+        .fontSize(AppFont.Body).fontColor(AppTheme.TextSecondary).maxLines(2)
+        .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
       if (this.downloadTotal > 0) {
         Progress({ value: this.downloadReceived, total: this.downloadTotal, type: ProgressType.Linear })
-          .width('100%').constraintSize({ maxWidth: 400 }).color(AppColor.Brand)
+          .width('100%').constraintSize({ maxWidth: 260 }).color(AppColor.Brand)
         Text($r('app.string.plugin_download_progress', this.sizeLabel(this.downloadReceived),
           this.sizeLabel(this.downloadTotal))).fontColor(AppTheme.TextSecondary)
       } else {
@@ -477,7 +524,7 @@ export struct PluginManagementPage {
       }
       Button($r('app.string.common_cancel')).fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
         .onClick((): void => { this.networkDownload.cancel(); })
-    }.width('100%').height('100%').justifyContent(FlexAlign.Center).padding(AppSpace.Md)
+    }.width('100%').padding({ top: AppSpace.Lg, bottom: AppSpace.Md, left: AppSpace.Lg, right: AppSpace.Lg })
       .backgroundColor(SecondaryPageTheme.background(AppTheme.SettingsBackground)).hitTestBehavior(HitTestMode.Default)
   }
 
@@ -539,7 +586,7 @@ export struct PluginManagementPage {
                         Text(this.openById.get(id)?.name ?? '').fontSize(AppFont.BodyL).fontWeight(FontWeight.Medium)
                           .fontColor(AppTheme.TextPrimary).layoutWeight(1).maxLines(2)
                           .textOverflow({ overflow: TextOverflow.Ellipsis }).constraintSize({ minHeight: 48 })
-                          .onClick((): void => { this.navStack.pushPathByName('openPluginDetail', id); })
+                          .onClick((): void => { this.openPlugin(id); })
                         Button({ type: ButtonType.Circle }) {
                           SymbolGlyph($r('sys.symbol.exclamationmark_circle')).fontSize(18).fontColor([AppTheme.TextSecondary])
                         }.width(36).height(36).backgroundColor(Color.Transparent)
@@ -634,9 +681,6 @@ export struct PluginManagementPage {
             })
         }.width('100%').enabled(this.operation === 'idle').constraintSize({ minHeight: this.profileRoot ? 56 : 0 }).padding({ left: this.profileRoot ? 20 : AppSpace.Sm, right: this.profileRoot ? 60 : AppSpace.Md,
           top: (this.profileRoot ? 0 : WindowUtils.getStatusBarHeightVp()) + AppSpace.Sm, bottom: AppSpace.Sm })
-      }
-      if (this.operation === 'download') {
-        this.downloadProgress()
       }
       if (this.current > 0) {
         Column({ space: AppSpace.Md }) {

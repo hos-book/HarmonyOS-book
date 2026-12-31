@@ -4,12 +4,14 @@ import { ReaderAirGestureService } from '../service/text/ReaderAirGestureService
 import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator';
 import { ReaderRegionStyle } from '../model/ReaderRegionStyle';
 import { ReaderChapterJumpHint } from '../components/ReaderChapterJumpHint';
-import { ReaderCommentChapter, ReaderParagraphComment, ReaderCommentMessages } from '../model/ReaderComment';
+import { ReaderCommentChapter, ReaderParagraphComment, ReaderCommentMessages, ReaderCommentMessage } from '../model/ReaderComment';
 import { ReaderCommentLayout } from '../service/text/ReaderCommentLayout';
 import { DiagnosticLogService } from '../service/DiagnosticLogService';
 import { ReaderCommentContent } from '../service/text/ReaderCommentContent';
 import { ReaderCommentSheet } from '../components/ReaderCommentSheet';
-import { OpenPluginService } from '../service/OpenPluginService';
+import { OpenPack, OpenPluginService } from '../service/OpenPluginService';
+import { QyPanel } from '../service/QyPluginService';
+import { QyPanelRoute } from './QyPanelPage';
 import { ReaderAiSheet } from '../components/ReaderAiSheet';
 import { ReaderAiAction, ReaderAiRequest } from '../model/ReaderAi';
 import { SliderGestureModifier } from '../utils/SliderGestureModifier';
@@ -123,6 +125,56 @@ import { ReaderSearchMatch } from '../service/text/ReaderFullTextSearch';
 import { WindowUtils } from '../utils/WindowUtils';
 import { JianjianChatRoute } from '../model/JianjianAi';
 
+class QyReaderBookPayload {
+  id: string = '';
+  name: string = '';
+  title: string = '';
+  author: string = '';
+  bookUrl: string = '';
+  bookType: string = 'text';
+  mediaType: string = 'text';
+  format: string = 'text';
+  origin: string = '';
+  chapterIndex: number = 0;
+  chapterTitle: string = '';
+}
+
+class QyReaderTocEntry {
+  index: number;
+  chapterIndex: number;
+  title: string;
+  url: string;
+  constructor(index: number, title: string, url: string) {
+    this.index = this.chapterIndex = index;
+    this.title = title;
+    this.url = url;
+  }
+}
+
+class QyReaderContextPayload {
+  book: QyReaderBookPayload = new QyReaderBookPayload();
+  toc: QyReaderTocEntry[] = [];
+}
+
+class QyReaderInput {
+  event: string = '';
+  target: string = '';
+  bookUrl: string = '';
+  bookName: string = '';
+  bookType: string = 'text';
+  author: string = '';
+  chapterIndex: number = 0;
+  chapterTitle: string = '';
+  chapterUrl: string = '';
+  content: string = '';
+  text: string = '';
+}
+
+class QyProcessedText {
+  text?: string;
+  content?: string;
+}
+
 const READER_LOG_DOMAIN: number = 0x0000;
 const READER_LOG_TAG: string = 'ReaderPage';
 const READER_FLOATING_BOTTOM: number = 4;
@@ -180,6 +232,9 @@ export struct ReaderPage {
   @Local showSourceSwitch: boolean = false;
   @Local showReaderMenu: boolean = false;
   @Local commentPlugins: OpenPluginService = OpenPluginService.instance;
+  private readerEvents: Promise<void> = Promise.resolve();
+  private qyEventBook: string = '';
+  private qyEventChapter: number = -1;
   private discussions: Map<number, ReaderParagraphComment> = new Map();
   @Local chapterDiscussion: boolean = false;
   @Local showCommentSheet: boolean = false;
@@ -860,6 +915,7 @@ export struct ReaderPage {
         pages[nextPageIndex].startOffset;
       this.updateOnlineTextPosition(false, offset);
       this.updateSpeechPageEnds();
+      this.publishReaderChapter(currentBook, resourceIndex);
       if (this.pageTurnMode === PageTurnMode.Vertical) this.continuousRevision++;
       this.prefetchAdjacentOnlineTextChapters(resourceIndex);
       loaded = true;
@@ -1000,6 +1056,142 @@ export struct ReaderPage {
     return options;
   }
 
+  private commentPluginAvailable(): boolean {
+    return this.commentPlugins.providers('paragraphComment').length > 0 ||
+      this.commentPlugins.providers('chapterComment').length > 0 ||
+      this.commentPlugins.providers('hotComment').length > 0;
+  }
+
+  private qyReaderType(book: Book): string {
+    return this.resolveEpubFilePath(book) ? 'epub' : this.bookContentType(book);
+  }
+
+  private qyReaderInput(book: Book, index: number): QyReaderInput {
+    const chapter = book.chapters[index];
+    const input = new QyReaderInput();
+    input.bookUrl = book.bookUrl || book.id;
+    input.bookName = book.title;
+    input.bookType = this.qyReaderType(book);
+    input.author = book.author;
+    input.chapterIndex = index;
+    input.chapterTitle = chapter.title;
+    input.chapterUrl = chapter.originSourceValue ?? chapter.source.value;
+    return input;
+  }
+
+  private qyReaderContext(book: Book, input: QyReaderInput): string {
+    const context = new QyReaderContextPayload();
+    context.book.id = book.id;
+    context.book.name = context.book.title = input.bookName;
+    context.book.author = input.author;
+    context.book.bookUrl = input.bookUrl;
+    context.book.bookType = input.bookType;
+    context.book.mediaType = this.bookContentType(book);
+    context.book.format = input.bookType;
+    context.book.origin = book.sourceUrl;
+    context.book.chapterIndex = input.chapterIndex;
+    context.book.chapterTitle = input.chapterTitle;
+    for (let index = 0; index < book.chapters.length; index++) {
+      const chapter = book.chapters[index];
+      context.toc.push(new QyReaderTocEntry(index, chapter.title, chapter.originSourceValue ?? chapter.source.value));
+    }
+    return JSON.stringify(context);
+  }
+
+  private openQyReaderPanel(id: string, panel: QyPanel, chapter: number, target: string = ''): void {
+    const book = this.book;
+    if (!book || !book.chapters[chapter]) return;
+    const input = this.qyReaderInput(book, chapter);
+    input.target = target;
+    this.stopAutoPage();
+    this.showReaderMenu = false;
+    this.readerBarVisible = false;
+    const refresh = (): void => {
+      if (this.leaving || this.book !== book || chapter !== this.currentResourceIndex) return;
+      const offset = this.currentRawCharOffset();
+      this.textRulesGeneration++;
+      this.chapterPages.delete(chapter);
+      this.textDocuments.delete(chapter);
+      this.loadOnlineTextChapter(chapter, offset, 0, false, false);
+    };
+    const payload = JSON.stringify(input);
+    const context = this.qyReaderContext(book, input);
+    if (!panel.path) {
+      this.commentPlugins.readerAction(id, panel.handler, payload, context, refresh).catch((): void => {
+        if (!this.leaving) this.showToast($r('app.string.comic_plugin_operation_error'));
+      });
+      return;
+    }
+    this.navStack.pushPathByName('qyPanel', new QyPanelRoute(id, panel, payload, context, refresh));
+  }
+
+  private openQyInteraction(chapter: number, url: string): boolean {
+    const prefix = 'plugin-interaction://';
+    if (!url.startsWith(prefix)) return false;
+    const path = url.substring(prefix.length);
+    const split = path.indexOf('/');
+    const id = path.substring(0, split);
+    const panel = this.commentPlugins.providers('interaction').find(pack => pack.id === id)?.qy?.interaction;
+    if (!panel) return false;
+    this.openQyReaderPanel(id, panel, chapter, path.substring(split + 1));
+    return true;
+  }
+
+  private publishReaderChapter(book: Book, index: number): void {
+    if (!book.chapters[index]) return;
+    const bookUrl = JSON.stringify([book.sourceUrl, book.bookUrl || book.id]);
+    if (this.qyEventBook === bookUrl && this.qyEventChapter === index) return;
+    const first = this.qyEventBook !== bookUrl;
+    this.qyEventBook = bookUrl;
+    this.qyEventChapter = index;
+    if (!this.commentPlugins.providers('readerEvents').length && !this.commentPlugins.providers('chapterComment').length) return;
+    const input = this.qyReaderInput(book, index);
+    const context = this.commentPlugins.providers('readerEvents').length ? this.qyReaderContext(book, input) : '{}';
+    this.readerEvents = this.readerEvents.then(async (): Promise<void> => {
+      for (const event of first ? ['bookOpen', 'chapterChange'] : ['chapterChange']) {
+        if (this.leaving || this.book !== book) return;
+        input.event = event;
+        await this.commentPlugins.publishReaderEvent(event, JSON.stringify(input), context);
+      }
+    }).catch((): void => {});
+  }
+
+  private openCommentPlugin(): void {
+    const chapter = this.onlineTextChapterIndex();
+    const discussion = this.discussions.get(chapter);
+    if (discussion) {
+      const merged = new ReaderCommentMessages();
+      const seen: Set<string> = new Set<string>();
+      const append = (items: ReaderCommentMessage[]): void => {
+        for (const item of items) {
+          if (seen.has(item.id)) continue;
+          seen.add(item.id);
+          merged.items.push(item);
+        }
+      };
+      if (discussion.messages) append(discussion.messages.items);
+      for (const item of this.displayComments.get(chapter) ?? []) {
+        if (item.messages) append(item.messages.items);
+      }
+      if (merged.items.length === 0 && this.openQyInteraction(chapter, discussion.url)) return;
+      const selected = new ReaderParagraphComment();
+      selected.cardOnly = true;
+      selected.chapterCount = discussion.chapterCount ?? '';
+      selected.messages = merged;
+      this.openParagraphComment(chapter, selected);
+      return;
+    }
+    const paragraph = (this.displayComments.get(chapter) ?? []).find(
+      (item: ReaderParagraphComment): boolean => (item.messages?.items.length ?? 0) > 0 ||
+        item.url.startsWith('plugin-interaction://'));
+    if (paragraph) {
+      this.openParagraphComment(chapter, paragraph);
+      return;
+    }
+    this.showReaderMenu = false;
+    this.showToast($r('app.string.reader_comment_empty'));
+  }
+
   @Builder
   private buildReaderMenu(): void {
     Menu() {
@@ -1019,6 +1211,25 @@ export struct ReaderPage {
       MenuItem({ content: $r('app.string.reader_excerpts'),
         symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text')) })
         .onClick((): void => this.openExcerpts()).id('reader-excerpts')
+      if (this.book?.contentType === 'text' && this.commentPluginAvailable()) {
+        MenuItem({ content: $r('app.string.reader_comment_menu'),
+          symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text')) })
+          .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
+          .onClick((): void => this.openCommentPlugin()).id('reader-comments')
+      }
+      if (this.book?.contentType === 'text') {
+        ForEach(this.commentPlugins.providers('readerActions'),
+          (pack: OpenPack) => {
+            ForEach(pack.qy?.readerActions ?? [], (panel: QyPanel) => {
+              if (!panel.bookTypes?.length || panel.bookTypes.includes(this.qyReaderType(this.book!))) {
+                MenuItem({ content: panel.title,
+                  symbolStartIcon: new SymbolGlyphModifier($r('sys.symbol.doc_text')) })
+                  .enabled(!this.loading && !this.onlineTextLoading && !this.readerError)
+                  .onClick((): void => this.openQyReaderPanel(pack.id, panel, this.onlineTextChapterIndex()))
+              }
+            }, (panel: QyPanel): string => panel.action)
+          }, (pack: OpenPack): string => pack.id)
+      }
       if (this.isOnlineTextBook()) {
         if (this.rolesPlugin.active) {
           MenuItem({ content: $r('app.string.role_cast_title'),
@@ -1262,8 +1473,30 @@ export struct ReaderPage {
 
   private async getOnlineTextChapterContent(book: Book, resourceIndex: number, forceReload: boolean = false): Promise<string> {
     const generation = this.textRulesGeneration;
-    const raw = await this.getRawOnlineTextChapterContent(book, resourceIndex, forceReload);
+    let raw = await this.getRawOnlineTextChapterContent(book, resourceIndex, forceReload);
+    let sourceComments = this.chapterComments.get(resourceIndex) ?? [];
     if (this.context) await this.commentPlugins.initialize(this.context);
+    const processors = this.commentPlugins.providers('contentProcessor');
+    if (processors.length && !this.epubOriginalEnabled) {
+      const input = this.qyReaderInput(book, resourceIndex);
+      const readerContext = this.qyReaderContext(book, input);
+      let rich = raw;
+      for (const pack of processors) {
+        try {
+          input.text = input.content = rich;
+          const result = await this.commentPlugins.contentProcess(pack, JSON.stringify(input), readerContext);
+          const value: string | QyProcessedText | null = JSON.parse(result);
+          const next = typeof value === 'string' ? value : value?.text ?? value?.content;
+          if (typeof next === 'string' && next.trim() && next.length <= READER_MAX_ONLINE_CHAPTER_CHARS) rich = next;
+        } catch (_error) { }
+      }
+      if (rich !== raw) {
+        const parsed = ReaderCommentContent.parse(ReaderCommentContent.stripActionMarkers(rich), rich);
+        raw = parsed.content;
+        sourceComments = sourceComments.concat(parsed.comments.filter((comment: ReaderParagraphComment): boolean =>
+          this.showParagraphComments || comment.chapterCount !== undefined));
+      }
+    }
     if (this.context && book.id.startsWith('import_') && !this.epubStyles.has(resourceIndex)) {
       const styles = await EpubStyleStore.read(this.context.filesDir, book.id, book.chapters[resourceIndex].source.value);
       this.epubStyles.set(resourceIndex, styles);
@@ -1272,7 +1505,7 @@ export struct ReaderPage {
       await ReaderToolsService.render(this.context, book.id, raw) : ReaderTextDocument.original(raw);
     await LocalTextImageSizing.prepare(document.content);
     const discussion = await this.commentPlugins.discussion(book, resourceIndex, raw, this.showParagraphComments,
-      this.chapterComments.get(resourceIndex) ?? []);
+      sourceComments);
     if (generation !== this.textRulesGeneration) return this.getOnlineTextChapterContent(book, resourceIndex);
     this.chapterPages.delete(resourceIndex);
     this.textDocuments.set(resourceIndex, document);
@@ -1490,7 +1723,10 @@ export struct ReaderPage {
     this.onlineTextPageIndex = OnlineTextPaginator.pageIndexForOffset(this.onlineTextPages, offset);
     this.currentPosition = TextReadingPosition.atChar(this.book.id, chapterIndex, '', offset,
       this.onlineTextPageIndex, this.currentChapterTitle);
-    if (chapterChanged) this.prefetchAdjacentOnlineTextChapters(chapterIndex);
+    if (chapterChanged) {
+      this.publishReaderChapter(this.book, chapterIndex);
+      this.prefetchAdjacentOnlineTextChapters(chapterIndex);
+    }
     if (persist) {
       this.saveProgress();
       if (this.speechScrollPending) {
@@ -2514,7 +2750,10 @@ export struct ReaderPage {
       this.scheduleProgressSave();
       this.autoPage.restart();
       this.followReadingWithSpeech();
-      if (chapterChanged) this.prefetchAdjacentOnlineTextChapters(preview.chapterIndex);
+      if (chapterChanged && this.book) {
+        this.publishReaderChapter(this.book, preview.chapterIndex);
+        this.prefetchAdjacentOnlineTextChapters(preview.chapterIndex);
+      }
     }
   }
 
@@ -3655,6 +3894,7 @@ export struct ReaderPage {
   private openParagraphComment(chapter: number, comment: ReaderParagraphComment): void {
     if (this.leaving || !this.book || this.onlineTextTurnPreview !== null || this.showCommentSheet) return;
     const selected = comment.cardOnly ? this.discussions.get(chapter) ?? comment : comment;
+    if (this.openQyInteraction(chapter, selected.url)) return;
     this.stopAutoPage();
     this.chapterDiscussion = selected.chapterCount !== undefined || selected.cardOnly === true;
     this.originalComments = selected.url ? null : selected.messages ?? null;
@@ -4512,8 +4752,8 @@ export struct ReaderPage {
         this.epubOriginalPreviewChapter = this.readerTurnActive ? chapter : -1;
         this.epubOriginalPage = Math.max(0, page); this.epubOriginalPageCount = Math.max(1, count);
       },
-      onPosition: (chapter: number, offset: number, page: number, count: number): void =>
-        this.updateOriginalPosition(chapter, offset, page, count),
+      onPosition: (chapter: number, position: number, page: number, count: number): void =>
+        this.updateOriginalPosition(chapter, position, page, count),
       onChapterEdge: (forward: boolean): void => { this.originalChapterEdge(forward); },
       adjacent: (forward: boolean, chapter: number, notify: boolean): Promise<EpubOriginalRequest | null> =>
         this.originalAdjacentRequest(forward, chapter, notify),

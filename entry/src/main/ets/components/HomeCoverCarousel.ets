@@ -2,7 +2,7 @@ import { SearchResult } from '../model/BookSource';
 import { HomeBookMapper } from '../utils/HomeBookMapper';
 import { SearchCache } from '../utils/SearchCache';
 import { PHYSICAL_BOOK_COVER_RATIO } from './PhysicalBookCover';
-import { BookPosterCarousel, BookPosterItem, BOOK_POSTER_HEIGHT, HOME_STARTUP_COVER_ID } from './BookPosterCarousel';
+import { BookPosterCarousel, BookPosterItem, BOOK_POSTER_HEIGHT } from './BookPosterCarousel';
 
 /** 与全网榜单共用轮播尺寸，导航与骨架保持完整高度。 */
 export function homeCoverCarouselHeight(): number { return BOOK_POSTER_HEIGHT; }
@@ -28,7 +28,6 @@ export struct HomeCoverCarousel {
       autoPlay: this.active && this.inViewport,
       openCover: true,
       physicalCover: true,
-      startupCoverId: HOME_STARTUP_COVER_ID,
       onCoverChange: (cover: string): void => this.onCoverChange(cover),
       onChoose: (id: string, nodeId: string, radius: number): void => {
         const book = this.books.find((entry: SearchResult): boolean =>

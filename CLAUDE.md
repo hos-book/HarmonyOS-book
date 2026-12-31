@@ -2,7 +2,7 @@
 
 ## 简听原生插件（2026-12-24）
 
-[JTP 1 开发手册](docs/plugins/README.md)使用 format 3 单文件清单。Rust plugin_core 解析 bookshelf 视图区块和样式、ranking 页面、annotations 章节匹配与段评定位，合并章评并按点赞数排列 hotComment。ArkUI 复用首页、书架和阅读器原生交互。脚本插件继续使用受限 QuickJS。书源解析继续由公共书源包负责。
+[JTP 1 开发手册](docs/plugins/README.md)支持 format 3 单文件清单或清单与 main.js 组成的压缩包。轻页插件上游为 `https://github.com/wip3l/qingye-plugin-reader`，上游仓库保持原样，简听只在宿主侧做协议、权限、运行时和 ArkUI 适配，不向上游回写 HarmonyOS 专用改动。Rust plugin_core 解析 bookshelf 视图区块和样式、ranking 页面、annotations 章节匹配与段评定位，合并章评并按点赞数排列 hotComment。ArkUI 复用首页、书架和阅读器原生交互。脚本插件继续使用受限 QuickJS。公共书源包继续解析导入规则；已启用的轻页插件书源通过 QySourceBridge 转换为统一模型。安装、双槽更新和能力边界见[轻页插件适配](docs/plugins/QINGYE_UPSTREAM.md)。
 
 ## 主题试用（2026-12-24）
 
@@ -296,7 +296,7 @@ AI 封面超分、漫画超分与漫画 AI 翻译为有效会员权益；漫画 
 
 月度会员选择年度套餐后可点击“升级年度会员”，勾选购买说明后进入华为收银台。仅允许已核验的月度订阅和年度商品属于同一订阅组时发起升级，先完成原订单发货确认。立即生效按年度签名订单发放权益；下期生效按 `renewalInfo.nextRenewPeriodProductId` 显示预约提示，仍保留月度有效期和身份，不提前发放年度权益、不累加有效期。已预约年度时入口改为管理订阅，防止重复购买。扣费、生效时间和剩余权益处理以华为为准；年度转月度仍走管理订阅。
 
-`node scripts/test-membership.cjs` 验证订单验签、恢复购买、到期/退款、账号变化、购买并发和月转年立即/下期生效、取消与异常分支；也保留总开关关闭时离线放行、不调用 IAP、不显示会员身份、不重置设置的兼容测试。
+会员优惠云函数的历史回归脚本已移除。当前仅保留 `cloud/membership-offer/package.json` 中声明的 `npm run typecheck` 和 `npm run build`，订单验签、恢复购买等历史回归记录只作为文档背景，不应执行不存在的 `scripts/test-membership.cjs`。
 
 ## 应用市场更新
 
@@ -400,7 +400,7 @@ AI 封面超分、漫画超分与漫画 AI 翻译为有效会员权益；漫画 
 - 播放页封面左上角显示来源；上排提供后退15秒、上一章、播放/暂停、下一章、快进15秒，下排为倍速、闹钟（右上角定时角标）、跳过头尾、章节。横屏采用左侧正方形封面、右侧章节信息与全部播放控件的布局，右栏高度不足时独立滚动，旋转不改变播放状态。进入页面使用顺序播放并移除模式切换，末章自然结束或跳过片尾后停止。支持 0.5x–5.0x 倍速（API 20–25 最高 4.0x）（减/加每次 0.05x）、片头片尾跳过（减/加每次 1 秒）、睡眠定时和 HTTP(S) URL 投播，倍速及跳过面板为 55% 高。定时支持按时长（15/30/45/60 分钟、自定义 1–1440 分钟）或按章节（本章、3/5/7 章、自定义最多 999 章且不超过目录剩余数），预设点选、自定义键盘完成后立即生效。章数包含当前章，按目录顺序播放，停止先于续播/循环，片尾跳过计为章末；手动暂停保留、手动切章切书取消章节停止。智能停止仅在到时仍在播放且本章剩余时长大于 0、不超过 10 分钟时等待章节结束，可取消等待，切换开关不重置倒计时。
 - 在线音频 `MediaSource` 使用默认流式播放，不启用 `enableOfflineCache`：实机系统缓存路径会将初始 8 KiB 读取扩为 4 MiB 分块，整块下载后才交付数据，拖慢首播；默认网络读取也保留尾部索引的 Range 寻址并避免 HLS 滚动清单进入固定资源缓存。章节预缓存和用户主动下载继续独立运行，下载文件可经系统文件选择器导出副本。电台回归需持续播放超过两个清单窗口，并检查分片、音频输出位置持续推进，不能仅以起播成功判定通过。
 - 迷你播放器封面和完整播放页封面保持静止，迷你播放器外圈展示当前集进度。
-- 播放栏上拉起始即交给自绘面板，复用 MiniPlayer 的书名、章节、进度环和播控，初始尺寸与系统栏对齐。HDS 迷你栏持续挂载，背景配置固定关闭；原生栏与移动面板共用 PlayerBarSurface 的独立 HdsTabs 材质宿主，采用迷你栏实测 vp 宽高，移动时按转场比例缩放。单行与双层播放栏在首页提前布局只读播放页，点击或上拉确认后把同一 BuilderNode 从预览宿主交给 Navigation，沿用已测量的封面终点和预处理的模糊背景。首次封面和背景就绪后，空闲时在 Navigation 背后预绘一次材质、封面和正文交接帧。原生栏继续管理自动隐藏、滚动显隐、折叠、封面展开和播控。播放页保持视口布局，外层圆角裁剪形成展开区域，材质档位与主题光色复用应用底部导航的 HdsCompat.adaptiveMaterial 和 AppColor.Brand。自绘面板承担完整展开／收拢过程，原生栏内容与材质统一显隐；迷你栏播放页以 NavDestinationMode.DIALOG 覆盖真实首页，播放页全屏帧提交后交接导航，下拉直接露出首页，返回时立即测量原生栏位置。展开由 Rust 提供欠阻尼弹簧关键位置与速度，ArkUI 系统关键帧动画负责 500ms 插值，收拢由 Rust 按显示帧时间计算 450ms 轨迹，迷你栏的轻微舒展与位移同步完成，收拢由正式播放页透传触摸并持续绘制到迷你栏末帧，再次点击或反向拖动从当前帧接续。手势直接绑定 MiniPlayer，单双行布局与当前播放状态共用现有数据。
+- 播放栏上拉起始即交给自绘面板，复用 MiniPlayer 的书名、章节、进度环和播控，初始尺寸与系统栏对齐。HDS 迷你栏持续挂载，背景配置固定关闭；原生栏与移动面板共用 PlayerBarSurface 的独立 HdsTabs 材质宿主，采用迷你栏实测 vp 宽高，移动时按转场比例缩放。单行与双层播放栏在首页提前布局只读播放页，点击或上拉确认后把同一 BuilderNode 从预览宿主交给 Navigation，沿用已测量的封面终点和预处理的模糊背景。首次封面和背景就绪后，空闲时在 Navigation 背后预绘一次材质、封面和正文交接帧。原生栏继续管理自动隐藏、滚动显隐、折叠、封面展开和播控。播放页保持视口布局，外层圆角裁剪形成展开区域，材质档位与主题光色复用应用底部导航的 HdsCompat.adaptiveMaterial 和 AppColor.Brand。自绘面板承担完整展开／收拢过程，原生栏内容与材质统一显隐；播放页统一以 NavDestinationMode.DIALOG 覆盖实际来源页，下拉时来源页随播放正文淡出逐渐清晰。详情、阅听记录和书架封面按统一手势行程收拢。迷你栏入口在播放页全屏帧提交后交接导航，返回时立即测量原生栏位置。展开由 Rust 提供欠阻尼弹簧关键位置与速度，ArkUI 系统关键帧动画负责 500ms 插值，收拢由 Rust 按显示帧时间计算 450ms 轨迹，迷你栏的轻微舒展与位移同步完成，收拢由正式播放页透传触摸并持续绘制到迷你栏末帧，再次点击或反向拖动从当前帧接续。手势直接绑定 MiniPlayer，单双行布局与当前播放状态共用现有数据。
 
 书架在线更新沿用 FavoritePage → BookSourceService → 已导入源的详情与目录链路。ShelfUpdateService 使用本机 `listenbook_shelf_updates` Preferences 保存每日尝试日期与最近更新报告，不纳入备份；首次进入书架或书架回到前台时按本地自然日静默检查一次，书架取消下拉刷新，顶部“书架更新”按钮打开更新面板，通过“立即检查”手动重试；同进程所有入口互斥、最多三本并发。自动检查不弹窗，用户可从书架工具栏查看沉浸光感更新列表。
 
@@ -470,7 +470,7 @@ AI 封面超分、漫画超分与漫画 AI 翻译为有效会员权益；漫画 
 
 合成前清理星号、装饰分隔符和不可见控制字符，跳过没有字母或数字的纯符号片段；保留正常中外文、数字及标点。仅改变合成输入，不改正文或原文位置；纯符号章节遵守章末停止设置，否则继续后章。
 
-回归命令：`node scripts/test-text-to-speech.cjs`（`DEVECO_HOME` 指向已安装 IDE），运行真实服务并模拟语音、存储与焦点回调，覆盖分句偏移、跨章、暂停/恢复、旧回调、目录重排、异步取消、互斥、耳机断开、缓存和语速。
+文字朗读的历史回归脚本已移除。当前修改朗读逻辑时，使用 ArkTS 检查、增量构建和设备上的实际朗读流程验证；不要执行不存在的 `scripts/test-text-to-speech.cjs`。
 
 ## 仓库结构
 
@@ -506,12 +506,9 @@ scripts/                HAR 构建与图标工具
 1. 修改 `.ets` 前在线读取适用的 ArkTS 语法与 ArkUI 技能，遵循 [AGENTS.md](AGENTS.md) 的最低 API 20、目标 API 26 / ArkUI V2 约束。
 2. 对修改文件运行 `arkts_check` 或现有工具对应的 `check_ets_files`，再运行 `build_project` 增量构建；成功后用 `start_app` 真机或模拟器验证。发生 ArkTS 错误先在线读取对应的编译修复技能。
 3. 工具不可用时使用 `ohpm install`、`hvigorw assembleHap --mode module -p product=default`；`release` 产品用于发布配置。只在确认缓存问题时清理构建。
-4. App 单测位于 `entry/src/test/`，涵盖本地规则、原生适配、批量测试、搜索缓存与历史、在线分页、阅读主题、播放进度和下载策略；设备测试位于 `entry/src/ohosTest/ets/test/`。
-   - 播控事件回归：`DEVECO_HOME` 指向已安装 IDE 后运行 `node scripts/test-audio-commands.cjs`，以模拟平台事件执行真实 `AudioService`，覆盖耳机摘下、AVSession 重复指令、加载中暂停和迟到焦点恢复；实际佩戴检测仍需耳机真机验证。
-   - 书源回归设备类：`LocalRuleCompatibility,LocalRuleFeatures,LocalRuleRuntime,LocalRulePersistence,LocalRuleRequestLimiter`。HTTP/网页集成另启动 `node scripts/local-rule-http-fixture.cjs`，用 HDC 映射 `rport tcp:18997 tcp:18997`，运行 `LocalRuleBrowserIntegration` 并传入 `-s fixtureUrl http://127.0.0.1:18997`；结束后停止服务并移除该映射。
-   - `LocalRuleImportedSmoke` 仅在显式传入 `sourceUrl` 时访问实际来源，可用 `importUrl` 临时导入缺失定义，完成后清理临时来源。`SourcePlaybackSmoke` 的 `playbackImportUrl`、`playbackSourceUrl`、`playbackKeyword` 参数覆盖搜索到实际起播和暂停续播，设备测试静音播放。
-5. 会员优惠云函数在 `cloud/membership-offer` 执行 `npm run typecheck`、`npm test`；打包和部署步骤见该目录 README。
-6. Release 构建后必须运行 `DEVECO_HOME=<Release IDE> node scripts/test-release-obfuscation.cjs release release`，直接核对实际编译产物的动态加载路径、命名空间导出及原生命名导入；再运行 `python scripts/verify-release-package.py <APP/HAP> --version <版本名> --version-code <版本代码> --name-cache build/outputs/release/symbol/release/entry/entry-nameCache.json`。名称缓存必须来自同一次构建，不得省略；只运行 Debug 或未混淆的服务回归不能替代这些检查。新增动态入口、原生函数时按真实调用保留名称，不关闭整体混淆或扩大到全部文件名。
+4. 项目自有单元测试、设备测试、Node/Python 回归脚本和专用夹具已按当前约定移除。`entry/src/test/`、`entry/src/ohosTest/` 以及历史 `scripts/test-*.cjs` 入口不存在，不要恢复或执行这些旧入口。历史回归结果仅供追溯。
+5. 会员优惠云函数在 `cloud/membership-offer` 仅执行 `npm run typecheck` 或 `npm run build`；该目录当前没有 `npm test` 脚本，打包和部署步骤见该目录 README。
+6. Release 构建后运行仓库仍保留的 `python scripts/verify-release-package.py <APP/HAP> --version <版本名> --version-code <版本代码>`，并按当前 Release 构建产物检查 SDK 渠道、版本、资源和混淆契约。历史 `scripts/test-release-obfuscation.cjs` 已移除，不要执行。
 
 来源与阅读改动应验证“无导入源空态 → 导入 → 单源/批量测试 → 搜索 → 详情 → 阅读或播放”，以及禁用后的收藏解析、单源失败隔离。播放与下载改动应验证切章、续播、系统控制、下载和导出。UI 改动按 `docs/APP_UI.md` 回归。
 
@@ -587,7 +584,7 @@ MOBI 正文达到声明长度后，接受后续全零填充记录。混合 MOBI 
 
 本实现完成应用侧车载界面、场景感知和媒体控制，尚未验证真实 HiCar 投屏、车机入口、旋钮/方向盘操作及断连回迁，也未完成音频应用的车机准入。未使用导航专属 metadata 或未经确认的启动参数；不能把手机运行或 HAP 构建通过表述为 HiCar 上车认证通过。
 
-专项回归：`DEVECO_HOME=<Release IDE> node scripts/test-hicar.cjs`，转译真实服务，覆盖连接/显示屏路由、重复与部分失败订阅清理、音频筛选、下载目录恢复、续播取消、队列边界/乱序和 TTS 隔离；配合 `test-audio-commands.cjs`、`test-desktop-lyrics.cjs` 验证现有播放行为。设备交互清单见 `docs/APP_UI.md`。
+HiCar 的历史专项回归脚本已移除。当前修改车载逻辑时，按 `docs/APP_UI.md` 的交互清单进行设备验证，并使用仓库现有的构建与设备启动流程；不要执行不存在的 `scripts/test-hicar.cjs`、`test-audio-commands.cjs` 或 `test-desktop-lyrics.cjs`。
 
 实现依据：[Car Kit 开发准备](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/car-preparations)、[智慧出行状态 API](https://developer.huawei.com/consumer/cn/doc/harmonyos-references/car-smartmobilitycommon)；在线技能采用 [ArkTS 语法](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/04-tools/deveco/deveco-native-flow/references/lang-syntax/SKILL.md)、[ArkUI 指引](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/02-development/arkui/hmos-arkui-knowledge-retriever/SKILL.md)、[媒体会话](https://raw.gitcode.com/HarmonyOS_Skills/harmonyos-agent-skills/raw/main/04-tools/deveco/deveco-native-flow/references/kits_avsession/SKILL.md)，接口签名和版本以本机 API 26 Release SDK 复核，保持最低 API 20。
 
@@ -599,7 +596,7 @@ EPUB 预览及导入直接随机读取用户授权 URI，不再复制未被阅�
 
 EPUB 正文与背景图片在单次导入内按解析后的完整 ZIP 资源路径复用：同一图片只解压、检查尺寸并写入一次，每次引用仍保留在原章节位置；不同目录的同名图片保持独立。缓存只存成功落盘的路径，不保存图片内容、不跨书籍共享，也不缓存失败读取。图片容量按实际唯一落盘文件累计，单图限制与失败回滚继续生效；日志新增图片处理耗时、唯一图片数和复用次数。已导入书籍的文件与阅读位置不会自动迁移。
 
-验证入口为 `scripts/test-local-book-import.cjs`、`scripts/test-epub-parser.cjs` 和现有 `LocalBookImportBenchmark` 设备用例；前两项验证正文及原版资源、并发/内存边界、尾批、UTF-8 短写入、损坏章节与回滚。具体设备耗时和验证边界见 `docs/APP_UI.md` 的本地导入章节。
+本地导入历史验证脚本和 `LocalBookImportBenchmark` 设备用例已移除。当前修改导入逻辑时，按 `docs/APP_UI.md` 的本地导入章节进行设备流程验证；不要执行不存在的 `scripts/test-local-book-import.cjs` 或 `scripts/test-epub-parser.cjs`。
 
 朗读显示的字色、高亮和下划线共用可自定义的标记颜色，三个示例实时预览，阅读页浮层同步提供。高亮为所选颜色的 20% 不透明度，正文保留原色。对话高亮的符号范围由用户勾选或添加单字符开始/结束符号对，最多 16 对，默认保留原四种双引号；空选择不高亮。符号范围随阅读偏好持久化、备份和实时刷新，整章识别后映射到各分页。成对引号可跨多个自然段，闭引号后的叙述恢复原色；全章未闭合的范围不染色。音色试听复用既有系统合成、声桥插件、HTTP TTS 和有界音频输出，暂停原播放但不写书籍记录或进度，换音色、离页、退后台及正式播放接管时取消。
 

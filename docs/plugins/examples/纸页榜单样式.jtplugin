@@ -1,0 +1,27 @@
+{
+  "format": 3,
+  "id": "theme.ranking.paper",
+  "name": "纸页榜单样式",
+  "version": "1.0.0",
+  "capabilities": ["rankingStyle"],
+  "rankingStyle": {
+    "background": "@theme.background",
+    "sections": [
+      {"type": "platformTabs", "style": "pill"},
+      {"type": "boardTabs", "style": "compact"},
+      {"type": "boardHeader", "showUpdatedAt": true, "showCount": true},
+      {"type": "top", "layout": "podium", "count": 3},
+      {"type": "books", "layout": "grid", "columns": 2, "card": "poster"},
+      {"type": "footerActions", "actions": ["refresh", "sort", "backTop"]}
+    ],
+    "card": {
+      "cover": "coverUrl",
+      "title": "title",
+      "author": "author",
+      "rank": "rank",
+      "rating": "rating",
+      "radius": 16,
+      "surface": "@theme.surface"
+    }
+  }
+}

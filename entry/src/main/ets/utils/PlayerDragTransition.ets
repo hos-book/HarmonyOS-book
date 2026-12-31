@@ -460,6 +460,7 @@ export class PlayerDragTransition {
       this.dismissOrigin = this.returnGeometry ?? this.captureReturnTarget(uiContext);
       if (this.dismissOrigin === undefined) {
         const fallback = new PlayerDragOrigin();
+        fallback.sourceNodeId = '';
         fallback.top = WindowUtils.pxToVp(viewport.heightPx);
         fallback.width = WindowUtils.pxToVp(viewport.widthPx);
         fallback.viewportWidth = fallback.width;
@@ -504,7 +505,9 @@ export class PlayerDragTransition {
       this.progress = Math.min(1, Math.max(0, offsetY / this.distance));
       const origin = this.dismissOrigin;
       if (origin !== undefined) {
-        const fraction: number = 1 - Math.min(1, offset / Math.max(1, origin.top));
+        // 迷你栏顶缘跟手移动，书封按统一手势行程收拢，靠近顶部的封面也能渐显来源页。
+        const fraction: number = origin.sourceNodeId === 'mini-player-bar'
+          ? 1 - Math.min(1, offset / Math.max(1, origin.top)) : 1 - this.progress;
         this.applyGestureGeometry(origin, fraction, this.dismissCover, this.dismissViewport);
       }
       return;
@@ -526,7 +529,8 @@ export class PlayerDragTransition {
     this.state.frameHeight = origin.height + (origin.viewportHeight - origin.height) * fraction;
     this.state.radius = origin.radius * (1 - fraction);
     // 起始呈现完整紧凑栏，随展开比例交接正文；反向拖动沿同一路径收回。
-    const contentProgress: number = Math.min(1, Math.max(0, (fraction - 0.08) / 0.72));
+    const contentProgress: number = origin.sourceNodeId === 'mini-player-bar'
+      ? Math.min(1, Math.max(0, (fraction - 0.08) / 0.72)) : fraction;
     this.state.contentOpacity = contentProgress * contentProgress * (3 - 2 * contentProgress);
     if (origin.sourceNodeId === 'mini-player-bar') {
       // 形变只取决于当前位置，回拖沿原路径复位，落点的形变与斜率均为零。

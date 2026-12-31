@@ -7,7 +7,7 @@ export class PluginNetworkDownload {
 
   static fileName(address: string): string {
     const path = address.split(/[?#]/)[0].toLowerCase();
-    const suffix = ['.jtplugin', '.jtmodel', '.zip'].find((ext: string): boolean => path.endsWith(ext));
+    const suffix = ['.qyplugin', '.jtplugin', '.jtmodel', '.zip'].find((ext: string): boolean => path.endsWith(ext));
     return `plugin_network_${Date.now()}${suffix ?? '.download'}`;
   }
 
@@ -24,6 +24,10 @@ export class PluginNetworkDownload {
       mode: request.agent.Mode.FOREGROUND,
       url: address,
       saveas: `internal://cache/${name}`,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (HarmonyOS; ArkWeb) AppleWebKit/537.36 Chrome/114 Safari/537.36',
+        'Accept': '*/*'
+      },
       metered: true
     });
     try {

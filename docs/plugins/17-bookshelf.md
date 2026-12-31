@@ -2,6 +2,10 @@
 
 下载或复制[木纹书架](examples/木纹书架.jtplugin)，修改 id、name 和 bookshelf，保存为 UTF-8 单文件。通过「插件中心」导入并开启，再到「书架 → 右上角 → 书架视图」选中样式。简听记住当前选择。切回网格、列表等内置视图时保存新的选择。
 
+## 独立样式包
+
+书架样式包只声明 `bookshelf` 能力。插件提供布局和样式字段，书籍数据与书架操作由宿主绑定。
+
 ## 最简示例
 
 ```json
@@ -50,4 +54,4 @@ sections 是必填数组，按顺序排列下列区域，每种区域使用一�
 | recentTitle | 最近阅读区域标题 |
 | pressScale、spring | 按压缩放比例（默认 0.96）、滚动回弹开关（默认 true） |
 
-颜色写作 #RRGGBB 或 #AARRGGBB。尺寸使用数字。书架视图切换使用简听原生过渡。纯样式包仅提供布局数据，整套书架无需 JavaScript。
+颜色写作 #RRGGBB 或 #AARRGGBB。尺寸使用数字。颜色字段也可以引用 `@theme.background`、`@theme.surface`、`@theme.textPrimary`、`@theme.textSecondary`、`@theme.brand`、`@theme.divider` 和 `@theme.shadow`。书架视图切换使用简听原生过渡。纯样式包提供布局数据，整套书架无需 JavaScript。

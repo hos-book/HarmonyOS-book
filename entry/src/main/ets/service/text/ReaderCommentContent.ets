@@ -7,6 +7,10 @@ import { OnlineTextPaginator } from './OnlineTextPaginator';
 
 /** 将轻页插图和段评接入正文；规范化和替换后仍保持原文坐标。 */
 export class ReaderCommentContent {
+  static stripActionMarkers(content: string): string {
+    return ReaderActionMarker.strip(content);
+  }
+
   static parse(content: string, richContent: string): ReaderCommentChapter {
     const result = new ReaderCommentChapter();
     result.content = OnlineTextPaginator.normalizeContent(content);
@@ -129,7 +133,8 @@ export class ReaderCommentContent {
   static display(comments: ReaderParagraphComment[], document: ReaderTextDocument): ReaderParagraphComment[] {
     const output: ReaderParagraphComment[] = [];
     for (const item of comments) {
-      if (!item.preview && !ReaderCommentContent.isParagraph(item.label, item.title)) continue;
+      if (!item.preview && !item.url.startsWith('plugin-interaction://') &&
+        !ReaderCommentContent.isParagraph(item.label, item.title)) continue;
       const offset = document.toDisplay(item.offset);
       const before = document.toDisplay(Math.max(0, item.offset - 1));
       if (offset <= before || offset <= 0) continue;

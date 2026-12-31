@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/wip3l/qingye-plugin-reader",
+  "branch": "main",
+  "pluginId": "qingye-reader",
+  "hostAbi": "qingye-host-v1",
+  "packageFormat": "qyplugin",
+  "sourcePolicy": "read-only-upstream"
+}

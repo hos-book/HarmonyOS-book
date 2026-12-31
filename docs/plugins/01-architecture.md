@@ -4,6 +4,7 @@
 |---|---|---|
 | 识别 | PluginFilePicker → PluginManager | 识别 format 3，读取清单与脚本；既有模型和专用插件沿用原分发 |
 | 注册 | OpenPluginService → transformText(7) | Rust 解析身份与能力，安装后由用户启用 |
+| 榜单样式 | HomePage → RankingHomePage | 读取 `rankingStyle` 模板，绑定全网榜单数据和 App 主题 |
 | 书架样式 | FavoritePage → PluginShelfStrip | 按清单 sections 组合原生卡片、分组与最近阅读 |
 | 首页榜单 | HomePage → OpenPluginPage → transformText(8) | 静态 ranking 或脚本页面共用节点协议 |
 | 阅读讨论 | ReaderPage → discussion → transformText(11) | 按书章匹配 annotations，聚合段评、章评、精选热评 |

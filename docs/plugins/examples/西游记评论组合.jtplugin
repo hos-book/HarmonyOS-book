@@ -1,0 +1,16 @@
+{
+  "format": 3,
+  "id": "example.reader.discussion.bundle",
+  "name": "西游记评论组合",
+  "version": "1.0.0",
+  "capabilities": ["paragraphComment", "chapterComment", "hotComment"],
+  "annotations": [{
+    "book": "西游记",
+    "chapterIndex": 0,
+    "items": [
+      {"type": "comment", "capability": "paragraphComment", "id": "p1", "paragraph": 0, "author": "千山", "text": "开篇先从天地讲起。"},
+      {"type": "comment", "capability": "chapterComment", "id": "c1", "author": "小圆", "text": "这一回的转折在哪里？", "likes": "23"},
+      {"type": "comment", "capability": "hotComment", "id": "h1", "author": "知夏", "text": "他已经有了王位，却还是要远行。", "likes": "72"}
+    ]
+  }]
+}

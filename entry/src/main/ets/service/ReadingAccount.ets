@@ -12,14 +12,14 @@ export class ReadingLogin {
 
 export class ReadingAccount {
   private static readonly origin: string = 'https://weread.qq.com';
-  private static query(): asset.AssetMap {
+  private static query(alias: string): asset.AssetMap {
     const query: asset.AssetMap = new Map<asset.Tag, asset.Value>();
-    query.set(asset.Tag.ALIAS, new util.TextEncoder().encodeInto('jianting.weread.session'));
+    query.set(asset.Tag.ALIAS, new util.TextEncoder().encodeInto(alias));
     return query;
   }
 
-  static async cookie(): Promise<string> {
-    const query = ReadingAccount.query();
+  static async cookie(alias: string = 'jianting.weread.session'): Promise<string> {
+    const query = ReadingAccount.query(alias);
     query.set(asset.Tag.RETURN_TYPE, asset.ReturnType.ALL);
     try {
       const rows = await asset.query(query);
@@ -32,12 +32,12 @@ export class ReadingAccount {
     }
   }
 
-  static async logout(): Promise<void> {
-    if (await ReadingAccount.cookie()) await asset.remove(ReadingAccount.query());
+  static async logout(alias: string = 'jianting.weread.session'): Promise<void> {
+    if (await ReadingAccount.cookie(alias)) await asset.remove(ReadingAccount.query(alias));
   }
 
-  static async save(cookie: string): Promise<void> {
-    const query = ReadingAccount.query();
+  static async save(cookie: string, alias: string = 'jianting.weread.session'): Promise<void> {
+    const query = ReadingAccount.query(alias);
     query.set(asset.Tag.SECRET, new util.TextEncoder().encodeInto(cookie));
     query.set(asset.Tag.CONFLICT_RESOLUTION, asset.ConflictResolution.OVERWRITE);
     await asset.add(query);

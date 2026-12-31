@@ -2,6 +2,7 @@ import { InfinityLoadingIndicator } from '../components/InfinityLoadingIndicator
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HdsNavigation, HdsNavigationTitleMode, HideMode, TitleBarContentOptions, BottomBuilderParams, BuilderOptions } from '@kit.UIDesignKit';
 import { RankingBoard, RankingBook, RankingPlatform } from '../model/Ranking';
+import { OpenPack, OpenPluginService, RankingStyle, RankingStyleSection } from '../service/OpenPluginService';
 import { ImmersiveTabComponent } from '../components/ImmersiveTabComponent';
 import { FrameCallback, LengthMetrics, curves } from '@kit.ArkUI';
 import { CoverImage } from '../components/CoverImage';
@@ -112,6 +113,21 @@ const FLOW_TEXT_MS: number = 200;
 const FLOW_TITLE_MS: number = 650;
 const FLOW_CENTER_MS: number = 260;
 const FLOW_SCROLL_MAX_ROWS: number = 8;
+
+class RankingTemplateRow {
+  key: string;
+  board: RankingBoard;
+  section: RankingStyleSection;
+  books: RankingBook[];
+  columns: number;
+  constructor(board: RankingBoard, section: RankingStyleSection, books: RankingBook[] = [], columns: number = 1) {
+    this.board = board;
+    this.section = section;
+    this.books = books;
+    this.columns = columns;
+    this.key = JSON.stringify([board.id, section.type, books.map((book: RankingBook): string => book.id)]);
+  }
+}
 
 class BoardSwipeSample {
   x: number;
@@ -2160,6 +2176,7 @@ export struct RankingHomePage {
   @Local isSearchCollapsed: boolean = false;
   @Local overview: boolean = false;
   @Local loading: boolean = true;
+  @Local rankingFailed: boolean = false;
   private sourceRankingLoader: SourceRankingLoader = new SourceRankingLoader();
   @Local refreshing: boolean = false;
   @Local refreshPullOffset: number = 0;
@@ -2172,6 +2189,7 @@ export struct RankingHomePage {
   @Local leftSafe: number = WindowUtils.getLeftSafeVp();
   @Local rightSafe: number = WindowUtils.getRightSafeVp();
   @Local platforms: RankingPlatform[] = RankingService.platforms();
+  @Local openPlugins: OpenPluginService = OpenPluginService.instance;
   @Local showBoardOrder: boolean = false;
   @Local boardOrderBounds: BoardFlowRect = new BoardFlowRect();
   @Local cardVisible: boolean = false;
@@ -2373,6 +2391,7 @@ export struct RankingHomePage {
   }
 
   private async load(nextBatch: boolean = false): Promise<void> {
+    this.rankingFailed = false;
     const generation = ++this.generation;
     const current = (): boolean => this.alive && generation === this.generation;
     this.loading = true;
@@ -2444,6 +2463,8 @@ export struct RankingHomePage {
           this.applyBoards();
         }, this.boards.length > 0 ? 80 : 0);
       }, current, nextBatch, channel, targets);
+    } catch (_error) {
+      if (current()) this.rankingFailed = true;
     } finally {
       if (current()) {
         if (this.boardUpdateTimer !== -1) clearTimeout(this.boardUpdateTimer);
@@ -4466,6 +4487,7 @@ export struct RankingHomePage {
 
 
   private posterHeight(): number {
+    if (this.activeBoard === undefined && this.rankingStyleForPage() !== undefined) return 0;
     return this.loading || this.posterHold || this.posterCount > 0 ? RANKING_POSTER_HEIGHT : 0;
   }
 
@@ -4509,9 +4531,10 @@ export struct RankingHomePage {
 
   @Computed
   get navigationTitleContent(): TitleBarContentOptions {
+    const bottomHeight = this.rankingStyleForPage() === undefined ? this.posterHeight() + 48 : 0;
     const bottom: BottomBuilderParams = {
       builder: this.navigationBottomBuilder,
-      height: this.posterHeight() + 48
+      height: bottomHeight
     };
     if (PlatformCompat.supports(26)) {
       const builderContent: BuilderOptions = { builder: this.navigationBottomBuilder, updated: false };
@@ -4580,7 +4603,7 @@ export struct RankingHomePage {
   @LocalBuilder
   private navigationBottom() {
     Column() {
-      if (this.posterHeight() > 0) {
+      if (this.rankingStyleForPage() === undefined && this.posterHeight() > 0) {
         ForEach([this.platformId], (categoryId: string) => {
           Column() {
             this.heroContent()
@@ -4590,8 +4613,8 @@ export struct RankingHomePage {
             .enabled(this.headerMotion.offset < this.headerRange - 0.5)
         }, (categoryId: string): string => categoryId)
       }
-      this.platformTabs()
-    }.width('100%').height(this.posterHeight() + 48).opacity(this.homeChromeOpacity())
+      if (this.rankingStyleForPage() === undefined) this.platformTabs()
+    }.width('100%').height(this.rankingStyleBottomHeight()).opacity(this.homeChromeOpacity())
   }
 
   @Builder
@@ -4599,7 +4622,7 @@ export struct RankingHomePage {
     // 与书源首页相同：整段导航随外层 Scroll 移动，内部标题和占位始终保持完整高度。
     HdsNavigation() {
       Column() {
-        Column().width('100%').height(this.topSafe + RANKING_SEARCH_HEIGHT + this.posterHeight() + 48)
+        Column().width('100%').height(this.rankingNavigationHeight())
         this.rankingContent()
       }.width('100%').clip(false).backgroundColor(Color.Transparent)
     }
@@ -4627,7 +4650,9 @@ export struct RankingHomePage {
     // 首页始终保留在树中，榜单使用独立列表，返回无需重建或回填滚动位置。
     List({ scroller: this.scroller }) {
       ListItemGroup() {
-        if (!this.loading && (this.boards.length === 0 || (!this.overview && this.posterCount === 0))) {
+        if (this.rankingStyleForPage() !== undefined) {
+          this.templateList(this.landingRows, this.rankingStyleForPageOrEmpty(), 'landing')
+        } else if (!this.loading && (this.boards.length === 0 || (!this.overview && this.posterCount === 0))) {
           ListItem() {
             Column({ space: 16 }) {
               Text($r('app.string.ranking_categories_empty')).fontSize(14)
@@ -4671,14 +4696,14 @@ export struct RankingHomePage {
           }, (board: RankingBoard): string => board.id)
         }
       }
-      if (this.boards.length > 0 && (this.overview || this.posterCount > 0)) {
+      if (this.rankingStyleForPage() === undefined && this.boards.length > 0 && (this.overview || this.posterCount > 0)) {
         ListItem() {
           Text($r('app.string.ranking_footer')).fontSize(11).fontColor(AppTheme.TextTertiary)
             .textAlign(TextAlign.Center).width('100%')
             .padding({ top: 30, bottom: this.contentBottomPadding(), left: 24, right: 24 })
         }
       }
-    }.width('100%').height(Math.max(1, this.contentHeight - this.topSafe - 48))
+    }.width('100%').height(Math.max(1, this.contentHeight - this.topSafe - this.rankingStyleBottomInset()))
     .renderGroup(this.tabSliding && !this.loading && !this.refreshing && !this.boardTransitioning && !this.boardFlowActive)
     .scrollBar(BarState.Off).cachedCount(1)
     .onDidScroll((offset: number, state: ScrollState): void => this.onContentScroll(offset, state))
@@ -4688,6 +4713,90 @@ export struct RankingHomePage {
     .translate({ y: this.refreshPullOffset })
     // 与书源首页一致：让滚出视口的书籍继续绘制在分类胶囊背后，供沉浸材质采样。
     .clip(false).backgroundColor(Color.Transparent)
+  }
+
+  private templateRows(detail: boolean): HomeRecommendationDataSource<RankingTemplateRow> {
+    const data = new HomeRecommendationDataSource<RankingTemplateRow>();
+    const style = this.rankingStyleForPage();
+    if (!style) return data;
+    const visible = detail && this.activeBoard ? [this.activeBoard] : this.rankingStyleVisibleBoards();
+    const lead = visible.find((board: RankingBoard): boolean => board.books.length > 0) ??
+      visible[0] ?? new RankingBoard('', '', '', '');
+    const rows: RankingTemplateRow[] = [];
+    const top = style.sections.find((section: RankingStyleSection): boolean => section.type === 'top');
+    const state = style.sections.find((section: RankingStyleSection): boolean => section.type === 'state');
+    const capacity = Math.max(1, Math.floor(this.boardAvailableWidth() / 90));
+    const empty = !visible.some((board: RankingBoard): boolean => board.books.length > 0);
+    const sections = style.sections.slice();
+    if (this.rankingStyleVisibleBoards().length > 1 && !sections.some(section => section.type === 'boardTabs')) {
+      const tabs = new RankingStyleSection();
+      tabs.type = 'boardTabs';
+      sections.splice(sections[0]?.type === 'platformTabs' ? 1 : 0, 0, tabs);
+    }
+    const complete = sections.some(section => section.type === 'books');
+    const seen = new Set<string>();
+    for (const section of sections) {
+      if (seen.has(section.type) || (complete && section.type === 'more')) continue;
+      seen.add(section.type);
+      if (section.type === 'state') {
+        if (empty || this.rankingFailed) rows.push(new RankingTemplateRow(lead, section));
+      } else if (section.type === 'platformTabs' || section.type === 'boardTabs' || section.type === 'footerActions') {
+        rows.push(new RankingTemplateRow(lead, section));
+      } else if (section.type === 'boardHeader') {
+        rows.push(new RankingTemplateRow(lead, section));
+      } else {
+        const featured = section.type === 'top';
+        const columns = section.layout === 'list' ? 1 :
+          Math.max(1, Math.min(capacity, featured ? section.count : section.columns));
+        const start = section.type === 'more' && top ? top.count : 0;
+        const end = featured ? Math.min(lead.books.length, section.count) : lead.books.length;
+        for (let offset = start; offset < end; offset += columns) {
+          const books = lead.books.slice(offset, Math.min(end, offset + columns));
+          rows.push(new RankingTemplateRow(lead, section, books, columns));
+        }
+      }
+    }
+    if (!state && (empty || this.rankingFailed)) {
+      const fallback = new RankingStyleSection();
+      fallback.type = 'state';
+      rows.push(new RankingTemplateRow(lead, fallback));
+    }
+    data.setItems(rows);
+    return data;
+  }
+
+  @Computed
+  get landingRows(): HomeRecommendationDataSource<RankingTemplateRow> {
+    return this.templateRows(false);
+  }
+
+  @Computed
+  get detailRows(): HomeRecommendationDataSource<RankingTemplateRow> {
+    return this.templateRows(true);
+  }
+
+  @Builder
+  private templateList(data: HomeRecommendationDataSource<RankingTemplateRow>, style: RankingStyle, scope: string) {
+    LazyForEach(data, (row: RankingTemplateRow) => {
+      ListItem() {
+        if (row.books.length) {
+          Row({ space: 8 }) {
+            ForEach(row.books, (book: RankingBook) => {
+              Column() {
+                this.rankingStyleBookCard(book, style, scope + row.key + book.id)
+              }.layoutWeight(1).margin({ top: row.section.layout === 'podium' && row.columns > 1 &&
+                book.rank > 1 ? Math.min(3, book.rank - 1) * 10 : 0 })
+            }, (book: RankingBook): string => book.id)
+            if (row.books.length < row.columns) {
+              Blank().layoutWeight(row.columns - row.books.length)
+            }
+          }.width('100%').padding({ left: 12, right: 12 }).alignItems(VerticalAlign.Top)
+        } else {
+          this.rankingStyleSection(row.board, row.section, style)
+        }
+      }.padding({ bottom: 8 })
+    }, (row: RankingTemplateRow): string => scope + row.key)
+    ListItem() { Row().height(this.contentBottomPadding()).width('100%') }
   }
 
   @Monitor('showBoardOrder', 'topSafe', 'leftSafe', 'rightSafe', 'contentHeight',
@@ -5069,9 +5178,209 @@ export struct RankingHomePage {
     .zIndex(60).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
   }
 
+  @Computed
+  get rankingStylePacks(): OpenPack[] {
+    return this.openPlugins.providers('rankingStyle').filter((pack: OpenPack): boolean =>
+      pack.rankingStyle !== undefined);
+  }
+
+  private rankingStyleForPage(): RankingStyle | undefined {
+    return this.rankingStylePacks[0]?.rankingStyle;
+  }
+
+  private rankingStyleForPageOrEmpty(): RankingStyle {
+    return this.rankingStyleForPage() ?? new RankingStyle();
+  }
+
+  private rankingStyleBottomHeight(): number {
+    return this.rankingStyleForPage() === undefined ? this.posterHeight() + 48 : 0;
+  }
+
+  private rankingNavigationHeight(): number {
+    return this.rankingStyleForPage() === undefined ?
+      this.topSafe + RANKING_SEARCH_HEIGHT + this.posterHeight() + 48 : this.topSafe + RANKING_SEARCH_HEIGHT;
+  }
+
+  private rankingStyleBottomInset(): number {
+    return this.rankingStyleForPage() === undefined ? 48 : 0;
+  }
+
+  private rankingStyleVisibleBoards(): RankingBoard[] {
+    return this.boards.filter((item: RankingBoard): boolean => !this.platformId || item.platformId === this.platformId);
+  }
+
+  private rankingStyleColor(value: string, fallback: ResourceStr): ResourceStr {
+    switch (value) {
+      case '@theme.background': return AppTheme.Background;
+      case '@theme.surface': return AppTheme.Surface;
+      case '@theme.textPrimary': return AppTheme.TextPrimary;
+      case '@theme.textSecondary': return AppTheme.TextSecondary;
+      case '@theme.textTertiary': return AppTheme.TextTertiary;
+      case '@theme.brand': return AppColor.Brand;
+      case '@theme.brandSoft': return AppColor.BrandSoft;
+      case '@theme.divider': return AppTheme.Divider;
+      case '@theme.shadow': return '#33000000';
+      default: return value.length > 0 ? value : fallback;
+    }
+  }
+
+  private selectRankingStylePlatform(id: string): void {
+    this.platformId = id;
+    this.overview = false;
+    this.syncBoards();
+    const next = this.rankingStyleVisibleBoards()[0];
+    if (this.activeBoard) {
+      this.activeBoard = next;
+      this.setBoardContent(next);
+    }
+    this.scrollRankingTop();
+  }
+
+  private scrollRankingTop(): void {
+    try { (this.activeBoard ? this.boardScroller : this.scroller).scrollEdge(Edge.Top); } catch (_error) { }
+  }
+
+  private selectRankingStyleBoard(board: RankingBoard): void {
+    if (!this.activeBoard) {
+      this.openBoard(board);
+      return;
+    }
+    this.activeBoard = board;
+    this.setBoardContent(board);
+    try { this.boardScroller.scrollEdge(Edge.Top); } catch (_error) { }
+  }
+
+  @Builder
+  private rankingStyleBookCard(book: RankingBook, style: RankingStyle, nodeId: string): void {
+    Column({ space: 6 }) {
+      Stack({ alignContent: Alignment.BottomStart }) {
+        CoverImage({ url: style.card.cover === 'coverUrl' ? book.coverUrl : '', title: book.title,
+          author: book.author || book.narrator, imgWidth: 120, imgHeight: 160, useFixedHeight: true,
+          imageFit: ImageFit.Cover, radius: style.card.radius, compositeEdges: true, themedDecoration: true })
+        if (style.card.rank === 'rank') {
+          Text(book.rank.toString().padStart(2, '0')).fontSize(11).fontWeight(FontWeight.Bold)
+            .fontColor(Color.White).backgroundColor(this.rankingStyleColor('@theme.brand', AppColor.Brand))
+            .padding({ left: 6, right: 6, top: 3, bottom: 3 }).borderRadius(8).margin(6)
+        }
+      }.width('100%').aspectRatio(0.75).borderRadius(style.card.radius).clip(true)
+      Column({ space: 3 }) {
+        if (style.card.title === 'title') {
+          Text(book.title).fontSize(14).fontWeight(FontWeight.Medium)
+            .fontColor(this.rankingStyleColor('@theme.textPrimary', AppTheme.TextPrimary))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }
+        if (style.card.author === 'author') {
+          Text(book.author || book.narrator).fontSize(11)
+            .fontColor(this.rankingStyleColor('@theme.textSecondary', AppTheme.TextSecondary))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }
+        if (style.card.rating === 'rating' && book.rating > 0) {
+          Text(book.rating.toFixed(1)).fontSize(11)
+            .fontColor(this.rankingStyleColor('@theme.brand', AppColor.Brand))
+        }
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }.padding(8).borderRadius(style.card.radius).backgroundColor(this.rankingStyleColor(style.card.surface, AppTheme.Surface))
+      .onClick((): void => this.openBoardBook(book, nodeId))
+      .id(nodeId)
+  }
+
+  @Builder
+  private rankingStyleSection(board: RankingBoard, section: RankingStyleSection, style: RankingStyle): void {
+    if (section.type === 'platformTabs') {
+      Scroll() {
+        Row({ space: 8 }) {
+          ForEach(this.platforms, (platform: RankingPlatform) => {
+            Button(platform.name).fontSize(13).height(36)
+              .fontColor(this.platformId === platform.id ? AppColor.OnBrand : AppTheme.TextSecondary)
+              .backgroundColor(this.platformId === platform.id ? AppColor.Brand : AppTheme.Surface)
+              .borderRadius(section.style === 'pill' ? 18 : 10).onClick((): void => this.selectRankingStylePlatform(platform.id))
+          }, (platform: RankingPlatform): string => platform.id)
+        }.padding({ left: 16, right: 16 })
+      }.width('100%').height(48).scrollBar(BarState.Off).scrollable(ScrollDirection.Horizontal)
+    } else if (section.type === 'boardTabs') {
+      Scroll() {
+        Row({ space: 8 }) {
+          ForEach(this.rankingStyleVisibleBoards(),
+            (item: RankingBoard) => {
+              Button(item.title).fontSize(section.style === 'compact' ? 12 : 14).height(34)
+                .fontColor(item.id === board.id ? AppColor.Brand : AppTheme.TextSecondary)
+                .backgroundColor(item.id === board.id ? AppColor.BrandSoft : Color.Transparent)
+                .onClick((): void => this.selectRankingStyleBoard(item))
+            }, (item: RankingBoard): string => item.id)
+        }.padding({ left: 16, right: 16 })
+      }.width('100%').height(42).scrollBar(BarState.Off).scrollable(ScrollDirection.Horizontal)
+    } else if (section.type === 'boardHeader') {
+      Column({ space: 6 }) {
+        Row() {
+          Text(board.title).fontSize(24).fontWeight(FontWeight.Bold).layoutWeight(1)
+            .fontColor(this.rankingStyleColor('@theme.textPrimary', AppTheme.TextPrimary))
+            .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (section.showCount) {
+            Text(String(board.books.length)).fontSize(11)
+              .fontColor(this.rankingStyleColor('@theme.textSecondary', AppTheme.TextSecondary))
+          }
+        }.width('100%')
+        if (section.showUpdatedAt && board.fetchedAt > 0) {
+          Text(rankingUpdateTime(board.fetchedAt)).fontSize(11)
+            .fontColor(this.rankingStyleColor('@theme.textTertiary', AppTheme.TextTertiary))
+        }
+      }.width('100%').padding({ left: 16, right: 16, top: 12, bottom: 6 })
+    } else if (section.type === 'state') {
+      Column({ space: AppSpace.Md }) {
+        if (this.loading) {
+          LoadingProgress().color(AppColor.Brand).width(32).height(32)
+        } else if (this.rankingFailed) {
+          Text($r('app.string.home_source_load_failed')).fontColor(AppTheme.TextSecondary)
+          Button($r('app.string.common_retry')).backgroundColor(AppColor.Brand).onClick(() => { this.load(); })
+        } else {
+          Text($r('app.string.ranking_categories_empty')).fontColor(AppTheme.TextSecondary)
+          Button($r('app.string.ranking_import_local')).backgroundColor(AppColor.Brand)
+            .fontColor(AppColor.OnBrand).onClick((): void => this.onImportLocal())
+        }
+      }.width('100%').padding(32)
+    } else if (section.type === 'footerActions') {
+      Row({ space: 8 }) {
+        ForEach(section.actions, (action: string) => {
+          if (action === 'refresh') {
+            Button($r('app.string.log_refresh')).onClick((): void => { this.load(true); })
+          } else if (action === 'sort') {
+            Button($r('app.string.ranking_order')).onClick((): void => { this.showBoardOrder = true; })
+          } else if (action === 'backTop') {
+            Button($r('app.string.ranking_back_top')).onClick((): void => this.scrollRankingTop())
+          }
+        }, (action: string): string => action)
+      }.width('100%').justifyContent(FlexAlign.Center).padding({ top: 12, bottom: 24 })
+    }
+  }
+
+  @Builder
+  private rankingStylePage(board: RankingBoard, style: RankingStyle): void {
+    Stack({ alignContent: Alignment.BottomEnd }) {
+      Refresh({ refreshing: $$this.refreshing, builder: this.emptyRefreshIndicator() }) {
+        List({ scroller: this.boardScroller }) {
+          this.templateList(this.detailRows, style, 'detail')
+        }.width('100%').height('100%').contentStartOffset(this.topSafe + RANKING_SEARCH_HEIGHT)
+          .scrollBar(BarState.Off).onDidScroll((offset: number, state: ScrollState): void => {
+            this.onBoardListScroll(offset, state);
+          }).edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+      }.onRefreshing(() => this.load(true)).width('100%').height('100%')
+      if (this.boardFabVisible) {
+        Button({ type: ButtonType.Circle }) {
+          SymbolGlyph($r('sys.symbol.arrow_up_to_line')).fontSize(18).fontColor([AppTheme.TextSecondary])
+        }.width(36).height(36).backgroundColor($r('app.color.glass_stroke'))
+          .margin({ right: BOARD_EDGE, bottom: WindowUtils.getBottomSafeVp() + 24 })
+          .onClick((): void => { try { this.boardScroller.scrollEdge(Edge.Top); } catch (_error) { } })
+          .accessibilityText($r('app.string.ranking_back_top'))
+      }
+    }.width('100%').height('100%').backgroundColor(this.rankingStyleColor(style.background, HomeTheme.BgNeutral))
+  }
+
   @Builder
   private boardPage(board: RankingBoard) {
     HdsNavigation() {
+      if (this.rankingStyleForPage() !== undefined) {
+        this.rankingStylePage(board, this.rankingStyleForPageOrEmpty())
+      } else {
       Stack({ alignContent: Alignment.BottomEnd }) {
         Refresh({ refreshing: $$this.refreshing, builder: this.emptyRefreshIndicator() }) {
           List({ scroller: this.boardScroller, space: BOARD_ROW_GAP }) {
@@ -5166,6 +5475,7 @@ export struct RankingHomePage {
           .accessibilityText($r('app.string.ranking_back_top'))
         }
       }.width('100%').height('100%')
+      }
     }
     .titleBar({
       avoidLayoutSafeArea: true,

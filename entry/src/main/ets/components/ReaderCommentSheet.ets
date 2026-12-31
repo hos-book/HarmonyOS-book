@@ -93,6 +93,7 @@ export struct ReaderCommentSheet {
   @Local itemCount: number = 0;
   @Local pluginSelected: boolean = false;
   @Local hotOnly: boolean = false;
+  @Local commentScope: string = 'chapter';
   @Local hotCount: number = 0;
   private hotItems: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
   @Local page: ReaderCommentMessages = new ReaderCommentMessages();
@@ -100,6 +101,7 @@ export struct ReaderCommentSheet {
   @Local pageFailed: boolean = false;
   @Local visibleCount: number = 0;
   private pluginItems: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
+  private scopeItems: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
   private items: ListDataSource<ReaderCommentMessage> = new ListDataSource<ReaderCommentMessage>();
   private controller: webview.WebviewController = new webview.WebviewController();
   private request: LightSourceRequest = new LightSourceRequest(2);
@@ -121,6 +123,7 @@ export struct ReaderCommentSheet {
 
   aboutToAppear(): void {
     this.alive = true;
+    this.commentScope = this.chapterDiscussion ? 'chapter' : 'paragraph';
     if (this.comment.messages) {
       this.page = this.comment.messages;
       const hot = this.page.items.filter((item: ReaderCommentMessage): boolean => item.hot === true);
@@ -142,6 +145,30 @@ export struct ReaderCommentSheet {
   private showPage(): void {
     this.visibleCount = Math.min(this.page.items.length, this.visibleCount + 20);
     this.pluginItems.setItems(this.page.items.slice(0, this.visibleCount));
+    this.refreshScopeItems();
+  }
+
+  private refreshScopeItems(): void {
+    const visible = this.page.items.slice(0, this.visibleCount).filter((item: ReaderCommentMessage): boolean => {
+      if (this.commentScope === 'hot') return item.hot === true || item.scope === 'hot';
+      if (item.scope === undefined) return this.commentScope === 'chapter' && item.hot !== true;
+      return item.scope === this.commentScope;
+    });
+    this.scopeItems.setItems(visible);
+  }
+
+  private scopeCount(scope: string): number {
+    return this.page.items.filter((item: ReaderCommentMessage): boolean => {
+      if (scope === 'hot') return item.hot === true || item.scope === 'hot';
+      if (item.scope === undefined) return scope === 'chapter' && item.hot !== true;
+      return item.scope === scope;
+    }).length;
+  }
+
+  private selectScope(scope: string): void {
+    this.commentScope = scope;
+    this.hotOnly = scope === 'hot';
+    this.refreshScopeItems();
   }
 
   private async loadMore(): Promise<void> {
@@ -428,6 +455,20 @@ export struct ReaderCommentSheet {
       .onClick((): void => { this.hotOnly = false; this.pluginSelected = plugin; })
   }
 
+  @Builder
+  private commentScopeTabs() {
+    Row({ space: 6 }) {
+      ForEach(['paragraph', 'chapter', 'hot'], (scope: string) => {
+        Button(scope === 'paragraph' ? $r('app.string.jtp_paragraph') :
+          scope === 'chapter' ? $r('app.string.jtp_chapter') : $r('app.string.jtp_hot'))
+          .fontSize(13).height(34).enabled(this.scopeCount(scope) > 0)
+          .fontColor(this.commentScope === scope ? AppColor.Brand : $r('sys.color.font_secondary'))
+          .backgroundColor(this.commentScope === scope ? AppColor.BrandSoft : Color.Transparent)
+          .onClick((): void => this.selectScope(scope))
+      }, (scope: string): string => scope)
+    }.width('100%').padding({ left: 20, right: 20, bottom: 8 })
+  }
+
   build() {
     Column() {
       Row() {
@@ -439,11 +480,6 @@ export struct ReaderCommentSheet {
             .fontSize(12).fontColor(AppColor.Brand).margin({ left: 8 })
         }
         Blank()
-        if (this.hotCount > 0) {
-          Button(this.hotOnly ? $r('app.string.reader_comment_all') : $r('app.string.jtp_hot'))
-            .fontColor(AppColor.Brand).backgroundColor(Color.Transparent)
-            .onClick((): void => { this.pluginSelected = true; this.hotOnly = !this.hotOnly; })
-        }
         Button($r('app.string.common_close')).fontSize(14).fontColor(AppColor.Brand)
           .height(40)
           .backgroundColor(Color.Transparent).onClick((): void => this.onClose())
@@ -453,6 +489,9 @@ export struct ReaderCommentSheet {
           this.originTab($r('app.string.reader_comment_source'), false)
           this.originTab($r('app.string.reader_comment_plugin'), true)
         }.width('100%').padding({ left: 20, right: 20, bottom: 10 })
+      }
+      if (this.pluginSelected && this.page.items.length > 0) {
+        this.commentScopeTabs()
       }
       Stack() {
         if (this.ready) {
@@ -490,10 +529,8 @@ export struct ReaderCommentSheet {
               }
             })
         }
-        if (this.hotOnly) {
-          this.messageList(this.hotItems)
-        } else if (this.pluginSelected) {
-          this.messageList(this.pluginItems)
+        if (this.pluginSelected) {
+          this.messageList(this.scopeItems)
         } else if (this.itemCount > 0) {
           this.messageList(this.items)
         } else {

@@ -150,7 +150,7 @@ export class PluginManager {
     const voiceFiles: string[] = [];
     for (const pack of packs) {
       const entry = pack.entry;
-      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0]);
+      if (entry.kind === 'open') await OpenPluginService.instance.install(pack.documents[0], pack.uri);
       else if (entry.kind === 'voices') voiceFiles.push(pack.uri);
       else if (entry.kind === 'model') await this.changeModel(context, entry.id, pack.uri);
       else if (entry.kind === 'reading') {
@@ -182,7 +182,10 @@ export class PluginManager {
 
   private async change(context: common.UIAbilityContext, entry: PluginDefinition, part: string,
     active?: boolean): Promise<void> {
-    if (entry.kind === 'reading') {
+    if (entry.kind === 'open') {
+      if (active === undefined) await OpenPluginService.instance.remove(entry.id);
+      else await OpenPluginService.instance.activate(entry.id, active);
+    } else if (entry.kind === 'reading') {
       await this.changeReading(this.reader(entry.id), active);
       if (entry.id === SOURCE_RANKINGS_PLUGIN) emitter.emit(EVT_HOME_SOURCE_CHANGED);
     } else if (entry.kind === 'cleanup') {
